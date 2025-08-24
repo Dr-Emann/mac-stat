@@ -74,9 +74,6 @@ pub(crate) fn metadata_to_attrlist(metadata: Metadata) -> libc::attrlist {
     if metadata.contains(Metadata::USER_ACCESS) {
         attrlist.commonattr |= libc::ATTR_CMN_USERACCESS;
     }
-    if metadata.contains(Metadata::EXTENDED_SECURITY) {
-        attrlist.commonattr |= libc::ATTR_CMN_EXTENDED_SECURITY;
-    }
     if metadata.contains(Metadata::UUID) {
         attrlist.commonattr |= libc::ATTR_CMN_UUID;
     }
@@ -248,13 +245,17 @@ pub(crate) fn safe_getattrlist(
     attrlist: &libc::attrlist,
     buffer: &mut [std::mem::MaybeUninit<u8>],
 ) -> io::Result<()> {
+    assert!(
+        buffer.as_ptr().cast::<u32>().is_aligned(),
+        "Buffer must be aligned to 4 bytes"
+    );
     let result = unsafe {
         libc::getattrlist(
             path.as_ptr(),
             attrlist as *const libc::attrlist as *mut libc::c_void,
             buffer.as_mut_ptr() as *mut libc::c_void,
             buffer.len(),
-            libc::FSOPT_ATTR_CMN_EXTENDED,
+            libc::FSOPT_ATTR_CMN_EXTENDED | libc::FSOPT_REPORT_FULLSIZE,
         )
     };
 
@@ -277,7 +278,7 @@ pub(crate) fn safe_fgetattrlist(
             attrlist as *const libc::attrlist as *mut libc::c_void,
             buffer.as_mut_ptr() as *mut libc::c_void,
             buffer.len(),
-            libc::FSOPT_ATTR_CMN_EXTENDED,
+            libc::FSOPT_ATTR_CMN_EXTENDED | libc::FSOPT_REPORT_FULLSIZE,
         )
     };
 
@@ -310,3 +311,45 @@ pub(crate) fn safe_getattrlistbulk(
         Err(io::Error::last_os_error())
     }
 }
+
+mod raw {
+    #[allow(non_camel_case_types)]
+    pub type fsobj_type_t = u32;
+
+    #[allow(non_camel_case_types)]
+    pub type fsobj_tag_t = u32;
+
+    #[allow(non_camel_case_types)]
+    pub type text_encoding_t = u32;
+
+    #[allow(non_camel_case_types)]
+    #[repr(C)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct fsobj_id_t {
+        pub fid_objno: u32,
+        pub fid_generation: u32,
+    }
+
+    /// Regular file
+    pub const VREG: fsobj_type_t = 1;
+    /// Directory
+    pub const VDIR: fsobj_type_t = 2;
+
+    pub(super) const ATTR_CMN_ERROR: libc::attrgroup_t = 0x20000000;
+
+    bitflags::bitflags! {
+        #[repr(transparent)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub(super) struct ExtFlags: u64 {
+            const MAY_SHARE_BLOCKS = 0x00000001;
+            const NO_XATTRS = 0x00000002;
+            const IS_SYNC_ROOT = 0x00000004;
+            const IS_PURGEABLE = 0x00000008;
+            const IS_SPARSE = 0x00000010;
+            const IS_SYNTHETIC = 0x00000020;
+            const SHARES_ALL_BLOCKS = 0x00000040;
+            const _ = !0;
+        }
+    }
+}
+pub use raw::*;

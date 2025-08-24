@@ -1,4 +1,5 @@
 use crate::bitflags::Metadata;
+use crate::sys;
 use crate::time::FileTime;
 use std::ffi::CStr;
 use std::mem::MaybeUninit;
@@ -14,33 +15,39 @@ pub struct FileMetadata<'a> {
     // Pre-filled fields based on what's in the buffer
     pub(crate) name: MaybeUninit<&'a CStr>,
     pub(crate) full_path: MaybeUninit<&'a CStr>,
-    pub(crate) extended_security: MaybeUninit<&'a [u8]>,
 
     // Common attributes
-    pub(crate) device_id: MaybeUninit<u32>,
+    pub(crate) device_id: MaybeUninit<libc::dev_t>,
     pub(crate) filesystem_id: MaybeUninit<libc::fsid_t>,
-    pub(crate) object_type: MaybeUninit<u32>,
-    pub(crate) object_tag: MaybeUninit<u32>,
-    pub(crate) script: MaybeUninit<u32>,
+    pub(crate) object_type: MaybeUninit<sys::fsobj_type_t>,
+    pub(crate) object_tag: MaybeUninit<sys::fsobj_tag_t>,
+    pub(crate) object_id: MaybeUninit<sys::fsobj_id_t>,
+    pub(crate) object_permanent_id: MaybeUninit<sys::fsobj_id_t>,
+    pub(crate) object_parent_object_id: MaybeUninit<sys::fsobj_id_t>,
+    pub(crate) script: MaybeUninit<sys::text_encoding_t>,
     pub(crate) creation_time: MaybeUninit<FileTime>,
     pub(crate) modification_time: MaybeUninit<FileTime>,
     pub(crate) change_time: MaybeUninit<FileTime>,
     pub(crate) access_time: MaybeUninit<FileTime>,
     pub(crate) backup_time: MaybeUninit<FileTime>,
     pub(crate) added_time: MaybeUninit<FileTime>,
-    pub(crate) finder_info: MaybeUninit<&'a [u8; 32]>,
-    pub(crate) owner_id: MaybeUninit<u32>,
-    pub(crate) group_id: MaybeUninit<u32>,
+    pub(crate) finder_info: MaybeUninit<[u8; 32]>,
+    pub(crate) owner_id: MaybeUninit<libc::uid_t>,
+    pub(crate) group_id: MaybeUninit<libc::gid_t>,
     pub(crate) permissions: MaybeUninit<u32>,
     pub(crate) flags: MaybeUninit<u32>,
+    pub(crate) generation_count: MaybeUninit<u32>,
+    pub(crate) document_id: MaybeUninit<u32>,
     pub(crate) user_access: MaybeUninit<u32>,
+
+    // TODO: extended security type
+    // pub(crate) extended_security: MaybeUninit<...>,
+    pub(crate) uuid: MaybeUninit<u128>,
+    pub(crate) group_uuid: MaybeUninit<u128>,
+
     pub(crate) file_id: MaybeUninit<u64>,
     pub(crate) parent_id: MaybeUninit<u64>,
     pub(crate) data_protect_flags: MaybeUninit<u32>,
-
-    // Extended common attributes
-    pub(crate) generation_count: MaybeUninit<u32>,
-    pub(crate) document_id: MaybeUninit<u32>,
 
     // File-specific attributes
     pub(crate) total_size: MaybeUninit<u64>,
@@ -57,11 +64,13 @@ impl<'a> FileMetadata<'a> {
             returned: Metadata::empty(),
             name: MaybeUninit::uninit(),
             full_path: MaybeUninit::uninit(),
-            extended_security: MaybeUninit::uninit(),
             device_id: MaybeUninit::uninit(),
             filesystem_id: MaybeUninit::uninit(),
             object_type: MaybeUninit::uninit(),
             object_tag: MaybeUninit::uninit(),
+            object_id: MaybeUninit::uninit(),
+            object_permanent_id: MaybeUninit::uninit(),
+            object_parent_object_id: MaybeUninit::uninit(),
             script: MaybeUninit::uninit(),
             creation_time: MaybeUninit::uninit(),
             modification_time: MaybeUninit::uninit(),
@@ -75,6 +84,8 @@ impl<'a> FileMetadata<'a> {
             permissions: MaybeUninit::uninit(),
             flags: MaybeUninit::uninit(),
             user_access: MaybeUninit::uninit(),
+            uuid: MaybeUninit::uninit(),
+            group_uuid: MaybeUninit::uninit(),
             file_id: MaybeUninit::uninit(),
             parent_id: MaybeUninit::uninit(),
             data_protect_flags: MaybeUninit::uninit(),
@@ -261,7 +272,7 @@ impl<'a> FileMetadata<'a> {
     }
 
     /// Returns the device ID, if requested and available.
-    pub fn device_id(&self) -> Option<u32> {
+    pub fn device_id(&self) -> Option<libc::dev_t> {
         if self.returned.contains(Metadata::DEVICE_ID) {
             Some(unsafe { self.device_id.assume_init() })
         } else {
@@ -287,19 +298,10 @@ impl<'a> FileMetadata<'a> {
         }
     }
 
-    /// Returns the extended security (ACL) data, if requested and available.
-    pub fn extended_security(&self) -> Option<&'a [u8]> {
-        if self.returned.contains(Metadata::EXTENDED_SECURITY) {
-            Some(unsafe { self.extended_security.assume_init() })
-        } else {
-            None
-        }
-    }
-
     /// Returns the 32-byte Finder info, if requested and available.
-    pub fn finder_info(&self) -> Option<&'a [u8; 32]> {
+    pub fn finder_info(&self) -> Option<&[u8; 32]> {
         if self.returned.contains(Metadata::FINDER_INFO) {
-            Some(unsafe { self.finder_info.assume_init() })
+            Some(unsafe { self.finder_info.assume_init_ref() })
         } else {
             None
         }

@@ -116,9 +116,12 @@ bitflags! {
         /// write, and execute permission using R_OK, W_OK, and X_OK, respectively.
         const USER_ACCESS = 1 << 19;
 
+        /*
+        TODO: Implement extended security attributes
         /// A variable-length object containing a kauth_filesec structure, of which only the
         /// ACL entry is used.
         const EXTENDED_SECURITY = 1 << 20;
+         */
 
         /// A GUID of the owner of the file system object. Analogous to OWNER_ID.
         const UUID = 1 << 21;

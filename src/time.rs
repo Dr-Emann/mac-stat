@@ -57,8 +57,8 @@ impl FileTime {
 impl From<libc::timespec> for FileTime {
     fn from(ts: libc::timespec) -> Self {
         Self {
-            seconds: ts.tv_sec as i64,
-            nanoseconds: ts.tv_nsec as u32,
+            seconds: ts.tv_sec.into(),
+            nanoseconds: ts.tv_nsec.try_into().unwrap(),
         }
     }
 }

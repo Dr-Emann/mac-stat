@@ -143,7 +143,7 @@ unsafe fn parse_file_metadata(
     Some((metadata, rest))
 }
 
-unsafe fn split_off_read<T>(bytes: &mut &[u8]) -> Option<T> {
+unsafe fn split_off_read<T: Copy + 'static>(bytes: &mut &[u8]) -> Option<T> {
     let t_bytes = bytes.split_off(..std::mem::size_of::<T>())?;
     let t: *const T = t_bytes.as_ptr().cast();
     debug_assert!(t.is_aligned());
@@ -167,103 +167,146 @@ fn parse_single_entry(mut bytes: &[u8]) -> Option<FileMetadata<'_>> {
     if returned.commonattr & libc::ATTR_CMN_DEVID != 0 {
         metadata
             .device_id
-            .write(unsafe { split_off_read::<u32>(&mut bytes)? });
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
     if returned.commonattr & libc::ATTR_CMN_FSID != 0 {
-        let fsid = parse_fsid(&mut bytes)?;
-        metadata.filesystem_id.write(fsid);
+        metadata
+            .filesystem_id
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
     if returned.commonattr & libc::ATTR_CMN_OBJTYPE != 0 {
-        let obj_type = parse_u32(&mut bytes)?;
-        metadata.object_type.write(obj_type);
+        metadata
+            .object_type
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
     if returned.commonattr & libc::ATTR_CMN_OBJTAG != 0 {
-        let obj_tag = parse_u32(&mut bytes)?;
-        metadata.object_tag.write(obj_tag);
+        metadata
+            .object_tag
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
-    // Skip ATTR_CMN_OBJID, ATTR_CMN_OBJPERMANENTID, ATTR_CMN_PAROBJID for now
-    // as they have complex structures
+    if returned.commonattr & libc::ATTR_CMN_OBJID != 0 {
+        metadata
+            .object_id
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.commonattr & libc::ATTR_CMN_OBJPERMANENTID != 0 {
+        metadata
+            .object_permanent_id
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.commonattr & libc::ATTR_CMN_PARENTID != 0 {
+        metadata
+            .object_parent_object_id
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
 
     if returned.commonattr & libc::ATTR_CMN_SCRIPT != 0 {
-        let script = parse_u32(&mut bytes)?;
-        metadata.script.write(script);
+        metadata
+            .script
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
     if returned.commonattr & libc::ATTR_CMN_CRTIME != 0 {
-        let timespec = parse_timespec(&mut bytes)?;
+        let timespec = unsafe { split_off_read::<libc::timespec>(&mut bytes)? };
         metadata.creation_time.write(timespec.into());
     }
 
     if returned.commonattr & libc::ATTR_CMN_MODTIME != 0 {
-        let timespec = parse_timespec(&mut bytes)?;
+        let timespec = unsafe { split_off_read::<libc::timespec>(&mut bytes)? };
         metadata.modification_time.write(timespec.into());
     }
 
     if returned.commonattr & libc::ATTR_CMN_CHGTIME != 0 {
-        let timespec = parse_timespec(&mut bytes)?;
+        let timespec = unsafe { split_off_read::<libc::timespec>(&mut bytes)? };
         metadata.change_time.write(timespec.into());
     }
 
     if returned.commonattr & libc::ATTR_CMN_ACCTIME != 0 {
-        let timespec = parse_timespec(&mut bytes)?;
+        let timespec = unsafe { split_off_read::<libc::timespec>(&mut bytes)? };
         metadata.access_time.write(timespec.into());
     }
 
     if returned.commonattr & libc::ATTR_CMN_BKUPTIME != 0 {
-        let timespec = parse_timespec(&mut bytes)?;
+        let timespec = unsafe { split_off_read::<libc::timespec>(&mut bytes)? };
         metadata.backup_time.write(timespec.into());
     }
 
     if returned.commonattr & libc::ATTR_CMN_FNDRINFO != 0 {
-        let finder_info = parse_finder_info(&mut bytes)?;
-        metadata.finder_info.write(finder_info);
+        metadata
+            .finder_info
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
     if returned.commonattr & libc::ATTR_CMN_OWNERID != 0 {
-        let owner_id = parse_u32(&mut bytes)?;
-        metadata.owner_id.write(owner_id);
+        metadata
+            .owner_id
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
     if returned.commonattr & libc::ATTR_CMN_GRPID != 0 {
-        let group_id = parse_u32(&mut bytes)?;
-        metadata.group_id.write(group_id);
+        metadata
+            .group_id
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
     if returned.commonattr & libc::ATTR_CMN_ACCESSMASK != 0 {
-        let permissions = parse_u32(&mut bytes)?;
-        metadata.permissions.write(permissions);
+        metadata
+            .permissions
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
     if returned.commonattr & libc::ATTR_CMN_FLAGS != 0 {
-        let flags = parse_u32(&mut bytes)?;
-        metadata.flags.write(flags);
+        metadata.flags.write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.commonattr & libc::ATTR_CMN_GEN_COUNT != 0 {
+        metadata
+            .generation_count
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.commonattr & libc::ATTR_CMN_DOCUMENT_ID != 0 {
+        metadata
+            .document_id
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
     if returned.commonattr & libc::ATTR_CMN_USERACCESS != 0 {
-        let user_access = parse_u32(&mut bytes)?;
-        metadata.user_access.write(user_access);
+        metadata
+            .user_access
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
     if returned.commonattr & libc::ATTR_CMN_EXTENDED_SECURITY != 0 {
-        let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(&mut bytes) }?;
-        let security_data = resolve_attrref_to_bytes(attr_ref, bytes)?;
-        metadata.extended_security.write(security_data);
+        todo!();
     }
 
-    // Skip UUID fields for now (they're more complex)
+    if returned.commonattr & libc::ATTR_CMN_UUID != 0 {
+        metadata.uuid.write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.commonattr & libc::ATTR_CMN_GRPUUID != 0 {
+        metadata
+            .group_uuid
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
 
     if returned.commonattr & libc::ATTR_CMN_FILEID != 0 {
-        let file_id = parse_u64(&mut bytes)?;
-        metadata.file_id.write(file_id);
+        metadata
+            .file_id
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
     if returned.commonattr & libc::ATTR_CMN_PARENTID != 0 {
-        let parent_id = parse_u64(&mut bytes)?;
-        metadata.parent_id.write(parent_id);
+        metadata
+            .parent_id
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
     if returned.commonattr & libc::ATTR_CMN_FULLPATH != 0 {
@@ -273,35 +316,25 @@ fn parse_single_entry(mut bytes: &[u8]) -> Option<FileMetadata<'_>> {
     }
 
     if returned.commonattr & libc::ATTR_CMN_ADDEDTIME != 0 {
-        let timespec = parse_timespec(&mut bytes)?;
+        let timespec = unsafe { split_off_read::<libc::timespec>(&mut bytes)? };
         metadata.added_time.write(timespec.into());
     }
 
     if returned.commonattr & libc::ATTR_CMN_DATA_PROTECT_FLAGS != 0 {
-        let flags = parse_u32(&mut bytes)?;
-        metadata.data_protect_flags.write(flags);
-    }
-
-    // Extended common attributes (forkattr field when FSOPT_ATTR_CMN_EXTENDED is used)
-    if returned.forkattr & libc::ATTR_CMN_GEN_COUNT != 0 {
-        let gen_count = parse_u32(&mut bytes)?;
-        metadata.generation_count.write(gen_count);
-    }
-
-    if returned.forkattr & libc::ATTR_CMN_DOCUMENT_ID != 0 {
-        let doc_id = parse_u32(&mut bytes)?;
-        metadata.document_id.write(doc_id);
+        metadata
+            .data_protect_flags
+            .write(unsafe { split_off_read(&mut bytes)? });
     }
 
     // File-specific attributes
     if returned.fileattr & libc::ATTR_FILE_TOTALSIZE != 0 {
-        let size = parse_u64(&mut bytes)?;
-        metadata.total_size.write(size);
+        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
+        metadata.total_size.write(size as _);
     }
 
     if returned.fileattr & libc::ATTR_FILE_DATALENGTH != 0 {
-        let length = parse_u64(&mut bytes)?;
-        metadata.data_length.write(length);
+        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
+        metadata.data_length.write(size as _);
     }
 
     // Convert libc::attribute_set_t to our Metadata flags
@@ -323,66 +356,6 @@ unsafe fn read_u32_from_uninit(slice: &[MaybeUninit<u8>]) -> Option<u32> {
         ]
     };
     Some(u32::from_ne_bytes(bytes))
-}
-
-fn parse_u32(bytes: &mut &[u8]) -> Option<u32> {
-    if bytes.len() < 4 {
-        return None;
-    }
-    let (data, rest) = bytes.split_at(4);
-    *bytes = rest;
-    Some(u32::from_ne_bytes(data.try_into().ok()?))
-}
-
-fn parse_u64(bytes: &mut &[u8]) -> Option<u64> {
-    if bytes.len() < 8 {
-        return None;
-    }
-    let (data, rest) = bytes.split_at(8);
-    *bytes = rest;
-    Some(u64::from_ne_bytes(data.try_into().ok()?))
-}
-
-fn parse_timespec(bytes: &mut &[u8]) -> Option<libc::timespec> {
-    let size = std::mem::size_of::<libc::timespec>();
-    if bytes.len() < size {
-        return None;
-    }
-    let (data, rest) = bytes.split_at(size);
-    *bytes = rest;
-
-    // Parse timespec components
-    let mut offset = 0;
-    let tv_sec = i64::from_ne_bytes(data[offset..offset + 8].try_into().ok()?);
-    offset += 8;
-    let tv_nsec = i64::from_ne_bytes(data[offset..offset + 8].try_into().ok()?);
-
-    Some(libc::timespec { tv_sec, tv_nsec })
-}
-
-fn parse_fsid(bytes: &mut &[u8]) -> Option<libc::fsid_t> {
-    let size = std::mem::size_of::<libc::fsid_t>();
-    if bytes.len() < size {
-        return None;
-    }
-    let (data, rest) = bytes.split_at(size);
-    *bytes = rest;
-
-    // fsid_t - let's just parse the bytes for now and let the caller deal with the structure
-    unsafe {
-        Some(std::ptr::read_unaligned(
-            data.as_ptr() as *const libc::fsid_t
-        ))
-    }
-}
-
-fn parse_finder_info<'a>(bytes: &mut &'a [u8]) -> Option<&'a [u8; 32]> {
-    if bytes.len() < 32 {
-        return None;
-    }
-    let (data, rest) = bytes.split_at(32);
-    *bytes = rest;
-    Some(data.try_into().ok()?)
 }
 
 fn resolve_attrref_to_cstr(
