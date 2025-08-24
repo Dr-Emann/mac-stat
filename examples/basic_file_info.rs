@@ -40,14 +40,16 @@ fn main() -> std::io::Result<()> {
     if let Some(mtime) = metadata.modification_time() {
         println!(
             "Modified: {} seconds, {} nanoseconds since epoch",
-            mtime.seconds, mtime.nanoseconds
+            mtime.seconds(),
+            mtime.nanoseconds(),
         );
     }
 
     if let Some(ctime) = metadata.creation_time() {
         println!(
             "Created: {} seconds, {} nanoseconds since epoch",
-            ctime.seconds, ctime.nanoseconds
+            ctime.seconds(),
+            ctime.nanoseconds(),
         );
     }
 

@@ -1,4 +1,4 @@
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 /// A high-precision file timestamp that preserves exact nanosecond values
 /// from the filesystem.
@@ -10,9 +10,9 @@ use std::time::SystemTime;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FileTime {
     /// Seconds since the Unix epoch (1970-01-01 00:00:00 UTC)
-    pub seconds: i64,
+    seconds: i64,
     /// Nanoseconds component (0 to 999_999_999)
-    pub nanoseconds: u32,
+    nanoseconds: u32,
 }
 
 impl FileTime {
@@ -32,25 +32,15 @@ impl FileTime {
         }
     }
 
-    /// Creates a `FileTime` representing the Unix epoch (1970-01-01 00:00:00 UTC).
-    pub const fn unix_epoch() -> Self {
-        Self::new(0, 0)
+    /// A `FileTime` representing the Unix epoch (1970-01-01 00:00:00 UTC).
+    pub const UNIX_EPOCH: Self = Self::new(0, 0);
+
+    pub fn seconds(&self) -> i64 {
+        self.seconds
     }
 
-    /// Returns the duration since the Unix epoch.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if this `FileTime` represents a time before the Unix epoch.
-    pub fn duration_since_epoch(&self) -> Result<std::time::Duration, ()> {
-        if self.seconds < 0 {
-            Err(())
-        } else {
-            Ok(std::time::Duration::new(
-                self.seconds as u64,
-                self.nanoseconds,
-            ))
-        }
+    pub fn nanoseconds(&self) -> u32 {
+        self.nanoseconds
     }
 }
 
@@ -102,19 +92,17 @@ impl From<SystemTime> for FileTime {
     }
 }
 
-impl TryFrom<FileTime> for SystemTime {
-    type Error = ();
-
-    /// Converts from `FileTime` to `SystemTime`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the `FileTime` represents a time that cannot
-    /// be represented by `SystemTime` on this platform.
-    fn try_from(ft: FileTime) -> Result<Self, Self::Error> {
-        match ft.duration_since_epoch() {
-            Ok(duration) => Ok(SystemTime::UNIX_EPOCH + duration),
-            Err(e) => Err(e),
+impl From<FileTime> for SystemTime {
+    fn from(ft: FileTime) -> Self {
+        if ft.seconds < 0 {
+            let seconds = ft.seconds.unsigned_abs();
+            let negative_seconds = Duration::from_secs(seconds);
+            let added_nanos = Duration::from_nanos(ft.nanoseconds.into());
+            let negative_total = negative_seconds - added_nanos;
+            SystemTime::UNIX_EPOCH - negative_total
+        } else {
+            let duration = Duration::new(ft.seconds.unsigned_abs(), ft.nanoseconds.into());
+            SystemTime::UNIX_EPOCH + duration
         }
     }
 }
@@ -138,7 +126,7 @@ mod tests {
 
     #[test]
     fn test_unix_epoch() {
-        let epoch = FileTime::unix_epoch();
+        let epoch = FileTime::UNIX_EPOCH;
         assert_eq!(epoch.seconds, 0);
         assert_eq!(epoch.nanoseconds, 0);
     }

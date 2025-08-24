@@ -34,7 +34,7 @@ fn main() -> std::io::Result<()> {
     }
 
     if let Some(mtime) = metadata.modification_time() {
-        println!("Modified: {} seconds since epoch", mtime.seconds);
+        println!("Modified: {} seconds since epoch", mtime.seconds());
     }
 
     if let Some(file_id) = metadata.file_id() {
