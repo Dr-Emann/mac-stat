@@ -11,3 +11,4 @@ repository = "https://github.com/Dr-Emann/applesauce"
 
 [dependencies]
 libc = "0.2.133"
+bitflags = "2.6"
