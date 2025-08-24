@@ -41,12 +41,8 @@ fn main() -> std::io::Result<()> {
         println!("File ID: {}", file_id);
     }
 
-    // Show raw buffer for debugging
-    let buffer_len = metadata.raw_buffer().len();
-    println!("\nRaw buffer length: {} bytes", buffer_len);
-    if let Some(reported_len) = metadata.buffer_length() {
-        println!("System reported length: {} bytes", reported_len);
-    }
+    // Show what fields were available
+    println!("\nAvailable fields: {:?}", metadata.available_fields());
 
     Ok(())
 }

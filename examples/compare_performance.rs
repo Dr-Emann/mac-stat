@@ -20,7 +20,7 @@ fn main() -> std::io::Result<()> {
 
     // Test with buffer reuse
     println!("Testing with AttributeBuffer (buffer reuse):");
-    let mut buffer = AttributeBuffer::new();
+    let mut buffer: AttributeBuffer = AttributeBuffer::new();
 
     let start = Instant::now();
     for i in 0..1000 {
@@ -36,7 +36,7 @@ fn main() -> std::io::Result<()> {
     println!("\nTesting without buffer reuse (for comparison):");
     let start = Instant::now();
     for i in 0..1000 {
-        let mut new_buffer = AttributeBuffer::new();
+        let mut new_buffer: AttributeBuffer = AttributeBuffer::new();
         let _metadata = new_buffer.get_file_metadata(file_path, request)?;
         if i % 100 == 0 {
             print!(".");

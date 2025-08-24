@@ -3,7 +3,7 @@ use crate::metadata::FileMetadata;
 use crate::sys::{metadata_to_attrlist, safe_fgetattrlist, safe_getattrlist};
 use std::ffi::CStr;
 use std::io;
-use std::mem::MaybeUninit;
+use std::mem::{size_of, MaybeUninit};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::path::Path;
 
@@ -126,55 +126,48 @@ impl<const SIZE: usize> Default for AttributeBuffer<SIZE> {
 /// The function is unsafe because it reads from potentially uninitialized memory
 /// that should have been filled by the kernel.
 unsafe fn parse_file_metadata(
-    buf: &[MaybeUninit<u8>],
+    mut buf: &[MaybeUninit<u8>],
 ) -> Option<(FileMetadata<'_>, &[MaybeUninit<u8>])> {
     // Read entry length from first 4 bytes
-    if buf.len() < 4 {
-        return None;
-    }
-    let length = unsafe { read_u32_from_uninit(&buf[0..4])? } as usize;
-
-    if buf.len() < length {
-        return None;
-    }
+    let length_bytes = buf.split_off(..size_of::<u32>())?;
+    let length = usize::try_from(unsafe { read_u32_from_uninit(length_bytes)? }).ok()?;
+    let length_excluding_header = length.checked_sub(size_of::<u32>())?;
+    let (entry, rest) = buf.split_at_checked(length_excluding_header)?;
 
     // Reinterpret as &[u8] for parsing - the kernel has filled this data
     let entry_bytes: &[u8] =
-        unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const u8, length) };
+        unsafe { std::slice::from_raw_parts(entry.as_ptr().cast::<u8>(), entry.len()) };
 
-    let remaining = &buf[length..];
     let metadata = parse_single_entry(entry_bytes)?;
 
-    Some((metadata, remaining))
+    Some((metadata, rest))
+}
+
+unsafe fn split_off_read<T>(bytes: &mut &[u8]) -> Option<T> {
+    let t_bytes = bytes.split_off(..std::mem::size_of::<T>())?;
+    let t: *const T = t_bytes.as_ptr().cast();
+    debug_assert!(t.is_aligned());
+    Some(unsafe { t.read() })
 }
 
 /// Parses a single metadata entry from initialized bytes.
-fn parse_single_entry(full_bytes: &[u8]) -> Option<FileMetadata<'_>> {
-    let entry_start = full_bytes.as_ptr(); // This is the start of this entry
+fn parse_single_entry(mut bytes: &[u8]) -> Option<FileMetadata<'_>> {
     let mut metadata = FileMetadata::new_uninit();
-    let mut bytes = full_bytes;
-
-    // Skip length header (4 bytes)
-    bytes = bytes.get(4..)?;
 
     // Always parse ATTR_CMN_RETURNED_ATTRS first to know what's available
-    let attr_set_size = std::mem::size_of::<libc::attribute_set_t>();
-    let returned_attrs_data = bytes.get(..attr_set_size)?;
-    bytes = bytes.get(attr_set_size..)?;
-    let returned = parse_returned_attrs(returned_attrs_data)?;
+    let returned = unsafe { split_off_read::<libc::attribute_set_t>(&mut bytes) }?;
 
     // Parse attributes in the exact order defined by the man page
-    // Common attributes come first, in bit order
-
     if returned.commonattr & libc::ATTR_CMN_NAME != 0 {
-        let attr_ref = parse_attrref(&mut bytes)?;
-        let name = resolve_attrref_to_cstr(entry_start, attr_ref)?;
+        let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(&mut bytes) }?;
+        let name = resolve_attrref_to_cstr(attr_ref, bytes)?;
         metadata.name.write(name);
     }
 
     if returned.commonattr & libc::ATTR_CMN_DEVID != 0 {
-        let devid = parse_u32(&mut bytes)?;
-        metadata.device_id.write(devid);
+        metadata
+            .device_id
+            .write(unsafe { split_off_read::<u32>(&mut bytes)? });
     }
 
     if returned.commonattr & libc::ATTR_CMN_FSID != 0 {
@@ -256,8 +249,8 @@ fn parse_single_entry(full_bytes: &[u8]) -> Option<FileMetadata<'_>> {
     }
 
     if returned.commonattr & libc::ATTR_CMN_EXTENDED_SECURITY != 0 {
-        let attr_ref = parse_attrref(&mut bytes)?;
-        let security_data = resolve_attrref_to_bytes(entry_start, attr_ref)?;
+        let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(&mut bytes) }?;
+        let security_data = resolve_attrref_to_bytes(attr_ref, bytes)?;
         metadata.extended_security.write(security_data);
     }
 
@@ -274,8 +267,8 @@ fn parse_single_entry(full_bytes: &[u8]) -> Option<FileMetadata<'_>> {
     }
 
     if returned.commonattr & libc::ATTR_CMN_FULLPATH != 0 {
-        let attr_ref = parse_attrref(&mut bytes)?;
-        let full_path = resolve_attrref_to_cstr(entry_start, attr_ref)?;
+        let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(&mut bytes) }?;
+        let full_path = resolve_attrref_to_cstr(attr_ref, bytes)?;
         metadata.full_path.write(full_path);
     }
 
@@ -367,23 +360,6 @@ fn parse_timespec(bytes: &mut &[u8]) -> Option<libc::timespec> {
     Some(libc::timespec { tv_sec, tv_nsec })
 }
 
-fn parse_attrref(bytes: &mut &[u8]) -> Option<libc::attrreference_t> {
-    let size = std::mem::size_of::<libc::attrreference_t>();
-    if bytes.len() < size {
-        return None;
-    }
-    let (data, rest) = bytes.split_at(size);
-    *bytes = rest;
-
-    let attr_dataoffset = i32::from_ne_bytes(data[0..4].try_into().ok()?);
-    let attr_length = u32::from_ne_bytes(data[4..8].try_into().ok()?);
-
-    Some(libc::attrreference_t {
-        attr_dataoffset,
-        attr_length,
-    })
-}
-
 fn parse_fsid(bytes: &mut &[u8]) -> Option<libc::fsid_t> {
     let size = std::mem::size_of::<libc::fsid_t>();
     if bytes.len() < size {
@@ -409,46 +385,28 @@ fn parse_finder_info<'a>(bytes: &mut &'a [u8]) -> Option<&'a [u8; 32]> {
     Some(data.try_into().ok()?)
 }
 
-fn parse_returned_attrs(data: &[u8]) -> Option<libc::attribute_set_t> {
-    if data.len() < std::mem::size_of::<libc::attribute_set_t>() {
-        return None;
-    }
+fn resolve_attrref_to_cstr(
+    attr_ref: libc::attrreference_t,
+    data_after_ref: &[u8],
+) -> Option<&CStr> {
+    let offset = usize::try_from(attr_ref.attr_dataoffset).ok()?;
+    // The offset is from the start of the attr_ref, but we only have the data after it
+    let offset = offset.checked_sub(size_of::<libc::attrreference_t>())?;
+    let size = usize::try_from(attr_ref.attr_length).ok()?;
 
-    // Just parse as a direct memory copy
-    unsafe {
-        Some(std::ptr::read_unaligned(
-            data.as_ptr() as *const libc::attribute_set_t
-        ))
-    }
+    let str_including_nul = data_after_ref.get(offset..)?.get(..size)?;
+    CStr::from_bytes_with_nul(str_including_nul).ok()
 }
 
-fn resolve_attrref_to_cstr<'a>(
-    entry_start: *const u8,
+fn resolve_attrref_to_bytes(
     attr_ref: libc::attrreference_t,
-) -> Option<&'a CStr> {
-    unsafe {
-        // The attrref offset is from the start of the entry buffer, but for some reason
-        // we need to add the size of the header (4) + returned attrs (20) = 24 bytes
-        // This was discovered through testing - the variable data appears to be offset
-        // from after the returned attributes.
-        let data_ptr = entry_start.byte_add((attr_ref.attr_dataoffset + 24) as usize);
-        let data_slice = std::slice::from_raw_parts(data_ptr, attr_ref.attr_length as usize);
-        CStr::from_bytes_with_nul(data_slice).ok()
-    }
-}
-
-fn resolve_attrref_to_bytes<'a>(
-    entry_start: *const u8,
-    attr_ref: libc::attrreference_t,
-) -> Option<&'a [u8]> {
-    unsafe {
-        // Same offset adjustment as for CStr
-        let data_ptr = entry_start.byte_add((attr_ref.attr_dataoffset + 24) as usize);
-        Some(std::slice::from_raw_parts(
-            data_ptr,
-            attr_ref.attr_length as usize,
-        ))
-    }
+    data_after_ref: &[u8],
+) -> Option<&[u8]> {
+    let offset = usize::try_from(attr_ref.attr_dataoffset).ok()?;
+    // The offset is from the start of the attr_ref, but we only have the data after it
+    let offset = offset.checked_sub(size_of::<libc::attrreference_t>())?;
+    let size = usize::try_from(attr_ref.attr_length).ok()?;
+    data_after_ref.get(offset..)?.get(..size)
 }
 
 fn convert_returned_attrs(returned: &libc::attribute_set_t) -> Metadata {
