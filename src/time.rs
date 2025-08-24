@@ -86,8 +86,13 @@ impl From<SystemTime> for FileTime {
             Err(e) => {
                 // Time before Unix epoch
                 let duration = e.duration();
-                let seconds = -(duration.as_secs() as i64) - 1;
-                let nanoseconds = 1_000_000_000 - duration.subsec_nanos();
+                let mut seconds = -(duration.as_secs() as i64);
+                let mut nanoseconds = 1_000_000_000u32.saturating_sub(duration.subsec_nanos());
+                if nanoseconds == 1_000_000_000 {
+                    nanoseconds = 0;
+                } else {
+                    seconds -= 1;
+                }
                 Self {
                     seconds,
                     nanoseconds,
@@ -159,5 +164,18 @@ mod tests {
             .unwrap();
 
         assert!(diff.as_millis() < 1000); // Within 1 second should be plenty
+    }
+
+    #[test]
+    fn test_system_time_before_epoch() {
+        let before_epoch = SystemTime::UNIX_EPOCH - std::time::Duration::from_secs(1);
+        let file_time = FileTime::from(before_epoch);
+        assert_eq!(file_time.seconds, -1);
+        assert_eq!(file_time.nanoseconds, 0);
+
+        let before_epoch = before_epoch - std::time::Duration::from_nanos(1);
+        let file_time = FileTime::from(before_epoch);
+        assert_eq!(file_time.seconds, -2);
+        assert_eq!(file_time.nanoseconds, 999_999_999);
     }
 }
