@@ -14,7 +14,7 @@ fn main() -> std::io::Result<()> {
     let path_cstr = CString::new(file_path.as_bytes())
         .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid path"))?;
 
-    let mut buffer = AttributeBuffer::new();
+    let mut buffer: AttributeBuffer = AttributeBuffer::new();
 
     let request =
         Metadata::NAME | Metadata::TOTAL_SIZE | Metadata::MODIFICATION_TIME | Metadata::FILE_ID;

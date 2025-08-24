@@ -1,52 +1,143 @@
 use crate::bitflags::Metadata;
 use crate::time::FileTime;
 use std::ffi::CStr;
+use std::mem::MaybeUninit;
 
 /// Represents the file metadata returned by the system.
 ///
 /// This struct provides safe access to the attributes requested in a
-/// `get_file_metadata` or directory iteration call. The data is borrowed
-/// from the underlying buffer, so this struct cannot outlive the buffer.
+/// [`get_file_metadata`] call. The data is borrowed from the underlying buffer,
+/// so this struct cannot outlive the buffer.
 pub struct FileMetadata<'a> {
-    pub(crate) buffer: &'a [u8],
-    pub(crate) request: Metadata,
+    pub(crate) returned: Metadata, // What was actually returned by the system
+
+    // Pre-filled fields based on what's in the buffer
+    pub(crate) name: MaybeUninit<&'a CStr>,
+    pub(crate) full_path: MaybeUninit<&'a CStr>,
+    pub(crate) extended_security: MaybeUninit<&'a [u8]>,
+
+    // Common attributes
+    pub(crate) device_id: MaybeUninit<u32>,
+    pub(crate) filesystem_id: MaybeUninit<libc::fsid_t>,
+    pub(crate) object_type: MaybeUninit<u32>,
+    pub(crate) object_tag: MaybeUninit<u32>,
+    pub(crate) script: MaybeUninit<u32>,
+    pub(crate) creation_time: MaybeUninit<FileTime>,
+    pub(crate) modification_time: MaybeUninit<FileTime>,
+    pub(crate) change_time: MaybeUninit<FileTime>,
+    pub(crate) access_time: MaybeUninit<FileTime>,
+    pub(crate) backup_time: MaybeUninit<FileTime>,
+    pub(crate) added_time: MaybeUninit<FileTime>,
+    pub(crate) finder_info: MaybeUninit<&'a [u8; 32]>,
+    pub(crate) owner_id: MaybeUninit<u32>,
+    pub(crate) group_id: MaybeUninit<u32>,
+    pub(crate) permissions: MaybeUninit<u32>,
+    pub(crate) flags: MaybeUninit<u32>,
+    pub(crate) user_access: MaybeUninit<u32>,
+    pub(crate) file_id: MaybeUninit<u64>,
+    pub(crate) parent_id: MaybeUninit<u64>,
+    pub(crate) data_protect_flags: MaybeUninit<u32>,
+
+    // Extended common attributes
+    pub(crate) generation_count: MaybeUninit<u32>,
+    pub(crate) document_id: MaybeUninit<u32>,
+
+    // File-specific attributes
+    pub(crate) total_size: MaybeUninit<u64>,
+    pub(crate) data_length: MaybeUninit<u64>,
 }
 
 impl<'a> FileMetadata<'a> {
+    /// Creates a new uninitialized [`FileMetadata`] instance.
+    ///
+    /// This is used internally during parsing to create a metadata struct
+    /// with all fields uninitialized, which are then filled as they're parsed.
+    pub(crate) fn new_uninit() -> Self {
+        Self {
+            returned: Metadata::empty(),
+            name: MaybeUninit::uninit(),
+            full_path: MaybeUninit::uninit(),
+            extended_security: MaybeUninit::uninit(),
+            device_id: MaybeUninit::uninit(),
+            filesystem_id: MaybeUninit::uninit(),
+            object_type: MaybeUninit::uninit(),
+            object_tag: MaybeUninit::uninit(),
+            script: MaybeUninit::uninit(),
+            creation_time: MaybeUninit::uninit(),
+            modification_time: MaybeUninit::uninit(),
+            change_time: MaybeUninit::uninit(),
+            access_time: MaybeUninit::uninit(),
+            backup_time: MaybeUninit::uninit(),
+            added_time: MaybeUninit::uninit(),
+            finder_info: MaybeUninit::uninit(),
+            owner_id: MaybeUninit::uninit(),
+            group_id: MaybeUninit::uninit(),
+            permissions: MaybeUninit::uninit(),
+            flags: MaybeUninit::uninit(),
+            user_access: MaybeUninit::uninit(),
+            file_id: MaybeUninit::uninit(),
+            parent_id: MaybeUninit::uninit(),
+            data_protect_flags: MaybeUninit::uninit(),
+            generation_count: MaybeUninit::uninit(),
+            document_id: MaybeUninit::uninit(),
+            total_size: MaybeUninit::uninit(),
+            data_length: MaybeUninit::uninit(),
+        }
+    }
+
     /// Returns which attributes were actually retrieved.
     ///
-    /// This may be a subset of what was requested if some attributes
-    /// are not supported by the filesystem or file type.
+    /// This tells you which attributes are available and can be safely accessed
+    /// using the getter methods. This may be a subset of what was requested if
+    /// some attributes are not supported by the filesystem or file type.
     pub fn available_fields(&self) -> Metadata {
-        // For now, assume all requested fields are available
-        // TODO: Parse ATTR_CMN_RETURNED_ATTRS if requested
-        self.request
+        self.returned
     }
 
     /// Returns the file name, if requested and available.
     pub fn name(&self) -> Option<&'a CStr> {
-        if !self.request.contains(Metadata::NAME) {
-            return None;
+        if self.returned.contains(Metadata::NAME) {
+            Some(unsafe { self.name.assume_init() })
+        } else {
+            None
         }
-        self.parse_variable_attr(libc::ATTR_CMN_NAME)
-            .and_then(|data| CStr::from_bytes_with_nul(data).ok())
     }
 
     /// Returns the full path, if requested and available.
     pub fn full_path(&self) -> Option<&'a CStr> {
-        if !self.request.contains(Metadata::FULL_PATH) {
-            return None;
+        if self.returned.contains(Metadata::FULL_PATH) {
+            Some(unsafe { self.full_path.assume_init() })
+        } else {
+            None
         }
-        self.parse_variable_attr(libc::ATTR_CMN_FULLPATH)
-            .and_then(|data| CStr::from_bytes_with_nul(data).ok())
     }
 
     /// Returns the file size in bytes, if requested and available.
+    ///
+    /// This will return the total size if available, otherwise the data length.
     pub fn size(&self) -> Option<u64> {
-        if self.request.contains(Metadata::TOTAL_SIZE) {
-            self.parse_fixed_attr::<u64>(libc::ATTR_FILE_TOTALSIZE)
-        } else if self.request.contains(Metadata::DATA_LENGTH) {
-            self.parse_fixed_attr::<u64>(libc::ATTR_FILE_DATALENGTH)
+        if self.returned.contains(Metadata::TOTAL_SIZE) {
+            Some(unsafe { self.total_size.assume_init() })
+        } else if self.returned.contains(Metadata::DATA_LENGTH) {
+            Some(unsafe { self.data_length.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the total file size, if requested and available.
+    pub fn total_size(&self) -> Option<u64> {
+        if self.returned.contains(Metadata::TOTAL_SIZE) {
+            Some(unsafe { self.total_size.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the data fork length, if requested and available.
+    pub fn data_length(&self) -> Option<u64> {
+        if self.returned.contains(Metadata::DATA_LENGTH) {
+            Some(unsafe { self.data_length.assume_init() })
         } else {
             None
         }
@@ -54,158 +145,195 @@ impl<'a> FileMetadata<'a> {
 
     /// Returns the creation time, if requested and available.
     pub fn creation_time(&self) -> Option<FileTime> {
-        if !self.request.contains(Metadata::CREATION_TIME) {
-            return None;
+        if self.returned.contains(Metadata::CREATION_TIME) {
+            Some(unsafe { self.creation_time.assume_init() })
+        } else {
+            None
         }
-        self.parse_fixed_attr::<libc::timespec>(libc::ATTR_CMN_CRTIME)
-            .map(FileTime::from)
     }
 
     /// Returns the modification time, if requested and available.
     pub fn modification_time(&self) -> Option<FileTime> {
-        if !self.request.contains(Metadata::MODIFICATION_TIME) {
-            return None;
+        if self.returned.contains(Metadata::MODIFICATION_TIME) {
+            Some(unsafe { self.modification_time.assume_init() })
+        } else {
+            None
         }
-        self.parse_fixed_attr::<libc::timespec>(libc::ATTR_CMN_MODTIME)
-            .map(FileTime::from)
+    }
+
+    /// Returns the change time (when metadata was last modified), if requested and available.
+    pub fn change_time(&self) -> Option<FileTime> {
+        if self.returned.contains(Metadata::CHANGE_TIME) {
+            Some(unsafe { self.change_time.assume_init() })
+        } else {
+            None
+        }
     }
 
     /// Returns the access time, if requested and available.
     pub fn access_time(&self) -> Option<FileTime> {
-        if !self.request.contains(Metadata::ACCESS_TIME) {
-            return None;
+        if self.returned.contains(Metadata::ACCESS_TIME) {
+            Some(unsafe { self.access_time.assume_init() })
+        } else {
+            None
         }
-        self.parse_fixed_attr::<libc::timespec>(libc::ATTR_CMN_ACCTIME)
-            .map(FileTime::from)
     }
 
     /// Returns the backup time, if requested and available.
     pub fn backup_time(&self) -> Option<FileTime> {
-        if !self.request.contains(Metadata::BACKUP_TIME) {
-            return None;
+        if self.returned.contains(Metadata::BACKUP_TIME) {
+            Some(unsafe { self.backup_time.assume_init() })
+        } else {
+            None
         }
-        self.parse_fixed_attr::<libc::timespec>(libc::ATTR_CMN_BKUPTIME)
-            .map(FileTime::from)
     }
 
     /// Returns the time the file was added to its directory, if requested and available.
     pub fn added_time(&self) -> Option<FileTime> {
-        if !self.request.contains(Metadata::ADDED_TIME) {
-            return None;
+        if self.returned.contains(Metadata::ADDED_TIME) {
+            Some(unsafe { self.added_time.assume_init() })
+        } else {
+            None
         }
-        self.parse_fixed_attr::<libc::timespec>(libc::ATTR_CMN_ADDEDTIME)
-            .map(FileTime::from)
     }
 
     /// Returns the file permissions, if requested and available.
     pub fn permissions(&self) -> Option<u32> {
-        if !self.request.contains(Metadata::PERMISSIONS) {
-            return None;
+        if self.returned.contains(Metadata::PERMISSIONS) {
+            Some(unsafe { self.permissions.assume_init() })
+        } else {
+            None
         }
-        self.parse_fixed_attr::<u32>(libc::ATTR_CMN_ACCESSMASK)
     }
 
     /// Returns the owner user ID, if requested and available.
     pub fn owner_id(&self) -> Option<u32> {
-        if !self.request.contains(Metadata::OWNER_ID) {
-            return None;
+        if self.returned.contains(Metadata::OWNER_ID) {
+            Some(unsafe { self.owner_id.assume_init() })
+        } else {
+            None
         }
-        self.parse_fixed_attr::<u32>(libc::ATTR_CMN_OWNERID)
     }
 
     /// Returns the group ID, if requested and available.
     pub fn group_id(&self) -> Option<u32> {
-        if !self.request.contains(Metadata::GROUP_ID) {
-            return None;
+        if self.returned.contains(Metadata::GROUP_ID) {
+            Some(unsafe { self.group_id.assume_init() })
+        } else {
+            None
         }
-        self.parse_fixed_attr::<u32>(libc::ATTR_CMN_GRPID)
     }
 
     /// Returns the file flags, if requested and available.
     pub fn flags(&self) -> Option<u32> {
-        if !self.request.contains(Metadata::FLAGS) {
-            return None;
+        if self.returned.contains(Metadata::FLAGS) {
+            Some(unsafe { self.flags.assume_init() })
+        } else {
+            None
         }
-        self.parse_fixed_attr::<u32>(libc::ATTR_CMN_FLAGS)
+    }
+
+    /// Returns the effective user access permissions, if requested and available.
+    pub fn user_access(&self) -> Option<u32> {
+        if self.returned.contains(Metadata::USER_ACCESS) {
+            Some(unsafe { self.user_access.assume_init() })
+        } else {
+            None
+        }
     }
 
     /// Returns the file ID, if requested and available.
     pub fn file_id(&self) -> Option<u64> {
-        if !self.request.contains(Metadata::FILE_ID) {
-            return None;
+        if self.returned.contains(Metadata::FILE_ID) {
+            Some(unsafe { self.file_id.assume_init() })
+        } else {
+            None
         }
-        self.parse_fixed_attr::<u64>(libc::ATTR_CMN_FILEID)
     }
 
     /// Returns the parent directory ID, if requested and available.
     pub fn parent_id(&self) -> Option<u64> {
-        if !self.request.contains(Metadata::PARENT_ID) {
-            return None;
+        if self.returned.contains(Metadata::PARENT_ID) {
+            Some(unsafe { self.parent_id.assume_init() })
+        } else {
+            None
         }
-        self.parse_fixed_attr::<u64>(libc::ATTR_CMN_PARENTID)
+    }
+
+    /// Returns the device ID, if requested and available.
+    pub fn device_id(&self) -> Option<u32> {
+        if self.returned.contains(Metadata::DEVICE_ID) {
+            Some(unsafe { self.device_id.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the filesystem ID, if requested and available.
+    pub fn filesystem_id(&self) -> Option<libc::fsid_t> {
+        if self.returned.contains(Metadata::FILESYSTEM_ID) {
+            Some(unsafe { self.filesystem_id.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the object type, if requested and available.
+    pub fn object_type(&self) -> Option<u32> {
+        if self.returned.contains(Metadata::OBJECT_TYPE) {
+            Some(unsafe { self.object_type.assume_init() })
+        } else {
+            None
+        }
     }
 
     /// Returns the extended security (ACL) data, if requested and available.
     pub fn extended_security(&self) -> Option<&'a [u8]> {
-        if !self.request.contains(Metadata::EXTENDED_SECURITY) {
-            return None;
+        if self.returned.contains(Metadata::EXTENDED_SECURITY) {
+            Some(unsafe { self.extended_security.assume_init() })
+        } else {
+            None
         }
-        self.parse_variable_attr(libc::ATTR_CMN_EXTENDED_SECURITY)
     }
 
     /// Returns the 32-byte Finder info, if requested and available.
     pub fn finder_info(&self) -> Option<&'a [u8; 32]> {
-        if !self.request.contains(Metadata::FINDER_INFO) {
-            return None;
+        if self.returned.contains(Metadata::FINDER_INFO) {
+            Some(unsafe { self.finder_info.assume_init() })
+        } else {
+            None
         }
-        self.parse_fixed_attr::<[u8; 32]>(libc::ATTR_CMN_FNDRINFO)
-            .map(|data| unsafe { &*(&data as *const [u8; 32]) })
     }
 
-    /// Parses a fixed-size attribute from the buffer.
-    fn parse_fixed_attr<T: Copy>(&self, _attr: u32) -> Option<T> {
-        // This is a simplified implementation
-        // In reality, we need to walk through the attribute buffer
-        // and find the specific attribute based on the request order
-        // For now, return None to make it compile
-        None
-    }
-
-    /// Parses a variable-length attribute from the buffer.
-    fn parse_variable_attr(&self, _attr: u32) -> Option<&'a [u8]> {
-        // This is a simplified implementation
-        // In reality, we need to parse attrreference_t structures
-        // and follow the offsets to get the actual data
-        // For now, return None to make it compile
-        None
-    }
-}
-
-/// Simple buffer parsing logic (simplified for now).
-///
-/// The real implementation would need to:
-/// 1. Parse the length header (first 4 bytes)
-/// 2. Walk through attributes in the order they appear
-/// 3. Handle 4-byte alignment requirements
-/// 4. Parse attrreference_t structures for variable-length data
-///
-/// For now, this is a placeholder to get the API working.
-impl<'a> FileMetadata<'a> {
-    /// Returns the raw attribute buffer data.
-    pub fn raw_buffer(&self) -> &'a [u8] {
-        self.buffer
-    }
-
-    /// Returns the length of the attribute data as reported by the system.
-    pub fn buffer_length(&self) -> Option<u32> {
-        if self.buffer.len() < 4 {
-            return None;
+    /// Returns the generation count, if requested and available.
+    ///
+    /// This tracks the number of times the data in a file has been modified.
+    pub fn generation_count(&self) -> Option<u32> {
+        if self.returned.contains(Metadata::GENERATION_COUNT) {
+            Some(unsafe { self.generation_count.assume_init() })
+        } else {
+            None
         }
-        Some(u32::from_ne_bytes([
-            self.buffer[0],
-            self.buffer[1],
-            self.buffer[2],
-            self.buffer[3],
-        ]))
+    }
+
+    /// Returns the document ID, if requested and available.
+    ///
+    /// This is a value assigned by the kernel to track the data regardless
+    /// of where it gets moved.
+    pub fn document_id(&self) -> Option<u32> {
+        if self.returned.contains(Metadata::DOCUMENT_ID) {
+            Some(unsafe { self.document_id.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the data protection flags, if requested and available.
+    pub fn data_protect_flags(&self) -> Option<u32> {
+        if self.returned.contains(Metadata::DATA_PROTECT_FLAGS) {
+            Some(unsafe { self.data_protect_flags.assume_init() })
+        } else {
+            None
+        }
     }
 }

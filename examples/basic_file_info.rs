@@ -11,7 +11,7 @@ fn main() -> std::io::Result<()> {
     let file_path = &args[1];
 
     // Create a reusable buffer for attribute operations
-    let mut buffer = AttributeBuffer::new();
+    let mut buffer: AttributeBuffer = AttributeBuffer::new();
 
     // Define what attributes we want to retrieve
     let request = Metadata::NAME

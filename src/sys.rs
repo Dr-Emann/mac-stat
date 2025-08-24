@@ -6,7 +6,7 @@ pub(crate) fn metadata_to_attrlist(metadata: Metadata) -> libc::attrlist {
     let mut attrlist = libc::attrlist {
         bitmapcount: libc::ATTR_BIT_MAP_COUNT,
         reserved: 0,
-        commonattr: 0,
+        commonattr: libc::ATTR_CMN_RETURNED_ATTRS, // Always request this first!
         volattr: 0,
         dirattr: 0,
         fileattr: 0,
@@ -164,8 +164,8 @@ pub(crate) fn volume_info_to_attrlist(volume_info: VolumeInfo) -> libc::attrlist
     let mut attrlist = libc::attrlist {
         bitmapcount: libc::ATTR_BIT_MAP_COUNT,
         reserved: 0,
-        commonattr: 0,
-        volattr: libc::ATTR_VOL_INFO, // Required for any volume attributes
+        commonattr: libc::ATTR_CMN_RETURNED_ATTRS, // Always request this
+        volattr: libc::ATTR_VOL_INFO,              // Required for any volume attributes
         dirattr: 0,
         fileattr: 0,
         forkattr: 0,
@@ -246,8 +246,8 @@ pub(crate) fn volume_info_to_attrlist(volume_info: VolumeInfo) -> libc::attrlist
 pub(crate) fn safe_getattrlist(
     path: &std::ffi::CStr,
     attrlist: &libc::attrlist,
-    buffer: &mut [u8],
-) -> io::Result<usize> {
+    buffer: &mut [std::mem::MaybeUninit<u8>],
+) -> io::Result<()> {
     let result = unsafe {
         libc::getattrlist(
             path.as_ptr(),
@@ -259,16 +259,7 @@ pub(crate) fn safe_getattrlist(
     };
 
     if result == 0 {
-        // Success - the buffer now contains the requested attributes
-        // The first 4 bytes contain the actual length used
-        if buffer.len() < 4 {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "Buffer too small",
-            ));
-        }
-        let length = u32::from_ne_bytes([buffer[0], buffer[1], buffer[2], buffer[3]]) as usize;
-        Ok(length)
+        Ok(())
     } else {
         Err(io::Error::last_os_error())
     }
@@ -278,8 +269,8 @@ pub(crate) fn safe_getattrlist(
 pub(crate) fn safe_fgetattrlist(
     fd: libc::c_int,
     attrlist: &libc::attrlist,
-    buffer: &mut [u8],
-) -> io::Result<usize> {
+    buffer: &mut [std::mem::MaybeUninit<u8>],
+) -> io::Result<()> {
     let result = unsafe {
         libc::fgetattrlist(
             fd,
@@ -291,14 +282,7 @@ pub(crate) fn safe_fgetattrlist(
     };
 
     if result == 0 {
-        if buffer.len() < 4 {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "Buffer too small",
-            ));
-        }
-        let length = u32::from_ne_bytes([buffer[0], buffer[1], buffer[2], buffer[3]]) as usize;
-        Ok(length)
+        Ok(())
     } else {
         Err(io::Error::last_os_error())
     }
