@@ -34,7 +34,7 @@ fn main() -> std::io::Result<()> {
         println!("Name: {}", name.to_string_lossy());
     }
 
-    if let Some(size) = metadata.size() {
+    if let Some(size) = metadata.total_size() {
         println!("Size: {} bytes", size);
     }
 
@@ -69,6 +69,9 @@ fn main() -> std::io::Result<()> {
     // Show which fields were actually available
     let available = metadata.available_fields();
     println!("\nAvailable fields: {:?}", available);
+
+    // Test Debug implementation
+    println!("\nFull debug: {:#?}", metadata);
 
     Ok(())
 }

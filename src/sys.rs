@@ -98,10 +98,6 @@ pub(crate) fn metadata_to_attrlist(metadata: Metadata) -> libc::attrlist {
     if metadata.contains(Metadata::DATA_PROTECT_FLAGS) {
         attrlist.commonattr |= libc::ATTR_CMN_DATA_PROTECT_FLAGS;
     }
-    if metadata.contains(Metadata::RETURNED_ATTRS) {
-        // This is automatically added above, but we include this for completeness
-        // attrlist.commonattr |= libc::ATTR_CMN_RETURNED_ATTRS;
-    }
 
     // Extended common attributes (when using FSOPT_ATTR_CMN_EXTENDED)
     if metadata.contains(Metadata::GENERATION_COUNT) {

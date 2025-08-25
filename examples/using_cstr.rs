@@ -30,7 +30,7 @@ fn main() -> std::io::Result<()> {
         println!("Name: {}", name.to_string_lossy());
     }
 
-    if let Some(size) = metadata.size() {
+    if let Some(size) = metadata.total_size() {
         println!("Size: {} bytes", size);
     }
 

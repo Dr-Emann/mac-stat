@@ -123,13 +123,6 @@ bitflags! {
         const EXTENDED_SECURITY = 1 << 20;
          */
 
-        /// Returned attributes information.
-        ///
-        /// Reports which of the requested attributes were actually returned. This attribute,
-        /// when requested, will always be the first attribute returned. Unsupported attributes
-        /// are skipped by default unless FSOPT_PACK_INVAL_ATTRS is used.
-        const RETURNED_ATTRS = 1 << 28;
-
         /// Error code for directory entry processing.
         ///
         /// When used with getattrlistbulk, this provides error information for individual
