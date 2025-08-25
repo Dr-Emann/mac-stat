@@ -232,8 +232,13 @@ bitflags! {
         /// Basic file information: name, size, and object type.
         const BASIC = Self::NAME.bits() | Self::TOTAL_SIZE.bits() | Self::OBJECT_TYPE.bits();
 
-        /// Time-related attributes: creation, modification, and access times.
-        const TIMES = Self::CREATION_TIME.bits() | Self::MODIFICATION_TIME.bits() | Self::ACCESS_TIME.bits();
+        /// Time-related attributes: creation, modification, change, access, backup, and added times.
+        const TIMES = Self::CREATION_TIME.bits()
+            | Self::MODIFICATION_TIME.bits()
+            | Self::CHANGE_TIME.bits()
+            | Self::ACCESS_TIME.bits()
+            | Self::BACKUP_TIME.bits()
+            | Self::ADDED_TIME.bits();
 
         /// Ownership and permissions: owner ID, group ID, and permission bits.
         const OWNERSHIP = Self::OWNER_ID.bits() | Self::GROUP_ID.bits() | Self::PERMISSIONS.bits();
