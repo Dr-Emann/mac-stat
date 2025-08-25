@@ -313,6 +313,9 @@ pub enum AttributeKind {
     CloneRefCount,
 }
 
+// KEEP THIS UP TO DATE with AttributeKind
+const MAX_ATTRIBUTE_KIND: AttributeKind = AttributeKind::CloneRefCount;
+
 /// A set of file and directory metadata attributes that can be requested.
 ///
 /// This wraps a `u64` where each bit represents whether a specific [`AttributeKind`] is included.
@@ -346,6 +349,11 @@ pub enum AttributeKind {
 pub struct AttributeSet(u64);
 
 impl AttributeSet {
+    /// Creates an attribute set containing a single attribute.
+    pub const fn from_attr(attr: AttributeKind) -> Self {
+        Self(1 << attr as u8)
+    }
+
     /// Creates an empty attribute set.
     pub const fn empty() -> Self {
         Self(0)
@@ -353,7 +361,7 @@ impl AttributeSet {
 
     /// Creates an attribute set containing all possible attributes.
     pub const fn all() -> Self {
-        Self(u64::MAX)
+        Self((!0u64) >> (64 - (MAX_ATTRIBUTE_KIND as u64 + 1)))
     }
 
     /// Returns `true` if the set contains the specified attribute.
@@ -362,24 +370,24 @@ impl AttributeSet {
     }
 
     /// Adds an attribute to the set.
-    pub fn insert(&mut self, attr: AttributeKind) {
+    pub const fn insert(&mut self, attr: AttributeKind) {
         self.0 |= 1 << attr as u8;
     }
 
     /// Removes an attribute from the set.
-    pub fn remove(&mut self, attr: AttributeKind) {
+    pub const fn remove(&mut self, attr: AttributeKind) {
         self.0 &= !(1 << attr as u8);
     }
 
     /// Toggles the presence of an attribute in the set.
     ///
     /// If the attribute is present, it will be removed. If it's not present, it will be added.
-    pub fn toggle(&mut self, attr: AttributeKind) {
+    pub const fn toggle(&mut self, attr: AttributeKind) {
         self.0 ^= 1 << attr as u8;
     }
 
     /// Returns an iterator over the attributes in this set.
-    pub fn iter(self) -> AttributeSetIter {
+    pub const fn iter(self) -> AttributeSetIter {
         AttributeSetIter {
             bits: self.0,
             current: 0,
@@ -426,18 +434,8 @@ impl AttributeSet {
     }
 
     /// Const helper to combine two AttributeSets.
-    pub const fn const_or(self, other: Self) -> Self {
+    pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
-    }
-
-    /// Const helper to add a single attribute to the set.
-    pub const fn const_with(self, attr: AttributeKind) -> Self {
-        Self(self.0 | (1 << attr as u8))
-    }
-
-    /// Const helper to create a set from a single attribute.
-    pub const fn const_from(attr: AttributeKind) -> Self {
-        Self(1 << attr as u8)
     }
 }
 
@@ -883,7 +881,7 @@ mod tests {
     #[test]
     fn test_attribute_set_all() {
         let all = AttributeSet::all();
-        assert_eq!(all.bits(), u64::MAX);
+        assert_eq!(all.bits(), 0xFFFFFFFFFFFFFF);
         assert!(all.contains(AttributeKind::Name));
         assert!(all.contains(AttributeKind::TotalSize));
     }
@@ -973,18 +971,21 @@ mod tests {
 
     #[test]
     fn test_attribute_set_const_helpers() {
-        let set = AttributeSet::const_from(AttributeKind::Name);
-        assert!(set.contains(AttributeKind::Name));
+        const {
+            let set = AttributeSet::from_attr(AttributeKind::Name);
+            assert!(set.contains(AttributeKind::Name));
 
-        let set2 = set.const_with(AttributeKind::TotalSize);
-        assert!(set2.contains(AttributeKind::Name));
-        assert!(set2.contains(AttributeKind::TotalSize));
+            let mut set2 = set;
+            set2.insert(AttributeKind::TotalSize);
 
-        let set3 = AttributeSet::const_from(AttributeKind::ModificationTime);
-        let combined = set2.const_or(set3);
-        assert!(combined.contains(AttributeKind::Name));
-        assert!(combined.contains(AttributeKind::TotalSize));
-        assert!(combined.contains(AttributeKind::ModificationTime));
+            assert!(set2.contains(AttributeKind::Name));
+            assert!(set2.contains(AttributeKind::TotalSize));
+
+            let set3 = AttributeSet::from_attr(AttributeKind::ModificationTime).union(set2);
+            assert!(set3.contains(AttributeKind::Name));
+            assert!(set3.contains(AttributeKind::TotalSize));
+            assert!(set3.contains(AttributeKind::ModificationTime));
+        }
     }
 
     #[test]
