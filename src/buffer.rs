@@ -86,13 +86,8 @@ pub fn get_file_metadata_fd<'a, F: AsFd>(
 fn ensure_alignment<'a>(
     buffer: &'a mut [MaybeUninit<u8>],
 ) -> io::Result<&'a mut [MaybeUninit<u8>]> {
-    let ptr = buffer.as_mut_ptr();
-    let addr = ptr as usize;
-
-    // Calculate the offset needed to achieve 4-byte alignment
-    let alignment_offset = (4 - (addr % 4)) % 4;
-
-    if buffer.len() < alignment_offset + 4 {
+    let add_align = buffer.as_ptr().align_offset(4);
+    if buffer.len() < add_align {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "Buffer too small to accommodate alignment requirements",
@@ -100,7 +95,7 @@ fn ensure_alignment<'a>(
     }
 
     // Return slice starting at aligned address
-    Ok(&mut buffer[alignment_offset..])
+    Ok(&mut buffer[add_align..])
 }
 
 /// Parses a single file metadata entry from the buffer.
@@ -127,10 +122,14 @@ unsafe fn parse_file_metadata(
 }
 
 unsafe fn split_off_read<T: Copy + 'static>(bytes: &mut &[u8]) -> Option<T> {
-    let t_bytes = bytes.split_off(..std::mem::size_of::<T>())?;
+    let t_bytes = bytes.split_off(..size_of::<T>())?;
     let t: *const T = t_bytes.as_ptr().cast();
-    debug_assert!(t.is_aligned());
-    Some(unsafe { t.read() })
+    let res = if align_of::<T>() <= 4 {
+        unsafe { t.read() }
+    } else {
+        unsafe { t.read_unaligned() }
+    };
+    Some(res)
 }
 
 /// Parses a single metadata entry from initialized bytes.
@@ -189,7 +188,7 @@ fn parse_single_entry(mut bytes: &[u8]) -> Option<FileMetadata<'_>> {
             .write(unsafe { split_off_read(&mut bytes)? });
     }
 
-    if returned.commonattr & libc::ATTR_CMN_PARENTID != 0 {
+    if returned.commonattr & libc::ATTR_CMN_PAROBJID != 0 {
         metadata
             .object_parent_object_id
             .write(unsafe { split_off_read(&mut bytes)? });
@@ -326,6 +325,73 @@ fn parse_single_entry(mut bytes: &[u8]) -> Option<FileMetadata<'_>> {
         metadata.data_length.write(size as _);
     }
 
+    if returned.fileattr & libc::ATTR_FILE_ALLOCSIZE != 0 {
+        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
+        metadata.allocation_size.write(size as _);
+    }
+
+    if returned.fileattr & libc::ATTR_FILE_IOBLOCKSIZE != 0 {
+        metadata
+            .optimal_block_size
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.fileattr & sys::ATTR_FILE_CLUMPSIZE != 0 {
+        metadata
+            .clump_size
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.fileattr & libc::ATTR_FILE_DEVTYPE != 0 {
+        metadata
+            .device_type
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.fileattr & sys::ATTR_FILE_FILETYPE != 0 {
+        metadata
+            .file_type
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.fileattr & libc::ATTR_FILE_FORKCOUNT != 0 {
+        metadata
+            .fork_count
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.fileattr & libc::ATTR_FILE_FORKLIST != 0 {
+        let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(&mut bytes) }?;
+        let fork_list = resolve_attrref_to_bytes(attr_ref, bytes)?;
+        metadata.fork_list.write(fork_list);
+    }
+
+    if returned.fileattr & libc::ATTR_FILE_DATAALLOCSIZE != 0 {
+        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
+        metadata.data_allocation_size.write(size as _);
+    }
+
+    if returned.fileattr & libc::ATTR_FILE_RSRCLENGTH != 0 {
+        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
+        metadata.resource_length.write(size as _);
+    }
+
+    if returned.fileattr & libc::ATTR_FILE_RSRCALLOCSIZE != 0 {
+        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
+        metadata.resource_allocation_size.write(size as _);
+    }
+
+    // Extended common attributes (forkattr when using FSOPT_ATTR_CMN_EXTENDED)
+    // Note: These constants should be checked differently since they're in forkattr
+    // For now, we'll comment them out since we need to handle extended attributes properly
+    /*
+    if returned.forkattr & libc::ATTR_CMNEXT_RELPATH != 0 {
+        let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(&mut bytes) }?;
+        let rel_path = resolve_attrref_to_cstr(attr_ref, bytes)?;
+        metadata.rel_path.write(rel_path);
+    }
+    */
+
     // Convert libc::attribute_set_t to our Metadata flags
     metadata.returned = convert_returned_attrs(&returned);
     Some(metadata)
@@ -374,17 +440,36 @@ fn resolve_attrref_to_bytes(
 fn convert_returned_attrs(returned: &libc::attribute_set_t) -> Metadata {
     let mut metadata = Metadata::empty();
 
+    // Common attributes
     if returned.commonattr & libc::ATTR_CMN_NAME != 0 {
         metadata |= Metadata::NAME;
     }
     if returned.commonattr & sys::ATTR_CMN_ERROR != 0 {
         metadata |= Metadata::ERROR;
     }
-    if returned.fileattr & libc::ATTR_FILE_TOTALSIZE != 0 {
-        metadata |= Metadata::TOTAL_SIZE;
+    if returned.commonattr & libc::ATTR_CMN_DEVID != 0 {
+        metadata |= Metadata::DEVICE_ID;
     }
-    if returned.fileattr & libc::ATTR_FILE_DATALENGTH != 0 {
-        metadata |= Metadata::DATA_LENGTH;
+    if returned.commonattr & libc::ATTR_CMN_FSID != 0 {
+        metadata |= Metadata::FILESYSTEM_ID;
+    }
+    if returned.commonattr & libc::ATTR_CMN_OBJTYPE != 0 {
+        metadata |= Metadata::OBJECT_TYPE;
+    }
+    if returned.commonattr & libc::ATTR_CMN_OBJTAG != 0 {
+        metadata |= Metadata::OBJECT_TAG;
+    }
+    if returned.commonattr & libc::ATTR_CMN_OBJID != 0 {
+        metadata |= Metadata::OBJECT_ID;
+    }
+    if returned.commonattr & libc::ATTR_CMN_OBJPERMANENTID != 0 {
+        metadata |= Metadata::PERMANENT_OBJECT_ID;
+    }
+    if returned.commonattr & libc::ATTR_CMN_PAROBJID != 0 {
+        metadata |= Metadata::PARENT_OBJECT_ID;
+    }
+    if returned.commonattr & libc::ATTR_CMN_SCRIPT != 0 {
+        metadata |= Metadata::SCRIPT;
     }
     if returned.commonattr & libc::ATTR_CMN_CRTIME != 0 {
         metadata |= Metadata::CREATION_TIME;
@@ -392,7 +477,98 @@ fn convert_returned_attrs(returned: &libc::attribute_set_t) -> Metadata {
     if returned.commonattr & libc::ATTR_CMN_MODTIME != 0 {
         metadata |= Metadata::MODIFICATION_TIME;
     }
-    // Add more conversions as needed
+    if returned.commonattr & libc::ATTR_CMN_CHGTIME != 0 {
+        metadata |= Metadata::CHANGE_TIME;
+    }
+    if returned.commonattr & libc::ATTR_CMN_ACCTIME != 0 {
+        metadata |= Metadata::ACCESS_TIME;
+    }
+    if returned.commonattr & libc::ATTR_CMN_BKUPTIME != 0 {
+        metadata |= Metadata::BACKUP_TIME;
+    }
+    if returned.commonattr & libc::ATTR_CMN_FNDRINFO != 0 {
+        metadata |= Metadata::FINDER_INFO;
+    }
+    if returned.commonattr & libc::ATTR_CMN_OWNERID != 0 {
+        metadata |= Metadata::OWNER_ID;
+    }
+    if returned.commonattr & libc::ATTR_CMN_GRPID != 0 {
+        metadata |= Metadata::GROUP_ID;
+    }
+    if returned.commonattr & libc::ATTR_CMN_ACCESSMASK != 0 {
+        metadata |= Metadata::PERMISSIONS;
+    }
+    if returned.commonattr & libc::ATTR_CMN_FLAGS != 0 {
+        metadata |= Metadata::FLAGS;
+    }
+    if returned.commonattr & libc::ATTR_CMN_GEN_COUNT != 0 {
+        metadata |= Metadata::GENERATION_COUNT;
+    }
+    if returned.commonattr & libc::ATTR_CMN_DOCUMENT_ID != 0 {
+        metadata |= Metadata::DOCUMENT_ID;
+    }
+    if returned.commonattr & libc::ATTR_CMN_USERACCESS != 0 {
+        metadata |= Metadata::USER_ACCESS;
+    }
+    if returned.commonattr & libc::ATTR_CMN_UUID != 0 {
+        metadata |= Metadata::UUID;
+    }
+    if returned.commonattr & libc::ATTR_CMN_GRPUUID != 0 {
+        metadata |= Metadata::GROUP_UUID;
+    }
+    if returned.commonattr & libc::ATTR_CMN_FILEID != 0 {
+        metadata |= Metadata::FILE_ID;
+    }
+    if returned.commonattr & libc::ATTR_CMN_PARENTID != 0 {
+        metadata |= Metadata::PARENT_ID;
+    }
+    if returned.commonattr & libc::ATTR_CMN_FULLPATH != 0 {
+        metadata |= Metadata::FULL_PATH;
+    }
+    if returned.commonattr & libc::ATTR_CMN_ADDEDTIME != 0 {
+        metadata |= Metadata::ADDED_TIME;
+    }
+    if returned.commonattr & libc::ATTR_CMN_DATA_PROTECT_FLAGS != 0 {
+        metadata |= Metadata::DATA_PROTECT_FLAGS;
+    }
+
+    // File attributes
+    if returned.fileattr & libc::ATTR_FILE_TOTALSIZE != 0 {
+        metadata |= Metadata::TOTAL_SIZE;
+    }
+    if returned.fileattr & libc::ATTR_FILE_ALLOCSIZE != 0 {
+        metadata |= Metadata::ALLOCATION_SIZE;
+    }
+    if returned.fileattr & libc::ATTR_FILE_IOBLOCKSIZE != 0 {
+        metadata |= Metadata::OPTIMAL_BLOCK_SIZE;
+    }
+    if returned.fileattr & sys::ATTR_FILE_CLUMPSIZE != 0 {
+        metadata |= Metadata::CLUMP_SIZE;
+    }
+    if returned.fileattr & libc::ATTR_FILE_DEVTYPE != 0 {
+        metadata |= Metadata::DEVICE_TYPE;
+    }
+    if returned.fileattr & sys::ATTR_FILE_FILETYPE != 0 {
+        metadata |= Metadata::FILE_TYPE;
+    }
+    if returned.fileattr & libc::ATTR_FILE_FORKCOUNT != 0 {
+        metadata |= Metadata::FORK_COUNT;
+    }
+    if returned.fileattr & libc::ATTR_FILE_FORKLIST != 0 {
+        metadata |= Metadata::FORK_LIST;
+    }
+    if returned.fileattr & libc::ATTR_FILE_DATALENGTH != 0 {
+        metadata |= Metadata::DATA_LENGTH;
+    }
+    if returned.fileattr & libc::ATTR_FILE_DATAALLOCSIZE != 0 {
+        metadata |= Metadata::DATA_ALLOCATION_SIZE;
+    }
+    if returned.fileattr & libc::ATTR_FILE_RSRCLENGTH != 0 {
+        metadata |= Metadata::RESOURCE_LENGTH;
+    }
+    if returned.fileattr & libc::ATTR_FILE_RSRCALLOCSIZE != 0 {
+        metadata |= Metadata::RESOURCE_ALLOCATION_SIZE;
+    }
 
     metadata
 }

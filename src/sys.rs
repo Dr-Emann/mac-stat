@@ -98,6 +98,10 @@ pub(crate) fn metadata_to_attrlist(metadata: Metadata) -> libc::attrlist {
     if metadata.contains(Metadata::DATA_PROTECT_FLAGS) {
         attrlist.commonattr |= libc::ATTR_CMN_DATA_PROTECT_FLAGS;
     }
+    if metadata.contains(Metadata::RETURNED_ATTRS) {
+        // This is automatically added above, but we include this for completeness
+        // attrlist.commonattr |= libc::ATTR_CMN_RETURNED_ATTRS;
+    }
 
     // Extended common attributes (when using FSOPT_ATTR_CMN_EXTENDED)
     if metadata.contains(Metadata::GENERATION_COUNT) {
@@ -120,8 +124,20 @@ pub(crate) fn metadata_to_attrlist(metadata: Metadata) -> libc::attrlist {
     if metadata.contains(Metadata::OPTIMAL_BLOCK_SIZE) {
         attrlist.fileattr |= libc::ATTR_FILE_IOBLOCKSIZE;
     }
+    if metadata.contains(Metadata::CLUMP_SIZE) {
+        attrlist.fileattr |= ATTR_FILE_CLUMPSIZE;
+    }
     if metadata.contains(Metadata::DEVICE_TYPE) {
         attrlist.fileattr |= libc::ATTR_FILE_DEVTYPE;
+    }
+    if metadata.contains(Metadata::FILE_TYPE) {
+        attrlist.fileattr |= ATTR_FILE_FILETYPE;
+    }
+    if metadata.contains(Metadata::FORK_COUNT) {
+        attrlist.fileattr |= libc::ATTR_FILE_FORKCOUNT;
+    }
+    if metadata.contains(Metadata::FORK_LIST) {
+        attrlist.fileattr |= libc::ATTR_FILE_FORKLIST;
     }
     if metadata.contains(Metadata::DATA_LENGTH) {
         attrlist.fileattr |= libc::ATTR_FILE_DATALENGTH;
@@ -238,6 +254,21 @@ pub(crate) fn volume_info_to_attrlist(volume_info: VolumeInfo) -> libc::attrlist
     if volume_info.contains(VolumeInfo::ATTRIBUTES) {
         attrlist.volattr |= libc::ATTR_VOL_ATTRIBUTES;
     }
+    if volume_info.contains(VolumeInfo::SPACE_USED) {
+        attrlist.volattr |= ATTR_VOL_SPACEUSED;
+    }
+    if volume_info.contains(VolumeInfo::MOUNT_EXT_FLAGS) {
+        attrlist.volattr |= ATTR_VOL_MOUNTEXTFLAGS;
+    }
+    if volume_info.contains(VolumeInfo::FILESYSTEM_TYPE_NAME) {
+        attrlist.volattr |= ATTR_VOL_FSTYPENAME;
+    }
+    if volume_info.contains(VolumeInfo::FILESYSTEM_SUBTYPE) {
+        attrlist.volattr |= ATTR_VOL_FSSUBTYPE;
+    }
+    if volume_info.contains(VolumeInfo::OWNER) {
+        attrlist.volattr |= ATTR_VOL_OWNER;
+    }
 
     attrlist
 }
@@ -339,6 +370,24 @@ mod raw {
     pub const VDIR: fsobj_type_t = 2;
 
     pub(crate) const ATTR_CMN_ERROR: libc::attrgroup_t = 0x20000000;
+
+    // Missing file attributes not in libc crate
+    /// ATTR_FILE_CLUMPSIZE (obsolete but still present)
+    pub(crate) const ATTR_FILE_CLUMPSIZE: libc::attrgroup_t = 0x00000010;
+    /// ATTR_FILE_FILETYPE (always zero, but still present)
+    pub(crate) const ATTR_FILE_FILETYPE: libc::attrgroup_t = 0x00000040;
+
+    // Missing volume attributes not in libc crate
+    /// ATTR_VOL_MOUNTEXTFLAGS
+    pub(crate) const ATTR_VOL_MOUNTEXTFLAGS: libc::attrgroup_t = 0x00080000;
+    /// ATTR_VOL_FSTYPENAME
+    pub(crate) const ATTR_VOL_FSTYPENAME: libc::attrgroup_t = 0x00100000;
+    /// ATTR_VOL_FSSUBTYPE
+    pub(crate) const ATTR_VOL_FSSUBTYPE: libc::attrgroup_t = 0x00200000;
+    /// ATTR_VOL_OWNER
+    pub(crate) const ATTR_VOL_OWNER: libc::attrgroup_t = 0x00400000;
+    /// ATTR_VOL_SPACEUSED
+    pub(crate) const ATTR_VOL_SPACEUSED: libc::attrgroup_t = 0x00800000;
 
     bitflags::bitflags! {
         #[repr(transparent)]

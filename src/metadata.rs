@@ -53,7 +53,33 @@ pub struct FileMetadata<'a> {
 
     // File-specific attributes
     pub(crate) total_size: MaybeUninit<u64>,
+    pub(crate) allocation_size: MaybeUninit<u64>,
+    pub(crate) optimal_block_size: MaybeUninit<u32>,
+    pub(crate) clump_size: MaybeUninit<u32>,
+    pub(crate) device_type: MaybeUninit<u32>,
+    pub(crate) file_type: MaybeUninit<u32>,
+    pub(crate) fork_count: MaybeUninit<u32>,
+    pub(crate) fork_list: MaybeUninit<&'a [u8]>,
     pub(crate) data_length: MaybeUninit<u64>,
+    pub(crate) data_allocation_size: MaybeUninit<u64>,
+    pub(crate) resource_length: MaybeUninit<u64>,
+    pub(crate) resource_allocation_size: MaybeUninit<u64>,
+
+    // Extended common attributes (when FSOPT_ATTR_CMN_EXTENDED is used)
+    pub(crate) rel_path: MaybeUninit<&'a CStr>,
+    pub(crate) private_size: MaybeUninit<u64>,
+    pub(crate) link_id: MaybeUninit<u64>,
+    pub(crate) no_firmlink_path: MaybeUninit<&'a CStr>,
+    pub(crate) real_dev_id: MaybeUninit<libc::dev_t>,
+    pub(crate) real_fs_id: MaybeUninit<libc::fsid_t>,
+    pub(crate) clone_id: MaybeUninit<u64>,
+    pub(crate) ext_flags: MaybeUninit<u64>,
+    pub(crate) recursive_gen_count: MaybeUninit<u64>,
+    pub(crate) attribution_tag: MaybeUninit<u64>,
+    pub(crate) clone_ref_count: MaybeUninit<u32>,
+
+    // Special attributes
+    pub(crate) returned_attrs: MaybeUninit<crate::bitflags::Metadata>,
 }
 
 impl<'a> FileMetadata<'a> {
@@ -95,7 +121,29 @@ impl<'a> FileMetadata<'a> {
             generation_count: MaybeUninit::uninit(),
             document_id: MaybeUninit::uninit(),
             total_size: MaybeUninit::uninit(),
+            allocation_size: MaybeUninit::uninit(),
+            optimal_block_size: MaybeUninit::uninit(),
+            clump_size: MaybeUninit::uninit(),
+            device_type: MaybeUninit::uninit(),
+            file_type: MaybeUninit::uninit(),
+            fork_count: MaybeUninit::uninit(),
+            fork_list: MaybeUninit::uninit(),
             data_length: MaybeUninit::uninit(),
+            data_allocation_size: MaybeUninit::uninit(),
+            resource_length: MaybeUninit::uninit(),
+            resource_allocation_size: MaybeUninit::uninit(),
+            rel_path: MaybeUninit::uninit(),
+            private_size: MaybeUninit::uninit(),
+            link_id: MaybeUninit::uninit(),
+            no_firmlink_path: MaybeUninit::uninit(),
+            real_dev_id: MaybeUninit::uninit(),
+            real_fs_id: MaybeUninit::uninit(),
+            clone_id: MaybeUninit::uninit(),
+            ext_flags: MaybeUninit::uninit(),
+            recursive_gen_count: MaybeUninit::uninit(),
+            attribution_tag: MaybeUninit::uninit(),
+            clone_ref_count: MaybeUninit::uninit(),
+            returned_attrs: MaybeUninit::uninit(),
         }
     }
 
@@ -354,6 +402,98 @@ impl<'a> FileMetadata<'a> {
     pub fn data_protect_flags(&self) -> Option<u32> {
         if self.returned.contains(Metadata::DATA_PROTECT_FLAGS) {
             Some(unsafe { self.data_protect_flags.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the allocation size (physical size of all forks), if requested and available.
+    pub fn allocation_size(&self) -> Option<u64> {
+        if self.returned.contains(Metadata::ALLOCATION_SIZE) {
+            Some(unsafe { self.allocation_size.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the optimal block size for reading/writing, if requested and available.
+    pub fn optimal_block_size(&self) -> Option<u32> {
+        if self.returned.contains(Metadata::OPTIMAL_BLOCK_SIZE) {
+            Some(unsafe { self.optimal_block_size.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the allocation clump size for this file, if requested and available.
+    pub fn clump_size(&self) -> Option<u32> {
+        if self.returned.contains(Metadata::CLUMP_SIZE) {
+            Some(unsafe { self.clump_size.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the device type for special device files, if requested and available.
+    pub fn device_type(&self) -> Option<u32> {
+        if self.returned.contains(Metadata::DEVICE_TYPE) {
+            Some(unsafe { self.device_type.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the file type (deprecated), if requested and available.
+    pub fn file_type(&self) -> Option<u32> {
+        if self.returned.contains(Metadata::FILE_TYPE) {
+            Some(unsafe { self.file_type.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the number of forks in the file, if requested and available.
+    pub fn fork_count(&self) -> Option<u32> {
+        if self.returned.contains(Metadata::FORK_COUNT) {
+            Some(unsafe { self.fork_count.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the data allocation size (physical size of data fork), if requested and available.
+    pub fn data_allocation_size(&self) -> Option<u64> {
+        if self.returned.contains(Metadata::DATA_ALLOCATION_SIZE) {
+            Some(unsafe { self.data_allocation_size.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the resource fork length, if requested and available.
+    pub fn resource_length(&self) -> Option<u64> {
+        if self.returned.contains(Metadata::RESOURCE_LENGTH) {
+            Some(unsafe { self.resource_length.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the resource fork allocation size, if requested and available.
+    pub fn resource_allocation_size(&self) -> Option<u64> {
+        if self.returned.contains(Metadata::RESOURCE_ALLOCATION_SIZE) {
+            Some(unsafe { self.resource_allocation_size.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the returned attributes information, if requested and available.
+    ///
+    /// This tells you which attributes were actually returned by the system.
+    pub fn returned_attrs(&self) -> Option<crate::bitflags::Metadata> {
+        if self.returned.contains(Metadata::RETURNED_ATTRS) {
+            Some(unsafe { self.returned_attrs.assume_init() })
         } else {
             None
         }

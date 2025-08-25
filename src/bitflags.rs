@@ -123,6 +123,13 @@ bitflags! {
         const EXTENDED_SECURITY = 1 << 20;
          */
 
+        /// Returned attributes information.
+        ///
+        /// Reports which of the requested attributes were actually returned. This attribute,
+        /// when requested, will always be the first attribute returned. Unsupported attributes
+        /// are skipped by default unless FSOPT_PACK_INVAL_ATTRS is used.
+        const RETURNED_ATTRS = 1 << 28;
+
         /// Error code for directory entry processing.
         ///
         /// When used with getattrlistbulk, this provides error information for individual
@@ -186,21 +193,43 @@ bitflags! {
         /// The optimal block size when reading or writing this file's data.
         const OPTIMAL_BLOCK_SIZE = 1 << 43;
 
+        /// The allocation clump size for this file, in bytes.
+        ///
+        /// As the file is extended, the file system will attempt to allocate this much
+        /// space each time in order to reduce fragmentation. This value applies to the data fork.
+        const CLUMP_SIZE = 1 << 44;
+
         /// (read/write) The device type for a special device file. Equivalent to the st_rdev
         /// field of the stat structure returned by stat(2).
-        const DEVICE_TYPE = 1 << 44;
+        const DEVICE_TYPE = 1 << 45;
 
         /// The length of the data fork in bytes (the logical size).
-        const DATA_LENGTH = 1 << 45;
+        const DATA_LENGTH = 1 << 46;
 
         /// A count of the bytes on disk used by the data fork (the physical size).
-        const DATA_ALLOCATION_SIZE = 1 << 46;
+        const DATA_ALLOCATION_SIZE = 1 << 47;
 
         /// The length of the resource fork in bytes (the logical size).
-        const RESOURCE_LENGTH = 1 << 47;
+        const RESOURCE_LENGTH = 1 << 48;
 
         /// A count of the bytes on disk used by the resource fork (the physical size).
-        const RESOURCE_ALLOCATION_SIZE = 1 << 48;
+        const RESOURCE_ALLOCATION_SIZE = 1 << 49;
+
+        /// The file type (deprecated - value should be ignored).
+        ///
+        /// Clients should ignore this value. New volume format implementations should not support this attribute.
+        const FILE_TYPE = 1 << 34;
+
+        /// The number of forks in the file.
+        ///
+        /// No built-in file systems on macOS currently support forks other than the data and resource fork.
+        const FORK_COUNT = 1 << 35;
+
+        /// A list of named forks of the file.
+        ///
+        /// No built-in file systems on macOS currently support forks other than the data and resource fork.
+        /// The structure of this attribute's value is not yet defined.
+        const FORK_LIST = 1 << 36;
 
         // Directory-specific attributes
 
@@ -242,6 +271,74 @@ bitflags! {
 
         /// Ownership and permissions: owner ID, group ID, and permission bits.
         const OWNERSHIP = Self::OWNER_ID.bits() | Self::GROUP_ID.bits() | Self::PERMISSIONS.bits();
+    }
+}
+
+bitflags! {
+    /// Extended common attributes that can be requested.
+    ///
+    /// These attributes are set in the forkattr field and can only be used if the
+    /// FSOPT_ATTR_CMN_EXTENDED option is given. Use of these attributes is mutually
+    /// exclusive with fork attributes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct ExtendedCommonAttributes: u32 {
+        /// Mount-relative path of the file system object.
+        ///
+        /// UTF-8 encoded, null terminated C string. The attribute data length will not
+        /// be greater than PATH_MAX. Inconsistent behavior may be observed when this
+        /// attribute is requested on hard-linked items.
+        const REL_PATH = 1 << 0;
+
+        /// The number of bytes that are not trapped inside a clone or snapshot.
+        ///
+        /// These bytes would be freed immediately if the file were deleted.
+        const PRIVATE_SIZE = 1 << 1;
+
+        /// Unique identifier for the file system object within a mounted volume.
+        ///
+        /// This is the replacement for the deprecated ATTR_CMN_OBJID attribute.
+        /// On HFS+ and APFS volumes, this is distinct for hard links to the same file.
+        const LINK_ID = 1 << 2;
+
+        /// Path that does not have firmlinks.
+        ///
+        /// UTF-8 encoded, null terminated C string. The attribute data length will not
+        /// be greater than PATH_MAX.
+        const NO_FIRMLINK_PATH = 1 << 3;
+
+        /// Real device number of the device on which this file system object's volume is mounted.
+        ///
+        /// Equivalent to the st_dev field of the stat structure returned by stat(2).
+        const REAL_DEV_ID = 1 << 4;
+
+        /// Real file system identifier for the volume.
+        ///
+        /// Equivalent to the f_fsid field of the statfs structure returned by statfs(2).
+        const REAL_FS_ID = 1 << 5;
+
+        /// Unique identifier for the data stream associated with the file system object.
+        ///
+        /// Useful for finding which files are pure clones of each other (same clone-id).
+        const CLONE_ID = 1 << 6;
+
+        /// Additional flags with information about the file.
+        ///
+        /// Includes flags like EF_MAY_SHARE_BLOCKS and EF_SHARES_ALL_BLOCKS.
+        const EXT_FLAGS = 1 << 7;
+
+        /// Recursive generation count of a directory marked as maintain-dir-stats.
+        ///
+        /// Updated any time any child is modified. Returns zero if directory is not
+        /// marked maintain-dir-stats.
+        const RECURSIVE_GEN_COUNT = 1 << 8;
+
+        /// Optional bundle ID (owner) associated with the file.
+        ///
+        /// Zero means the file isn't attributed yet.
+        const ATTRIBUTION_TAG = 1 << 9;
+
+        /// Number of full clones that share all blocks with this file.
+        const CLONE_REF_COUNT = 1 << 10;
     }
 }
 
@@ -333,6 +430,32 @@ bitflags! {
 
         /// A vol_attributes_attr_t structure describing the attributes supported by this volume.
         const ATTRIBUTES = 1 << 21;
+
+        /// The total space used on the volume in bytes.
+        ///
+        /// On space sharing volumes, this value may not be identical to the difference
+        /// between the volume's size and its free space.
+        const SPACE_USED = 1 << 22;
+
+        /// The volume extended mount flags.
+        ///
+        /// Equivalent to the f_flags_ext field of the statfs structure returned by statfs(2).
+        const MOUNT_EXT_FLAGS = 1 << 23;
+
+        /// The file system type name as a UTF-8 encoded, null terminated C string.
+        ///
+        /// The attribute data length will not be greater than MFSTYPENAMELEN.
+        const FILESYSTEM_TYPE_NAME = 1 << 24;
+
+        /// The file system sub-type.
+        ///
+        /// Equivalent to the f_fssubtype field of the statfs structure returned by statfs(2).
+        const FILESYSTEM_SUBTYPE = 1 << 25;
+
+        /// The user that mounted the filesystem.
+        ///
+        /// Equivalent to the f_owner field of the statfs structure returned by statfs(2).
+        const OWNER = 1 << 26;
 
         // Convenience groupings
 
