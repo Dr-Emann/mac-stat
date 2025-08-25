@@ -1,4 +1,5 @@
 use crate::bitflags::{Metadata, VolumeInfo};
+use bitflags::Flags;
 use std::io;
 
 /// Converts our `Metadata` bitflags to the system's `attrlist` structure.
@@ -104,6 +105,26 @@ pub(crate) fn metadata_to_attrlist(metadata: Metadata) -> libc::attrlist {
         attrlist.commonattr |= libc::ATTR_CMN_DOCUMENT_ID;
     }
 
+    // Directory-specific attributes
+    if metadata.contains(Metadata::DIR_LINK_COUNT) {
+        attrlist.dirattr |= libc::ATTR_DIR_LINKCOUNT;
+    }
+    if metadata.contains(Metadata::DIR_ENTRY_COUNT) {
+        attrlist.dirattr |= libc::ATTR_DIR_ENTRYCOUNT;
+    }
+    if metadata.contains(Metadata::DIR_MOUNT_STATUS) {
+        attrlist.dirattr |= libc::ATTR_DIR_MOUNTSTATUS;
+    }
+    if metadata.contains(Metadata::DIR_ALLOCATION_SIZE) {
+        attrlist.dirattr |= libc::ATTR_DIR_ALLOCSIZE;
+    }
+    if metadata.contains(Metadata::DIR_OPTIMAL_BLOCK_SIZE) {
+        attrlist.dirattr |= libc::ATTR_DIR_IOBLOCKSIZE;
+    }
+    if metadata.contains(Metadata::DIR_DATA_LENGTH) {
+        attrlist.dirattr |= libc::ATTR_DIR_DATALENGTH;
+    }
+
     // File-specific attributes
     if metadata.contains(Metadata::LINK_COUNT) {
         attrlist.fileattr |= libc::ATTR_FILE_LINKCOUNT;
@@ -135,26 +156,34 @@ pub(crate) fn metadata_to_attrlist(metadata: Metadata) -> libc::attrlist {
     if metadata.contains(Metadata::RESOURCE_ALLOCATION_SIZE) {
         attrlist.fileattr |= libc::ATTR_FILE_RSRCALLOCSIZE;
     }
-
-    // Directory-specific attributes
-    if metadata.contains(Metadata::DIR_LINK_COUNT) {
-        attrlist.dirattr |= libc::ATTR_DIR_LINKCOUNT;
+    if metadata.contains(Metadata::REL_PATH) {
+        attrlist.forkattr |= libc::ATTR_CMNEXT_RELPATH;
     }
-    if metadata.contains(Metadata::DIR_ENTRY_COUNT) {
-        attrlist.dirattr |= libc::ATTR_DIR_ENTRYCOUNT;
+    if metadata.contains(Metadata::PRIVATE_SIZE) {
+        attrlist.forkattr |= libc::ATTR_CMNEXT_PRIVATESIZE;
     }
-    if metadata.contains(Metadata::DIR_MOUNT_STATUS) {
-        attrlist.dirattr |= libc::ATTR_DIR_MOUNTSTATUS;
+    if metadata.contains(Metadata::LINK_ID) {
+        attrlist.forkattr |= libc::ATTR_CMNEXT_LINKID;
     }
-    if metadata.contains(Metadata::DIR_ALLOCATION_SIZE) {
-        attrlist.dirattr |= libc::ATTR_DIR_ALLOCSIZE;
+    if metadata.contains(Metadata::NO_FIRMLINK_PATH) {
+        attrlist.forkattr |= libc::ATTR_CMNEXT_NOFIRMLINKPATH;
     }
-    if metadata.contains(Metadata::DIR_OPTIMAL_BLOCK_SIZE) {
-        attrlist.dirattr |= libc::ATTR_DIR_IOBLOCKSIZE;
+    if metadata.contains(Metadata::REAL_DEV_ID) {
+        attrlist.forkattr |= libc::ATTR_CMNEXT_REALDEVID;
     }
-    if metadata.contains(Metadata::DIR_DATA_LENGTH) {
-        attrlist.dirattr |= libc::ATTR_DIR_DATALENGTH;
+    if metadata.contains(Metadata::REAL_FS_ID) {
+        attrlist.forkattr |= libc::ATTR_CMNEXT_REALFSID;
     }
+    if metadata.contains(Metadata::CLONE_ID) {
+        attrlist.forkattr |= libc::ATTR_CMNEXT_CLONEID;
+    }
+    if metadata.contains(Metadata::EXT_FLAGS) {
+        attrlist.forkattr |= libc::ATTR_CMNEXT_EXT_FLAGS;
+    }
+    if metadata.contains(Metadata::RECURSIVE_GEN_COUNT) {
+        attrlist.forkattr |= libc::ATTR_CMNEXT_RECURSIVE_GENCOUNT;
+    }
+    // TODO: ATTR_CMNEXT_ATTRIBUTION_TAG, ATTR_CMNEXT_CLONE_REFCNT
 
     attrlist
 }

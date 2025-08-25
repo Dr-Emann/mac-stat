@@ -38,77 +38,77 @@ bitflags! {
         /// A structure that uniquely and persistently identifies the file system object
         /// within its volume; persistence implies that this attribute is unaffected by
         /// mount/unmount operations on the volume.
-        const PERMANENT_OBJECT_ID = 1 << 6;
+        const PERMANENT_OBJECT_ID = 1 << 5;
 
         /// A structure that uniquely identifies the parent directory of the file system
         /// object within a mounted volume, for the duration of the volume mount. If a file
         /// system object is hard linked from multiple directories, the parent directory
         /// returned for this attribute is non-deterministic.
-        const PARENT_OBJECT_ID = 1 << 7;
+        const PARENT_OBJECT_ID = 1 << 6;
 
         /// (read/write) A text encoding hint for the file system object's name. It is
         /// included to facilitate the lossless round trip conversion of names between
         /// Unicode and traditional Mac OS script encodings.
-        const SCRIPT = 1 << 8;
+        const SCRIPT = 1 << 7;
 
         /// (read/write) The time that the file system object was created.
-        const CREATION_TIME = 1 << 9;
+        const CREATION_TIME = 1 << 8;
 
         /// (read/write) The time that the file system object was last modified.
         ///
         /// Equivalent to the st_mtimespec field of the stat structure returned by stat(2).
-        const MODIFICATION_TIME = 1 << 10;
+        const MODIFICATION_TIME = 1 << 9;
 
         /// The time that the file system object's attributes were last modified.
         ///
         /// Equivalent to the st_ctimespec field of the stat structure returned by stat(2).
-        const CHANGE_TIME = 1 << 11;
+        const CHANGE_TIME = 1 << 10;
 
         /// (read/write) The time that the file system object was last accessed.
         ///
         /// Equivalent to the st_atimespec field of the stat structure returned by stat(2).
-        const ACCESS_TIME = 1 << 12;
+        const ACCESS_TIME = 1 << 11;
 
         /// (read/write) The time that the file system object was last backed up.
         ///
         /// This value is for use by backup utilities. The file system stores but does not
         /// interpret the value.
-        const BACKUP_TIME = 1 << 13;
+        const BACKUP_TIME = 1 << 12;
 
         /// (read/write) 32 bytes of data for use by the Finder.
         ///
         /// Equivalent to the concatenation of a FileInfo structure and an ExtendedFileInfo
         /// structure (or, for directories, a FolderInfo structure and an ExtendedFolderInfo
         /// structure). This attribute is not byte swapped by the file system.
-        const FINDER_INFO = 1 << 14;
+        const FINDER_INFO = 1 << 13;
 
         /// (read/write) The owner of the file system object.
         ///
         /// Equivalent to the st_uid field of the stat structure returned by stat(2).
-        const OWNER_ID = 1 << 15;
+        const OWNER_ID = 1 << 14;
 
         /// (read/write) The group of the file system object.
         ///
         /// Equivalent to the st_gid field of the stat structure returned by stat(2).
-        const GROUP_ID = 1 << 16;
+        const GROUP_ID = 1 << 15;
 
         /// (read/write) The access permissions of the file system object.
         ///
         /// Equivalent to the st_mode field of the stat structure returned by stat(2).
         /// Only the permission bits of st_mode are valid; other bits should be ignored.
-        const PERMISSIONS = 1 << 17;
+        const PERMISSIONS = 1 << 16;
 
         /// (read/write) File flags.
         ///
         /// Equivalent to the st_flags field of the stat structure returned by stat(2).
         /// For more information about these flags, see chflags(2).
-        const FLAGS = 1 << 18;
+        const FLAGS = 1 << 17;
 
         /// The effective permissions of the current user for this file system object.
         ///
         /// The current user is the calling process's effective UID. You can test for read,
         /// write, and execute permission using R_OK, W_OK, and X_OK, respectively.
-        const USER_ACCESS = 1 << 19;
+        const USER_ACCESS = 1 << 18;
 
         /*
         TODO: Implement security attributes
@@ -122,33 +122,33 @@ bitflags! {
         /// When used with getattrlistbulk, this provides error information for individual
         /// directory entries. If non-zero, indicates an error occurred while processing
         /// this particular entry. Only available with getattrlistbulk operations.
-        const ERROR = 1 << 29;
+        const ERROR = 1 << 19;
 
         /// A GUID of the owner of the file system object. Analogous to OWNER_ID.
-        const UUID = 1 << 21;
+        const UUID = 1 << 20;
 
         /// A GUID of the group to which the file system object belongs. Analogous to GROUP_ID.
-        const GROUP_UUID = 1 << 22;
+        const GROUP_UUID = 1 << 21;
 
         /// A unique identifier for the file system object within its mounted volume.
         /// Equivalent to st_ino field of the stat structure returned by stat(2).
-        const FILE_ID = 1 << 23;
+        const FILE_ID = 1 << 22;
 
         /// An identifier that identifies the parent directory of the file system object.
-        const PARENT_ID = 1 << 24;
+        const PARENT_ID = 1 << 23;
 
         /// The full path (resolving all symlinks) to the file system object as a UTF-8 encoded,
         /// null terminated C string. The attribute data length will not be greater than PATH_MAX.
         /// Inconsistent behavior may be observed when this attribute is requested on hard-linked items.
-        const FULL_PATH = 1 << 25;
+        const FULL_PATH = 1 << 24;
 
         /// The time that the file system object was created or renamed into its containing
         /// directory. Note that inconsistent behavior may be observed when this attribute is
         /// requested on hard-linked items.
-        const ADDED_TIME = 1 << 26;
+        const ADDED_TIME = 1 << 25;
 
         /// The file or directory's data protection class.
-        const DATA_PROTECT_FLAGS = 1 << 27;
+        const DATA_PROTECT_FLAGS = 1 << 26;
 
         // Extended common attributes (enabled by FSOPT_ATTR_CMN_EXTENDED)
 
@@ -157,75 +157,135 @@ bitflags! {
         /// been modified. No meaning can be implied from its value. A generation count value of
         /// 0 is invalid and cannot be used to determine data change. The generation count is
         /// invalid while a file is mmap'ed.
-        const GENERATION_COUNT = 1 << 32;
+        const GENERATION_COUNT = 1 << 27;
 
         /// The document id. The document id is a value assigned by the kernel to a document
         /// (which can be a file or directory) and is used to track the data regardless of
         /// where it gets moved. The document id survives safe saves; i.e it is sticky to the
         /// path it was assigned to. A document id of 0 is invalid.
-        const DOCUMENT_ID = 1 << 33;
+        const DOCUMENT_ID = 1 << 28;
 
         // File-specific attributes
 
         /// The number of hard links to this file. Equivalent to the st_nlink field
         /// of the stat structure returned by stat(2).
-        const LINK_COUNT = 1 << 40;
+        const LINK_COUNT = 1 << 29;
 
         /// The total number of bytes in all forks of the file (the logical size).
-        const TOTAL_SIZE = 1 << 41;
+        const TOTAL_SIZE = 1 << 30;
 
         /// A count of the bytes on disk used by all of the file's forks (the physical size).
-        const ALLOCATION_SIZE = 1 << 42;
+        const ALLOCATION_SIZE = 1 << 31;
 
         /// The optimal block size when reading or writing this file's data.
-        const OPTIMAL_BLOCK_SIZE = 1 << 43;
+        const OPTIMAL_BLOCK_SIZE = 1 << 32;
 
         /// The allocation clump size for this file, in bytes.
         ///
         /// As the file is extended, the file system will attempt to allocate this much
         /// space each time in order to reduce fragmentation. This value applies to the data fork.
-        const CLUMP_SIZE = 1 << 44;
+        const CLUMP_SIZE = 1 << 33;
 
         /// (read/write) The device type for a special device file. Equivalent to the st_rdev
         /// field of the stat structure returned by stat(2).
-        const DEVICE_TYPE = 1 << 45;
+        const DEVICE_TYPE = 1 << 34;
 
         /// The length of the data fork in bytes (the logical size).
-        const DATA_LENGTH = 1 << 46;
+        const DATA_LENGTH = 1 << 35;
 
         /// A count of the bytes on disk used by the data fork (the physical size).
-        const DATA_ALLOCATION_SIZE = 1 << 47;
+        const DATA_ALLOCATION_SIZE = 1 << 36;
 
         /// The length of the resource fork in bytes (the logical size).
-        const RESOURCE_LENGTH = 1 << 48;
+        const RESOURCE_LENGTH = 1 << 37;
 
         /// A count of the bytes on disk used by the resource fork (the physical size).
-        const RESOURCE_ALLOCATION_SIZE = 1 << 49;
+        const RESOURCE_ALLOCATION_SIZE = 1 << 38;
 
         // Directory-specific attributes
 
         /// The number of hard links to the directory; this does not include the historical
         /// "." and ".." entries. For file systems that do not support hard links to directories,
         /// this value will be 1.
-        const DIR_LINK_COUNT = 1 << 50;
+        const DIR_LINK_COUNT = 1 << 39;
 
         /// The number of file system objects in the directory, not including any synthetic items.
         /// The historical "." and ".." entries are also excluded from this count.
-        const DIR_ENTRY_COUNT = 1 << 51;
+        const DIR_ENTRY_COUNT = 1 << 40;
 
         /// Flags describing what's mounted on the directory. Currently the only flag defined
         /// is DIR_MNTSTATUS_MNTPOINT, which indicates that there is a file system mounted on
         /// this directory.
-        const DIR_MOUNT_STATUS = 1 << 52;
+        const DIR_MOUNT_STATUS = 1 << 41;
 
         /// The number of bytes on disk used by the directory (the physical size).
-        const DIR_ALLOCATION_SIZE = 1 << 53;
+        const DIR_ALLOCATION_SIZE = 1 << 42;
 
         /// The optimal block size when reading or writing data.
-        const DIR_OPTIMAL_BLOCK_SIZE = 1 << 54;
+        const DIR_OPTIMAL_BLOCK_SIZE = 1 << 43;
 
         /// The length of the directory in bytes (the logical size).
-        const DIR_DATA_LENGTH = 1 << 55;
+        const DIR_DATA_LENGTH = 1 << 44;
+
+        // Extended Common Attributes
+
+        /// Mount-relative path of the file system object.
+        ///
+        /// UTF-8 encoded, null terminated C string. The attribute data length will not
+        /// be greater than PATH_MAX. Inconsistent behavior may be observed when this
+        /// attribute is requested on hard-linked items.
+        const REL_PATH = 1 << 45;
+
+        /// The number of bytes that are not trapped inside a clone or snapshot.
+        ///
+        /// These bytes would be freed immediately if the file were deleted.
+        const PRIVATE_SIZE = 1 << 46;
+
+        /// Unique identifier for the file system object within a mounted volume.
+        ///
+        /// This is the replacement for the deprecated ATTR_CMN_OBJID attribute.
+        /// On HFS+ and APFS volumes, this is distinct for hard links to the same file.
+        const LINK_ID = 1 << 47;
+
+        /// Path that does not have firmlinks.
+        ///
+        /// UTF-8 encoded, null terminated C string. The attribute data length will not
+        /// be greater than PATH_MAX.
+        const NO_FIRMLINK_PATH = 1 << 48;
+
+        /// Real device number of the device on which this file system object's volume is mounted.
+        ///
+        /// Equivalent to the st_dev field of the stat structure returned by stat(2).
+        const REAL_DEV_ID = 1 << 49;
+
+        /// Real file system identifier for the volume.
+        ///
+        /// Equivalent to the f_fsid field of the statfs structure returned by statfs(2).
+        const REAL_FS_ID = 1 << 50;
+
+        /// Unique identifier for the data stream associated with the file system object.
+        ///
+        /// Useful for finding which files are pure clones of each other (same clone-id).
+        const CLONE_ID = 1 << 51;
+
+        /// Additional flags with information about the file.
+        ///
+        /// Includes flags like EF_MAY_SHARE_BLOCKS and EF_SHARES_ALL_BLOCKS.
+        const EXT_FLAGS = 1 << 52;
+
+        /// Recursive generation count of a directory marked as maintain-dir-stats.
+        ///
+        /// Updated any time any child is modified. Returns zero if directory is not
+        /// marked maintain-dir-stats.
+        const RECURSIVE_GEN_COUNT = 1 << 53;
+
+        /// Optional bundle ID (owner) associated with the file.
+        ///
+        /// Zero means the file isn't attributed yet.
+        const ATTRIBUTION_TAG = 1 << 54;
+
+        /// Number of full clones that share all blocks with this file.
+        const CLONE_REF_COUNT = 1 << 55;
 
         // Convenience groupings
 
@@ -253,63 +313,6 @@ bitflags! {
     /// exclusive with fork attributes.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct ExtendedCommonAttributes: u32 {
-        /// Mount-relative path of the file system object.
-        ///
-        /// UTF-8 encoded, null terminated C string. The attribute data length will not
-        /// be greater than PATH_MAX. Inconsistent behavior may be observed when this
-        /// attribute is requested on hard-linked items.
-        const REL_PATH = 1 << 0;
-
-        /// The number of bytes that are not trapped inside a clone or snapshot.
-        ///
-        /// These bytes would be freed immediately if the file were deleted.
-        const PRIVATE_SIZE = 1 << 1;
-
-        /// Unique identifier for the file system object within a mounted volume.
-        ///
-        /// This is the replacement for the deprecated ATTR_CMN_OBJID attribute.
-        /// On HFS+ and APFS volumes, this is distinct for hard links to the same file.
-        const LINK_ID = 1 << 2;
-
-        /// Path that does not have firmlinks.
-        ///
-        /// UTF-8 encoded, null terminated C string. The attribute data length will not
-        /// be greater than PATH_MAX.
-        const NO_FIRMLINK_PATH = 1 << 3;
-
-        /// Real device number of the device on which this file system object's volume is mounted.
-        ///
-        /// Equivalent to the st_dev field of the stat structure returned by stat(2).
-        const REAL_DEV_ID = 1 << 4;
-
-        /// Real file system identifier for the volume.
-        ///
-        /// Equivalent to the f_fsid field of the statfs structure returned by statfs(2).
-        const REAL_FS_ID = 1 << 5;
-
-        /// Unique identifier for the data stream associated with the file system object.
-        ///
-        /// Useful for finding which files are pure clones of each other (same clone-id).
-        const CLONE_ID = 1 << 6;
-
-        /// Additional flags with information about the file.
-        ///
-        /// Includes flags like EF_MAY_SHARE_BLOCKS and EF_SHARES_ALL_BLOCKS.
-        const EXT_FLAGS = 1 << 7;
-
-        /// Recursive generation count of a directory marked as maintain-dir-stats.
-        ///
-        /// Updated any time any child is modified. Returns zero if directory is not
-        /// marked maintain-dir-stats.
-        const RECURSIVE_GEN_COUNT = 1 << 8;
-
-        /// Optional bundle ID (owner) associated with the file.
-        ///
-        /// Zero means the file isn't attributed yet.
-        const ATTRIBUTION_TAG = 1 << 9;
-
-        /// Number of full clones that share all blocks with this file.
-        const CLONE_REF_COUNT = 1 << 10;
     }
 }
 

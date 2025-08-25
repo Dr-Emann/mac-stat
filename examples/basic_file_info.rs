@@ -12,8 +12,12 @@ fn main() -> std::io::Result<()> {
     let file_path = &args[1];
 
     // Create a buffer for attribute operations
-    let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
+    let mut buffer = Box::new([MaybeUninit::<u8>::uninit(); 409600]);
 
+    let request = Metadata::all();
+    // TODO: This fails with all attributes.
+    let metadata = get_file_metadata(&mut buffer[..], file_path, request)?;
+    dbg!(metadata);
     // Define what attributes we want to retrieve
     let request = Metadata::NAME
         | Metadata::TOTAL_SIZE
@@ -24,7 +28,7 @@ fn main() -> std::io::Result<()> {
         | Metadata::GROUP_ID;
 
     // Get the file metadata
-    let metadata = get_file_metadata(&mut buffer, file_path, request)?;
+    let metadata = get_file_metadata(&mut buffer[..], file_path, request)?;
 
     // Display the information
     println!("File information for: {}", file_path);

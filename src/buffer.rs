@@ -357,16 +357,62 @@ fn parse_single_entry(mut bytes: &[u8]) -> Option<FileMetadata<'_>> {
         metadata.resource_allocation_size.write(size as _);
     }
 
-    // Extended common attributes (forkattr when using FSOPT_ATTR_CMN_EXTENDED)
-    // Note: These constants should be checked differently since they're in forkattr
-    // For now, we'll comment them out since we need to handle extended attributes properly
-    /*
     if returned.forkattr & libc::ATTR_CMNEXT_RELPATH != 0 {
         let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(&mut bytes) }?;
-        let rel_path = resolve_attrref_to_cstr(attr_ref, bytes)?;
-        metadata.rel_path.write(rel_path);
+        let path = resolve_attrref_to_cstr(attr_ref, bytes)?;
+        metadata.rel_path.write(path);
     }
-    */
+
+    if returned.forkattr & libc::ATTR_CMNEXT_PRIVATESIZE != 0 {
+        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
+        metadata.private_size.write(size as _);
+    }
+
+    if returned.forkattr & libc::ATTR_CMNEXT_LINKID != 0 {
+        metadata
+            .link_id
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.forkattr & libc::ATTR_CMNEXT_NOFIRMLINKPATH != 0 {
+        let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(&mut bytes) }?;
+        let path = resolve_attrref_to_cstr(attr_ref, bytes)?;
+        metadata.no_firmlink_path.write(path);
+    }
+
+    if returned.forkattr & libc::ATTR_CMNEXT_REALDEVID != 0 {
+        metadata
+            .real_dev_id
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.forkattr & libc::ATTR_CMNEXT_REALFSID != 0 {
+        metadata
+            .real_fs_id
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.forkattr & libc::ATTR_CMNEXT_CLONEID != 0 {
+        metadata
+            .clone_id
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.forkattr & libc::ATTR_CMNEXT_EXT_FLAGS != 0 {
+        // TODO: define a bitflags with the values specified in the man page.
+        metadata
+            .ext_flags
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    if returned.forkattr & libc::ATTR_CMNEXT_RECURSIVE_GENCOUNT != 0 {
+        metadata
+            .recursive_gen_count
+            .write(unsafe { split_off_read(&mut bytes)? });
+    }
+
+    // TODO: ATTR_CMNEXT_ATTRIBUTION_TAG
+    // TODO: ATTR_CMNEXT_CLONE_REFCNT
 
     // Convert libc::attribute_set_t to our Metadata flags
     metadata.returned = convert_returned_attrs(&returned);
