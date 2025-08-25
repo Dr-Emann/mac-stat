@@ -1,7 +1,48 @@
+//! File and directory attribute definitions and organized re-exports.
+//!
+//! This module provides the core attribute types and organized submodules for convenient importing:
+//!
+//! - [`common`] - Attributes that work for all filesystem objects
+//! - [`mod@file`] - Attributes that apply to files and other non-directory objects
+//! - [`directory`] - Attributes that apply only to directories
+//!
+//! # Flexible Attribute Mixing
+//!
+//! Attributes from different categories can be freely mixed and matched in any combination.
+//! The system will return only the attributes that are applicable to the specific filesystem
+//! object being queried, silently ignoring any that don't apply.
+//!
+//! ```rust
+//! use mac_stat::attr;
+//!
+//! // This is perfectly valid - mix any attributes you might need
+//! let attrs = attr::common::Name | attr::file::TotalSize | attr::directory::DirEntryCount;
+//!
+//! // When queried on a file: returns Name and TotalSize
+//! // When queried on a directory: returns Name and DirEntryCount
+//! ```
+//!
+//! You can also continue using the direct attribute types:
+//!
+//! ```rust
+//! use mac_stat::AttributeKind;
+//!
+//! let attrs = AttributeKind::Name | AttributeKind::TotalSize;
+//! ```
+
+pub mod common;
+pub mod directory;
+pub mod file;
+
 /// File and directory metadata attributes that can be requested.
 ///
-/// Individual attributes can be combined into an [`AttributeSet`] using the `|` operator.
-/// For example: `AttributeKind::Name | AttributeKind::TotalSize`.
+/// Individual attributes can be freely combined into an [`AttributeSet`] using the `|` operator,
+/// regardless of the filesystem object type they're intended for. The system will return only
+/// the attributes that are applicable to the specific object being queried.
+///
+/// For example: `AttributeKind::Name | AttributeKind::TotalSize | AttributeKind::DirEntryCount`
+/// can be used on both files and directories - files will get Name and TotalSize, while
+/// directories will get Name and DirEntryCount.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AttributeKind {
     // Common attributes (work for files and directories)
@@ -278,12 +319,19 @@ pub enum AttributeKind {
 /// Multiple attributes can be combined using the `|` operator or by using the [`insert`](AttributeSet::insert)
 /// method. The set can be iterated over to yield the individual [`AttributeKind`] values it contains.
 ///
+/// **Attributes can be freely mixed from any category** - common, file-specific, and directory-specific
+/// attributes can all be combined in a single set. The system will return only the attributes that
+/// are applicable to the specific filesystem object being queried.
+///
 /// # Examples
 ///
 /// ```rust
 /// # use mac_stat::{AttributeKind, AttributeSet};
-/// // Combine attributes using the | operator
-/// let attrs = AttributeKind::Name | AttributeKind::TotalSize | AttributeKind::ModificationTime;
+/// // Mix attributes from different categories - this is perfectly valid
+/// let attrs = AttributeKind::Name | AttributeKind::TotalSize | AttributeKind::DirEntryCount;
+///
+/// // When used on a file: returns Name and TotalSize (DirEntryCount ignored)
+/// // When used on a directory: returns Name and DirEntryCount (TotalSize ignored)
 ///
 /// // Check if an attribute is included
 /// assert!(attrs.contains(AttributeKind::Name));

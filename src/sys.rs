@@ -1,4 +1,4 @@
-use crate::attributes::{AttributeKind, AttributeSet, VolumeAttributeKind, VolumeAttributeSet};
+use crate::attr::{AttributeKind, AttributeSet, VolumeAttributeKind, VolumeAttributeSet};
 use std::io;
 
 /// Converts our `AttributeSet` to the system's `attrlist` structure.

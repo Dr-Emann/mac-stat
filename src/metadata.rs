@@ -1,4 +1,4 @@
-use crate::attributes::{AttributeKind, AttributeSet};
+use crate::attr::{AttributeKind, AttributeSet};
 use crate::sys;
 use crate::time::FileTime;
 use std::ffi::CStr;

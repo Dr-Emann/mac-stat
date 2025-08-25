@@ -1,4 +1,4 @@
-use crate::attributes::{AttributeKind, AttributeSet};
+use crate::attr::{AttributeKind, AttributeSet};
 use crate::metadata::FileMetadata;
 use crate::sys::{self, metadata_to_attrlist, safe_fgetattrlist, safe_getattrlist};
 use std::ffi::CStr;
