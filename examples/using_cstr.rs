@@ -1,4 +1,4 @@
-use mac_stat::{get_file_metadata_cstr, Metadata};
+use mac_stat::{get_file_metadata_cstr, AttributeKind};
 use std::env;
 use std::ffi::CString;
 use std::mem::MaybeUninit;
@@ -17,8 +17,10 @@ fn main() -> std::io::Result<()> {
 
     let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
 
-    let request =
-        Metadata::NAME | Metadata::TOTAL_SIZE | Metadata::MODIFICATION_TIME | Metadata::FILE_ID;
+    let request = AttributeKind::Name
+        | AttributeKind::TotalSize
+        | AttributeKind::ModificationTime
+        | AttributeKind::FileId;
 
     // Use the CStr version for maximum performance
     let metadata = get_file_metadata_cstr(&mut buffer, &path_cstr, request)?;

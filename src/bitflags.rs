@@ -1,439 +1,785 @@
-use bitflags::bitflags;
-
-bitflags! {
-    /// File and directory metadata attributes that can be requested.
+/// File and directory metadata attributes that can be requested.
+///
+/// Individual attributes can be combined into an [`AttributeSet`] using the `|` operator.
+/// For example: `AttributeKind::Name | AttributeKind::TotalSize`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AttributeKind {
+    // Common attributes (work for files and directories)
+    /// The name of the file system object.
     ///
-    /// These flags specify which attributes to retrieve when calling
-    /// `get_file_metadata` or `iter_dir_metadata`. Multiple attributes
-    /// can be combined using the `|` operator.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub struct Metadata: u64 {
-        // Common attributes (work for files and directories)
-
-        /// The name of the file system object.
-        ///
-        /// UTF-8 encoded, null terminated C string. The attribute data length will not be
-        /// greater than NAME_MAX + 1 characters, which is NAME_MAX * 3 + 1 bytes (as one
-        /// UTF-8-encoded character may take up to three bytes).
-        const NAME = 1 << 0;
-
-        /// The device number of the device on which this file system object's volume is mounted.
-        ///
-        /// Equivalent to the st_dev field of the stat structure returned by stat(2).
-        const DEVICE_ID = 1 << 1;
-
-        /// The file system identifier for the volume on which the file system object resides.
-        ///
-        /// Equivalent to the f_fsid field of the statfs structure returned by statfs(2).
-        const FILESYSTEM_ID = 1 << 2;
-
-        /// Identifies the type of file system object. The values are taken from enum vtype
-        /// in <sys/vnode.h>.
-        const OBJECT_TYPE = 1 << 3;
-
-        /// Identifies the type of file system containing the object. The values are taken
-        /// from enum vtagtype in <sys/vnode.h>.
-        const OBJECT_TAG = 1 << 4;
-
-        /// A structure that uniquely and persistently identifies the file system object
-        /// within its volume; persistence implies that this attribute is unaffected by
-        /// mount/unmount operations on the volume.
-        const PERMANENT_OBJECT_ID = 1 << 5;
-
-        /// A structure that uniquely identifies the parent directory of the file system
-        /// object within a mounted volume, for the duration of the volume mount. If a file
-        /// system object is hard linked from multiple directories, the parent directory
-        /// returned for this attribute is non-deterministic.
-        const PARENT_OBJECT_ID = 1 << 6;
-
-        /// (read/write) A text encoding hint for the file system object's name. It is
-        /// included to facilitate the lossless round trip conversion of names between
-        /// Unicode and traditional Mac OS script encodings.
-        const SCRIPT = 1 << 7;
-
-        /// (read/write) The time that the file system object was created.
-        const CREATION_TIME = 1 << 8;
-
-        /// (read/write) The time that the file system object was last modified.
-        ///
-        /// Equivalent to the st_mtimespec field of the stat structure returned by stat(2).
-        const MODIFICATION_TIME = 1 << 9;
-
-        /// The time that the file system object's attributes were last modified.
-        ///
-        /// Equivalent to the st_ctimespec field of the stat structure returned by stat(2).
-        const CHANGE_TIME = 1 << 10;
-
-        /// (read/write) The time that the file system object was last accessed.
-        ///
-        /// Equivalent to the st_atimespec field of the stat structure returned by stat(2).
-        const ACCESS_TIME = 1 << 11;
-
-        /// (read/write) The time that the file system object was last backed up.
-        ///
-        /// This value is for use by backup utilities. The file system stores but does not
-        /// interpret the value.
-        const BACKUP_TIME = 1 << 12;
-
-        /// (read/write) 32 bytes of data for use by the Finder.
-        ///
-        /// Equivalent to the concatenation of a FileInfo structure and an ExtendedFileInfo
-        /// structure (or, for directories, a FolderInfo structure and an ExtendedFolderInfo
-        /// structure). This attribute is not byte swapped by the file system.
-        const FINDER_INFO = 1 << 13;
-
-        /// (read/write) The owner of the file system object.
-        ///
-        /// Equivalent to the st_uid field of the stat structure returned by stat(2).
-        const OWNER_ID = 1 << 14;
-
-        /// (read/write) The group of the file system object.
-        ///
-        /// Equivalent to the st_gid field of the stat structure returned by stat(2).
-        const GROUP_ID = 1 << 15;
-
-        /// (read/write) The access permissions of the file system object.
-        ///
-        /// Equivalent to the st_mode field of the stat structure returned by stat(2).
-        /// Only the permission bits of st_mode are valid; other bits should be ignored.
-        const PERMISSIONS = 1 << 16;
-
-        /// (read/write) File flags.
-        ///
-        /// Equivalent to the st_flags field of the stat structure returned by stat(2).
-        /// For more information about these flags, see chflags(2).
-        const FLAGS = 1 << 17;
-
-        /// The effective permissions of the current user for this file system object.
-        ///
-        /// The current user is the calling process's effective UID. You can test for read,
-        /// write, and execute permission using R_OK, W_OK, and X_OK, respectively.
-        const USER_ACCESS = 1 << 18;
-
-        /*
-        TODO: Implement security attributes
-        /// A variable-length object containing a kauth_filesec structure, of which only the
-        /// ACL entry is used.
-        const EXTENDED_SECURITY = 1 << 20;
-         */
-
-        /// Error code for directory entry processing.
-        ///
-        /// When used with getattrlistbulk, this provides error information for individual
-        /// directory entries. If non-zero, indicates an error occurred while processing
-        /// this particular entry. Only available with getattrlistbulk operations.
-        const ERROR = 1 << 19;
-
-        /// A GUID of the owner of the file system object. Analogous to OWNER_ID.
-        const UUID = 1 << 20;
-
-        /// A GUID of the group to which the file system object belongs. Analogous to GROUP_ID.
-        const GROUP_UUID = 1 << 21;
-
-        /// A unique identifier for the file system object within its mounted volume.
-        /// Equivalent to st_ino field of the stat structure returned by stat(2).
-        const FILE_ID = 1 << 22;
-
-        /// An identifier that identifies the parent directory of the file system object.
-        const PARENT_ID = 1 << 23;
-
-        /// The full path (resolving all symlinks) to the file system object as a UTF-8 encoded,
-        /// null terminated C string. The attribute data length will not be greater than PATH_MAX.
-        /// Inconsistent behavior may be observed when this attribute is requested on hard-linked items.
-        const FULL_PATH = 1 << 24;
-
-        /// The time that the file system object was created or renamed into its containing
-        /// directory. Note that inconsistent behavior may be observed when this attribute is
-        /// requested on hard-linked items.
-        const ADDED_TIME = 1 << 25;
-
-        /// The file or directory's data protection class.
-        const DATA_PROTECT_FLAGS = 1 << 26;
-
-        // Extended common attributes (enabled by FSOPT_ATTR_CMN_EXTENDED)
-
-        /// A non-zero monotonically increasing generation count for this file system object.
-        /// The generation count tracks the number of times the data in a file system object has
-        /// been modified. No meaning can be implied from its value. A generation count value of
-        /// 0 is invalid and cannot be used to determine data change. The generation count is
-        /// invalid while a file is mmap'ed.
-        const GENERATION_COUNT = 1 << 27;
-
-        /// The document id. The document id is a value assigned by the kernel to a document
-        /// (which can be a file or directory) and is used to track the data regardless of
-        /// where it gets moved. The document id survives safe saves; i.e it is sticky to the
-        /// path it was assigned to. A document id of 0 is invalid.
-        const DOCUMENT_ID = 1 << 28;
-
-        // File-specific attributes
-
-        /// The number of hard links to this file. Equivalent to the st_nlink field
-        /// of the stat structure returned by stat(2).
-        const LINK_COUNT = 1 << 29;
-
-        /// The total number of bytes in all forks of the file (the logical size).
-        const TOTAL_SIZE = 1 << 30;
-
-        /// A count of the bytes on disk used by all of the file's forks (the physical size).
-        const ALLOCATION_SIZE = 1 << 31;
-
-        /// The optimal block size when reading or writing this file's data.
-        const OPTIMAL_BLOCK_SIZE = 1 << 32;
-
-        /// The allocation clump size for this file, in bytes.
-        ///
-        /// As the file is extended, the file system will attempt to allocate this much
-        /// space each time in order to reduce fragmentation. This value applies to the data fork.
-        const CLUMP_SIZE = 1 << 33;
-
-        /// (read/write) The device type for a special device file. Equivalent to the st_rdev
-        /// field of the stat structure returned by stat(2).
-        const DEVICE_TYPE = 1 << 34;
-
-        /// The length of the data fork in bytes (the logical size).
-        const DATA_LENGTH = 1 << 35;
-
-        /// A count of the bytes on disk used by the data fork (the physical size).
-        const DATA_ALLOCATION_SIZE = 1 << 36;
-
-        /// The length of the resource fork in bytes (the logical size).
-        const RESOURCE_LENGTH = 1 << 37;
-
-        /// A count of the bytes on disk used by the resource fork (the physical size).
-        const RESOURCE_ALLOCATION_SIZE = 1 << 38;
-
-        // Directory-specific attributes
-
-        /// The number of hard links to the directory; this does not include the historical
-        /// "." and ".." entries. For file systems that do not support hard links to directories,
-        /// this value will be 1.
-        const DIR_LINK_COUNT = 1 << 39;
-
-        /// The number of file system objects in the directory, not including any synthetic items.
-        /// The historical "." and ".." entries are also excluded from this count.
-        const DIR_ENTRY_COUNT = 1 << 40;
-
-        /// Flags describing what's mounted on the directory. Currently the only flag defined
-        /// is DIR_MNTSTATUS_MNTPOINT, which indicates that there is a file system mounted on
-        /// this directory.
-        const DIR_MOUNT_STATUS = 1 << 41;
-
-        /// The number of bytes on disk used by the directory (the physical size).
-        const DIR_ALLOCATION_SIZE = 1 << 42;
-
-        /// The optimal block size when reading or writing data.
-        const DIR_OPTIMAL_BLOCK_SIZE = 1 << 43;
-
-        /// The length of the directory in bytes (the logical size).
-        const DIR_DATA_LENGTH = 1 << 44;
-
-        // Extended Common Attributes
-
-        /// Mount-relative path of the file system object.
-        ///
-        /// UTF-8 encoded, null terminated C string. The attribute data length will not
-        /// be greater than PATH_MAX. Inconsistent behavior may be observed when this
-        /// attribute is requested on hard-linked items.
-        const REL_PATH = 1 << 45;
-
-        /// The number of bytes that are not trapped inside a clone or snapshot.
-        ///
-        /// These bytes would be freed immediately if the file were deleted.
-        const PRIVATE_SIZE = 1 << 46;
-
-        /// Unique identifier for the file system object within a mounted volume.
-        ///
-        /// This is the replacement for the deprecated ATTR_CMN_OBJID attribute.
-        /// On HFS+ and APFS volumes, this is distinct for hard links to the same file.
-        const LINK_ID = 1 << 47;
-
-        /// Path that does not have firmlinks.
-        ///
-        /// UTF-8 encoded, null terminated C string. The attribute data length will not
-        /// be greater than PATH_MAX.
-        const NO_FIRMLINK_PATH = 1 << 48;
-
-        /// Real device number of the device on which this file system object's volume is mounted.
-        ///
-        /// Equivalent to the st_dev field of the stat structure returned by stat(2).
-        const REAL_DEV_ID = 1 << 49;
-
-        /// Real file system identifier for the volume.
-        ///
-        /// Equivalent to the f_fsid field of the statfs structure returned by statfs(2).
-        const REAL_FS_ID = 1 << 50;
-
-        /// Unique identifier for the data stream associated with the file system object.
-        ///
-        /// Useful for finding which files are pure clones of each other (same clone-id).
-        const CLONE_ID = 1 << 51;
-
-        /// Additional flags with information about the file.
-        ///
-        /// Includes flags like EF_MAY_SHARE_BLOCKS and EF_SHARES_ALL_BLOCKS.
-        const EXT_FLAGS = 1 << 52;
-
-        /// Recursive generation count of a directory marked as maintain-dir-stats.
-        ///
-        /// Updated any time any child is modified. Returns zero if directory is not
-        /// marked maintain-dir-stats.
-        const RECURSIVE_GEN_COUNT = 1 << 53;
-
-        /// Optional bundle ID (owner) associated with the file.
-        ///
-        /// Zero means the file isn't attributed yet.
-        const ATTRIBUTION_TAG = 1 << 54;
-
-        /// Number of full clones that share all blocks with this file.
-        const CLONE_REF_COUNT = 1 << 55;
-
-        // Convenience groupings
-
-        /// Basic file information: name, size, and object type.
-        const BASIC = Self::NAME.bits() | Self::TOTAL_SIZE.bits() | Self::OBJECT_TYPE.bits();
-
-        /// Time-related attributes: creation, modification, change, access, backup, and added times.
-        const TIMES = Self::CREATION_TIME.bits()
-            | Self::MODIFICATION_TIME.bits()
-            | Self::CHANGE_TIME.bits()
-            | Self::ACCESS_TIME.bits()
-            | Self::BACKUP_TIME.bits()
-            | Self::ADDED_TIME.bits();
-
-        /// Ownership and permissions: owner ID, group ID, and permission bits.
-        const OWNERSHIP = Self::OWNER_ID.bits() | Self::GROUP_ID.bits() | Self::PERMISSIONS.bits();
+    /// UTF-8 encoded, null terminated C string. The attribute data length will not be
+    /// greater than NAME_MAX + 1 characters, which is NAME_MAX * 3 + 1 bytes (as one
+    /// UTF-8-encoded character may take up to three bytes).
+    Name,
+
+    /// The device number of the device on which this file system object's volume is mounted.
+    ///
+    /// Equivalent to the st_dev field of the stat structure returned by stat(2).
+    DeviceId,
+
+    /// The file system identifier for the volume on which the file system object resides.
+    ///
+    /// Equivalent to the f_fsid field of the statfs structure returned by statfs(2).
+    FilesystemId,
+
+    /// Identifies the type of file system object. The values are taken from enum vtype
+    /// in <sys/vnode.h>.
+    ObjectType,
+
+    /// Identifies the type of file system containing the object. The values are taken
+    /// from enum vtagtype in <sys/vnode.h>.
+    ObjectTag,
+
+    /// A structure that uniquely and persistently identifies the file system object
+    /// within its volume; persistence implies that this attribute is unaffected by
+    /// mount/unmount operations on the volume.
+    PermanentObjectId,
+
+    /// A structure that uniquely identifies the parent directory of the file system
+    /// object within a mounted volume, for the duration of the volume mount. If a file
+    /// system object is hard linked from multiple directories, the parent directory
+    /// returned for this attribute is non-deterministic.
+    ParentObjectId,
+
+    /// (read/write) A text encoding hint for the file system object's name. It is
+    /// included to facilitate the lossless round trip conversion of names between
+    /// Unicode and traditional Mac OS script encodings.
+    Script,
+
+    /// (read/write) The time that the file system object was created.
+    CreationTime,
+
+    /// (read/write) The time that the file system object was last modified.
+    ///
+    /// Equivalent to the st_mtimespec field of the stat structure returned by stat(2).
+    ModificationTime,
+
+    /// The time that the file system object's attributes were last modified.
+    ///
+    /// Equivalent to the st_ctimespec field of the stat structure returned by stat(2).
+    ChangeTime,
+
+    /// (read/write) The time that the file system object was last accessed.
+    ///
+    /// Equivalent to the st_atimespec field of the stat structure returned by stat(2).
+    AccessTime,
+
+    /// (read/write) The time that the file system object was last backed up.
+    ///
+    /// This value is for use by backup utilities. The file system stores but does not
+    /// interpret the value.
+    BackupTime,
+
+    /// (read/write) 32 bytes of data for use by the Finder.
+    ///
+    /// Equivalent to the concatenation of a FileInfo structure and an ExtendedFileInfo
+    /// structure (or, for directories, a FolderInfo structure and an ExtendedFolderInfo
+    /// structure). This attribute is not byte swapped by the file system.
+    FinderInfo,
+
+    /// (read/write) The owner of the file system object.
+    ///
+    /// Equivalent to the st_uid field of the stat structure returned by stat(2).
+    OwnerId,
+
+    /// (read/write) The group of the file system object.
+    ///
+    /// Equivalent to the st_gid field of the stat structure returned by stat(2).
+    GroupId,
+
+    /// (read/write) The access permissions of the file system object.
+    ///
+    /// Equivalent to the st_mode field of the stat structure returned by stat(2).
+    /// Only the permission bits of st_mode are valid; other bits should be ignored.
+    Permissions,
+
+    /// (read/write) File flags.
+    ///
+    /// Equivalent to the st_flags field of the stat structure returned by stat(2).
+    /// For more information about these flags, see chflags(2).
+    Flags,
+
+    /// The effective permissions of the current user for this file system object.
+    ///
+    /// The current user is the calling process's effective UID. You can test for read,
+    /// write, and execute permission using R_OK, W_OK, and X_OK, respectively.
+    UserAccess,
+
+    /// Error code for directory entry processing.
+    ///
+    /// When used with getattrlistbulk, this provides error information for individual
+    /// directory entries. If non-zero, indicates an error occurred while processing
+    /// this particular entry. Only available with getattrlistbulk operations.
+    Error,
+
+    /// A GUID of the owner of the file system object. Analogous to [`OwnerId`](AttributeKind::OwnerId).
+    Uuid,
+
+    /// A GUID of the group to which the file system object belongs. Analogous to [`GroupId`](AttributeKind::GroupId).
+    GroupUuid,
+
+    /// A unique identifier for the file system object within its mounted volume.
+    /// Equivalent to st_ino field of the stat structure returned by stat(2).
+    FileId,
+
+    /// An identifier that identifies the parent directory of the file system object.
+    ParentId,
+
+    /// The full path (resolving all symlinks) to the file system object as a UTF-8 encoded,
+    /// null terminated C string. The attribute data length will not be greater than PATH_MAX.
+    /// Inconsistent behavior may be observed when this attribute is requested on hard-linked items.
+    FullPath,
+
+    /// The time that the file system object was created or renamed into its containing
+    /// directory. Note that inconsistent behavior may be observed when this attribute is
+    /// requested on hard-linked items.
+    AddedTime,
+
+    /// The file or directory's data protection class.
+    DataProtectFlags,
+
+    // Extended common attributes (enabled by FSOPT_ATTR_CMN_EXTENDED)
+    /// A non-zero monotonically increasing generation count for this file system object.
+    /// The generation count tracks the number of times the data in a file system object has
+    /// been modified. No meaning can be implied from its value. A generation count value of
+    /// 0 is invalid and cannot be used to determine data change. The generation count is
+    /// invalid while a file is mmap'ed.
+    GenerationCount,
+
+    /// The document id. The document id is a value assigned by the kernel to a document
+    /// (which can be a file or directory) and is used to track the data regardless of
+    /// where it gets moved. The document id survives safe saves; i.e it is sticky to the
+    /// path it was assigned to. A document id of 0 is invalid.
+    DocumentId,
+
+    // File-specific attributes
+    /// The number of hard links to this file. Equivalent to the st_nlink field
+    /// of the stat structure returned by stat(2).
+    LinkCount,
+
+    /// The total number of bytes in all forks of the file (the logical size).
+    TotalSize,
+
+    /// A count of the bytes on disk used by all of the file's forks (the physical size).
+    AllocationSize,
+
+    /// The optimal block size when reading or writing this file's data.
+    OptimalBlockSize,
+
+    /// The allocation clump size for this file, in bytes.
+    ///
+    /// As the file is extended, the file system will attempt to allocate this much
+    /// space each time in order to reduce fragmentation. This value applies to the data fork.
+    ClumpSize,
+
+    /// (read/write) The device type for a special device file. Equivalent to the st_rdev
+    /// field of the stat structure returned by stat(2).
+    DeviceType,
+
+    /// The length of the data fork in bytes (the logical size).
+    DataLength,
+
+    /// A count of the bytes on disk used by the data fork (the physical size).
+    DataAllocationSize,
+
+    /// The length of the resource fork in bytes (the logical size).
+    ResourceLength,
+
+    /// A count of the bytes on disk used by the resource fork (the physical size).
+    ResourceAllocationSize,
+
+    // Directory-specific attributes
+    /// The number of hard links to the directory; this does not include the historical
+    /// "." and ".." entries. For file systems that do not support hard links to directories,
+    /// this value will be 1.
+    DirLinkCount,
+
+    /// The number of file system objects in the directory, not including any synthetic items.
+    /// The historical "." and ".." entries are also excluded from this count.
+    DirEntryCount,
+
+    /// Flags describing what's mounted on the directory. Currently the only flag defined
+    /// is DIR_MNTSTATUS_MNTPOINT, which indicates that there is a file system mounted on
+    /// this directory.
+    DirMountStatus,
+
+    /// The number of bytes on disk used by the directory (the physical size).
+    DirAllocationSize,
+
+    /// The optimal block size when reading or writing data.
+    DirOptimalBlockSize,
+
+    /// The length of the directory in bytes (the logical size).
+    DirDataLength,
+
+    // Extended Common Attributes
+    /// Mount-relative path of the file system object.
+    ///
+    /// UTF-8 encoded, null terminated C string. The attribute data length will not
+    /// be greater than PATH_MAX. Inconsistent behavior may be observed when this
+    /// attribute is requested on hard-linked items.
+    RelPath,
+
+    /// The number of bytes that are not trapped inside a clone or snapshot.
+    ///
+    /// These bytes would be freed immediately if the file were deleted.
+    PrivateSize,
+
+    /// Unique identifier for the file system object within a mounted volume.
+    ///
+    /// This is the replacement for the deprecated ATTR_CMN_OBJID attribute.
+    /// On HFS+ and APFS volumes, this is distinct for hard links to the same file.
+    LinkId,
+
+    /// Path that does not have firmlinks.
+    ///
+    /// UTF-8 encoded, null terminated C string. The attribute data length will not
+    /// be greater than PATH_MAX.
+    NoFirmlinkPath,
+
+    /// Real device number of the device on which this file system object's volume is mounted.
+    ///
+    /// Equivalent to the st_dev field of the stat structure returned by stat(2).
+    RealDevId,
+
+    /// Real file system identifier for the volume.
+    ///
+    /// Equivalent to the f_fsid field of the statfs structure returned by statfs(2).
+    RealFsId,
+
+    /// Unique identifier for the data stream associated with the file system object.
+    ///
+    /// Useful for finding which files are pure clones of each other (same clone-id).
+    CloneId,
+
+    /// Additional flags with information about the file.
+    ///
+    /// Includes flags like EF_MAY_SHARE_BLOCKS and EF_SHARES_ALL_BLOCKS.
+    ExtFlags,
+
+    /// Recursive generation count of a directory marked as maintain-dir-stats.
+    ///
+    /// Updated any time any child is modified. Returns zero if directory is not
+    /// marked maintain-dir-stats.
+    RecursiveGenCount,
+
+    /// Optional bundle ID (owner) associated with the file.
+    ///
+    /// Zero means the file isn't attributed yet.
+    AttributionTag,
+
+    /// Number of full clones that share all blocks with this file.
+    CloneRefCount,
+}
+
+/// A set of file and directory metadata attributes that can be requested.
+///
+/// This wraps a `u64` where each bit represents whether a specific [`AttributeKind`] is included.
+/// Multiple attributes can be combined using the `|` operator or by using the [`insert`](AttributeSet::insert)
+/// method. The set can be iterated over to yield the individual [`AttributeKind`] values it contains.
+///
+/// # Examples
+///
+/// ```rust
+/// # use mac_stat::{AttributeKind, AttributeSet};
+/// // Combine attributes using the | operator
+/// let attrs = AttributeKind::Name | AttributeKind::TotalSize | AttributeKind::ModificationTime;
+///
+/// // Check if an attribute is included
+/// assert!(attrs.contains(AttributeKind::Name));
+/// assert!(!attrs.contains(AttributeKind::CreationTime));
+///
+/// // Iterate over the attributes
+/// for attr in attrs {
+///     println!("Requesting: {:?}", attr);
+/// }
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AttributeSet(u64);
+
+impl AttributeSet {
+    /// Creates an empty attribute set.
+    pub const fn empty() -> Self {
+        Self(0)
+    }
+
+    /// Creates an attribute set containing all possible attributes.
+    pub const fn all() -> Self {
+        Self(u64::MAX)
+    }
+
+    /// Returns `true` if the set contains the specified attribute.
+    pub const fn contains(&self, attr: AttributeKind) -> bool {
+        self.0 & (1 << attr as u8) != 0
+    }
+
+    /// Adds an attribute to the set.
+    pub fn insert(&mut self, attr: AttributeKind) {
+        self.0 |= 1 << attr as u8;
+    }
+
+    /// Removes an attribute from the set.
+    pub fn remove(&mut self, attr: AttributeKind) {
+        self.0 &= !(1 << attr as u8);
+    }
+
+    /// Toggles the presence of an attribute in the set.
+    ///
+    /// If the attribute is present, it will be removed. If it's not present, it will be added.
+    pub fn toggle(&mut self, attr: AttributeKind) {
+        self.0 ^= 1 << attr as u8;
+    }
+
+    /// Returns an iterator over the attributes in this set.
+    pub fn iter(self) -> AttributeSetIter {
+        AttributeSetIter {
+            bits: self.0,
+            current: 0,
+        }
+    }
+
+    /// Returns the underlying bit representation.
+    ///
+    /// This is used internally for system calls and should generally not be needed in user code.
+    pub const fn bits(self) -> u64 {
+        self.0
+    }
+
+    // Convenience constructors for common combinations
+
+    /// Basic file information: name, size, and object type.
+    pub const fn basic() -> Self {
+        Self(
+            (1 << AttributeKind::Name as u8)
+                | (1 << AttributeKind::TotalSize as u8)
+                | (1 << AttributeKind::ObjectType as u8),
+        )
+    }
+
+    /// Time-related attributes: creation, modification, change, access, backup, and added times.
+    pub const fn times() -> Self {
+        Self(
+            (1 << AttributeKind::CreationTime as u8)
+                | (1 << AttributeKind::ModificationTime as u8)
+                | (1 << AttributeKind::ChangeTime as u8)
+                | (1 << AttributeKind::AccessTime as u8)
+                | (1 << AttributeKind::BackupTime as u8)
+                | (1 << AttributeKind::AddedTime as u8),
+        )
+    }
+
+    /// Ownership and permissions: owner ID, group ID, and permission bits.
+    pub const fn ownership() -> Self {
+        Self(
+            (1 << AttributeKind::OwnerId as u8)
+                | (1 << AttributeKind::GroupId as u8)
+                | (1 << AttributeKind::Permissions as u8),
+        )
+    }
+
+    /// Const helper to combine two AttributeSets.
+    pub const fn const_or(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    /// Const helper to add a single attribute to the set.
+    pub const fn const_with(self, attr: AttributeKind) -> Self {
+        Self(self.0 | (1 << attr as u8))
+    }
+
+    /// Const helper to create a set from a single attribute.
+    pub const fn const_from(attr: AttributeKind) -> Self {
+        Self(1 << attr as u8)
     }
 }
 
-bitflags! {
-    /// Extended common attributes that can be requested.
-    ///
-    /// These attributes are set in the forkattr field and can only be used if the
-    /// FSOPT_ATTR_CMN_EXTENDED option is given. Use of these attributes is mutually
-    /// exclusive with fork attributes.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub struct ExtendedCommonAttributes: u32 {
+/// Iterator over the attributes in an [`AttributeSet`].
+///
+/// This struct is created by the [`iter`](AttributeSet::iter) method on [`AttributeSet`].
+pub struct AttributeSetIter {
+    bits: u64,
+    current: u8,
+}
+
+impl Iterator for AttributeSetIter {
+    type Item = AttributeKind;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while self.current < 64 {
+            if self.bits & (1 << self.current) != 0 {
+                // Safety: We know current is less than the number of AttributeKind variants,
+                // and we only return values for bits that are actually set
+                let attr = unsafe { std::mem::transmute(self.current) };
+                self.current += 1;
+                return Some(attr);
+            }
+            self.current += 1;
+        }
+        None
     }
 }
 
-bitflags! {
-    /// Volume metadata attributes that can be requested.
+impl IntoIterator for AttributeSet {
+    type Item = AttributeKind;
+    type IntoIter = AttributeSetIter;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+// BitOr implementations for ergonomic set building
+
+impl std::ops::BitOr<AttributeKind> for AttributeKind {
+    type Output = AttributeSet;
+
+    fn bitor(self, rhs: AttributeKind) -> AttributeSet {
+        let mut set = AttributeSet::from(self);
+        set |= rhs;
+        set
+    }
+}
+
+impl std::ops::BitOr<AttributeSet> for AttributeKind {
+    type Output = AttributeSet;
+
+    fn bitor(self, rhs: AttributeSet) -> AttributeSet {
+        AttributeSet::from(self) | rhs
+    }
+}
+
+impl std::ops::BitOr<AttributeKind> for AttributeSet {
+    type Output = AttributeSet;
+
+    fn bitor(self, rhs: AttributeKind) -> AttributeSet {
+        self | AttributeSet::from(rhs)
+    }
+}
+
+impl std::ops::BitOr for AttributeSet {
+    type Output = Self;
+
+    fn bitor(self, rhs: Self) -> Self {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl std::ops::BitOrAssign<AttributeKind> for AttributeSet {
+    fn bitor_assign(&mut self, rhs: AttributeKind) {
+        self.insert(rhs);
+    }
+}
+
+impl std::ops::BitOrAssign for AttributeSet {
+    fn bitor_assign(&mut self, rhs: Self) {
+        self.0 |= rhs.0;
+    }
+}
+
+impl From<AttributeKind> for AttributeSet {
+    fn from(attr: AttributeKind) -> Self {
+        Self(1 << attr as u8)
+    }
+}
+/// Volume metadata attributes that can be requested.
+///
+/// Individual attributes can be combined into a [`VolumeAttributeSet`] using the `|` operator.
+/// Volume attributes cannot be mixed with file/directory attributes in the same request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum VolumeAttributeKind {
+    /// The file system type. Equivalent to the f_type field of the statfs structure
+    /// returned by statfs(2). Generally not a useful value.
+    FilesystemType,
+
+    /// The volume signature word. This value is unique within a given file system type
+    /// and lets you distinguish between different volume formats handled by the same file system.
+    Signature,
+
+    /// The total size of the volume in bytes.
+    Size,
+
+    /// The free space on the volume in bytes.
+    FreeSpace,
+
+    /// The space, in bytes, on the volume available to non-privileged processes. This is
+    /// the free space minus the amount of space reserved by the system to prevent critical
+    /// disk exhaustion errors.
+    AvailableSpace,
+
+    /// The minimum allocation size on the volume in bytes. If you create a file containing
+    /// one byte, it will consume this much space.
+    MinAllocation,
+
+    /// The allocation clump size on the volume, in bytes. As a file is extended, the file
+    /// system will attempt to allocate this much space each time in order to reduce fragmentation.
+    AllocationClump,
+
+    /// The optimal block size when reading or writing data. Equivalent to the f_iosize
+    /// field of the statfs structure returned by statfs(2).
+    OptimalBlockSize,
+
+    /// The number of file system objects on the volume.
+    ObjectCount,
+
+    /// The number of files on the volume.
+    FileCount,
+
+    /// The number of directories on the volume.
+    DirectoryCount,
+
+    /// The maximum number of file system objects that can be stored on the volume.
+    MaxObjectCount,
+
+    /// The path to the volume's mount point as a UTF-8 encoded, null terminated C string.
+    /// Equivalent to the f_mntonname field of the statfs structure returned by statfs(2).
+    MountPoint,
+
+    /// (read/write) The name of the volume as a UTF-8 encoded, null terminated C string.
+    /// This attribute is only read/write if the VOL_CAP_INT_VOL_RENAME bit is set in the
+    /// volume capabilities.
+    Name,
+
+    /// The volume mount flags. This is a copy of the value passed to the flags parameter
+    /// of mount(2) when the volume was mounted. Equivalent to the f_flags field of the
+    /// statfs structure returned by statfs(2).
+    MountFlags,
+
+    /// Returns the same value as the f_mntfromname field of the statfs structure returned
+    /// by statfs(2). For local volumes this is the path to the device on which the volume
+    /// is mounted. For network volumes, this is a unique string that identifies the mount.
+    MountedDevice,
+
+    /// A bitmap of the text encodings used on this volume. For more information about this,
+    /// see the discussion of encodingsBitmap in DTS Technote 1150 "HFS Plus Volume Format".
+    EncodingsUsed,
+
+    /// A vol_capabilities_attr_t structure describing the optional features supported by this volume.
+    Capabilities,
+
+    /// The file system UUID. Typically this will be a version 5 UUID.
+    Uuid,
+
+    /// The maximum size of the volume in bytes.
+    QuotaSize,
+
+    /// The minimum size of the volume in bytes.
+    ReservedSize,
+
+    /// A vol_attributes_attr_t structure describing the attributes supported by this volume.
+    Attributes,
+
+    /// The total space used on the volume in bytes.
     ///
-    /// These flags specify which volume attributes to retrieve when calling
-    /// `get_volume_info`. Volume attributes cannot be mixed with file/directory
-    /// attributes in the same request.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub struct VolumeInfo: u32 {
-        /// The file system type. Equivalent to the f_type field of the statfs structure
-        /// returned by statfs(2). Generally not a useful value.
-        const FILESYSTEM_TYPE = 1 << 0;
+    /// On space sharing volumes, this value may not be identical to the difference
+    /// between the volume's size and its free space.
+    SpaceUsed,
 
-        /// The volume signature word. This value is unique within a given file system type
-        /// and lets you distinguish between different volume formats handled by the same file system.
-        const SIGNATURE = 1 << 1;
+    /// The volume extended mount flags.
+    ///
+    /// Equivalent to the f_flags_ext field of the statfs structure returned by statfs(2).
+    MountExtFlags,
 
-        /// The total size of the volume in bytes.
-        const SIZE = 1 << 2;
+    /// The file system type name as a UTF-8 encoded, null terminated C string.
+    ///
+    /// The attribute data length will not be greater than MFSTYPENAMELEN.
+    FilesystemTypeName,
 
-        /// The free space on the volume in bytes.
-        const FREE_SPACE = 1 << 3;
+    /// The file system sub-type.
+    ///
+    /// Equivalent to the f_fssubtype field of the statfs structure returned by statfs(2).
+    FilesystemSubtype,
 
-        /// The space, in bytes, on the volume available to non-privileged processes. This is
-        /// the free space minus the amount of space reserved by the system to prevent critical
-        /// disk exhaustion errors.
-        const AVAILABLE_SPACE = 1 << 4;
+    /// The user that mounted the filesystem.
+    ///
+    /// Equivalent to the f_owner field of the statfs structure returned by statfs(2).
+    Owner,
+}
 
-        /// The minimum allocation size on the volume in bytes. If you create a file containing
-        /// one byte, it will consume this much space.
-        const MIN_ALLOCATION = 1 << 5;
+/// A set of volume metadata attributes that can be requested.
+///
+/// This wraps a `u32` where each bit represents whether a specific [`VolumeAttributeKind`] is included.
+/// Multiple attributes can be combined using the `|` operator or by using the [`insert`](VolumeAttributeSet::insert)
+/// method. The set can be iterated over to yield the individual [`VolumeAttributeKind`] values it contains.
+///
+/// Volume attributes cannot be mixed with file/directory attributes in the same request.
+///
+/// # Examples
+///
+/// ```rust
+/// # use mac_stat::{VolumeAttributeKind, VolumeAttributeSet};
+/// // Combine volume attributes using the | operator
+/// let attrs = VolumeAttributeKind::Name | VolumeAttributeKind::Size | VolumeAttributeKind::FreeSpace;
+///
+/// // Check if an attribute is included
+/// assert!(attrs.contains(VolumeAttributeKind::Name));
+/// assert!(!attrs.contains(VolumeAttributeKind::Uuid));
+///
+/// // Iterate over the attributes
+/// for attr in attrs {
+///     println!("Requesting volume attribute: {:?}", attr);
+/// }
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VolumeAttributeSet(u32);
 
-        /// The allocation clump size on the volume, in bytes. As a file is extended, the file
-        /// system will attempt to allocate this much space each time in order to reduce fragmentation.
-        const ALLOCATION_CLUMP = 1 << 6;
+impl VolumeAttributeSet {
+    /// Creates an empty volume attribute set.
+    pub const fn empty() -> Self {
+        Self(0)
+    }
 
-        /// The optimal block size when reading or writing data. Equivalent to the f_iosize
-        /// field of the statfs structure returned by statfs(2).
-        const OPTIMAL_BLOCK_SIZE = 1 << 7;
+    /// Creates a volume attribute set containing all possible attributes.
+    pub const fn all() -> Self {
+        Self(u32::MAX)
+    }
 
-        /// The number of file system objects on the volume.
-        const OBJECT_COUNT = 1 << 8;
+    /// Returns `true` if the set contains the specified volume attribute.
+    pub const fn contains(&self, attr: VolumeAttributeKind) -> bool {
+        self.0 & (1 << attr as u8) != 0
+    }
 
-        /// The number of files on the volume.
-        const FILE_COUNT = 1 << 9;
+    /// Adds a volume attribute to the set.
+    pub fn insert(&mut self, attr: VolumeAttributeKind) {
+        self.0 |= 1 << attr as u8;
+    }
 
-        /// The number of directories on the volume.
-        const DIRECTORY_COUNT = 1 << 10;
+    /// Removes a volume attribute from the set.
+    pub fn remove(&mut self, attr: VolumeAttributeKind) {
+        self.0 &= !(1 << attr as u8);
+    }
 
-        /// The maximum number of file system objects that can be stored on the volume.
-        const MAX_OBJECT_COUNT = 1 << 11;
+    /// Toggles the presence of a volume attribute in the set.
+    ///
+    /// If the attribute is present, it will be removed. If it's not present, it will be added.
+    pub fn toggle(&mut self, attr: VolumeAttributeKind) {
+        self.0 ^= 1 << attr as u8;
+    }
 
-        /// The path to the volume's mount point as a UTF-8 encoded, null terminated C string.
-        /// Equivalent to the f_mntonname field of the statfs structure returned by statfs(2).
-        const MOUNT_POINT = 1 << 12;
+    /// Returns an iterator over the volume attributes in this set.
+    pub fn iter(self) -> VolumeAttributeSetIter {
+        VolumeAttributeSetIter {
+            bits: self.0,
+            current: 0,
+        }
+    }
 
-        /// (read/write) The name of the volume as a UTF-8 encoded, null terminated C string.
-        /// This attribute is only read/write if the VOL_CAP_INT_VOL_RENAME bit is set in the
-        /// volume capabilities.
-        const NAME = 1 << 13;
+    /// Returns the underlying bit representation.
+    ///
+    /// This is used internally for system calls and should generally not be needed in user code.
+    pub const fn bits(self) -> u32 {
+        self.0
+    }
 
-        /// The volume mount flags. This is a copy of the value passed to the flags parameter
-        /// of mount(2) when the volume was mounted. Equivalent to the f_flags field of the
-        /// statfs structure returned by statfs(2).
-        const MOUNT_FLAGS = 1 << 14;
+    // Convenience constructors for common combinations
 
-        /// Returns the same value as the f_mntfromname field of the statfs structure returned
-        /// by statfs(2). For local volumes this is the path to the device on which the volume
-        /// is mounted. For network volumes, this is a unique string that identifies the mount.
-        const MOUNTED_DEVICE = 1 << 15;
+    /// Basic volume information: name, total size, and free space.
+    pub const fn basic() -> Self {
+        Self(
+            (1 << VolumeAttributeKind::Name as u8)
+                | (1 << VolumeAttributeKind::Size as u8)
+                | (1 << VolumeAttributeKind::FreeSpace as u8),
+        )
+    }
 
-        /// A bitmap of the text encodings used on this volume. For more information about this,
-        /// see the discussion of encodingsBitmap in DTS Technote 1150 "HFS Plus Volume Format".
-        const ENCODINGS_USED = 1 << 16;
+    /// Const helper to combine two VolumeAttributeSets.
+    pub const fn const_or(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
 
-        /// A vol_capabilities_attr_t structure describing the optional features supported by this volume.
-        const CAPABILITIES = 1 << 17;
+    /// Const helper to add a single volume attribute to the set.
+    pub const fn const_with(self, attr: VolumeAttributeKind) -> Self {
+        Self(self.0 | (1 << attr as u8))
+    }
 
-        /// The file system UUID. Typically this will be a version 5 UUID.
-        const UUID = 1 << 18;
+    /// Const helper to create a set from a single volume attribute.
+    pub const fn const_from(attr: VolumeAttributeKind) -> Self {
+        Self(1 << attr as u8)
+    }
+}
 
-        /// The maximum size of the volume in bytes.
-        const QUOTA_SIZE = 1 << 19;
+/// Iterator over the volume attributes in a [`VolumeAttributeSet`].
+///
+/// This struct is created by the [`iter`](VolumeAttributeSet::iter) method on [`VolumeAttributeSet`].
+pub struct VolumeAttributeSetIter {
+    bits: u32,
+    current: u8,
+}
 
-        /// The minimum size of the volume in bytes.
-        const RESERVED_SIZE = 1 << 20;
+impl Iterator for VolumeAttributeSetIter {
+    type Item = VolumeAttributeKind;
 
-        /// A vol_attributes_attr_t structure describing the attributes supported by this volume.
-        const ATTRIBUTES = 1 << 21;
+    fn next(&mut self) -> Option<Self::Item> {
+        while self.current < 32 {
+            if self.bits & (1 << self.current) != 0 {
+                // Safety: We know current is less than the number of VolumeAttributeKind variants,
+                // and we only return values for bits that are actually set
+                let attr = unsafe { std::mem::transmute(self.current) };
+                self.current += 1;
+                return Some(attr);
+            }
+            self.current += 1;
+        }
+        None
+    }
+}
 
-        /// The total space used on the volume in bytes.
-        ///
-        /// On space sharing volumes, this value may not be identical to the difference
-        /// between the volume's size and its free space.
-        const SPACE_USED = 1 << 22;
+impl IntoIterator for VolumeAttributeSet {
+    type Item = VolumeAttributeKind;
+    type IntoIter = VolumeAttributeSetIter;
 
-        /// The volume extended mount flags.
-        ///
-        /// Equivalent to the f_flags_ext field of the statfs structure returned by statfs(2).
-        const MOUNT_EXT_FLAGS = 1 << 23;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
 
-        /// The file system type name as a UTF-8 encoded, null terminated C string.
-        ///
-        /// The attribute data length will not be greater than MFSTYPENAMELEN.
-        const FILESYSTEM_TYPE_NAME = 1 << 24;
+// BitOr implementations for ergonomic set building
 
-        /// The file system sub-type.
-        ///
-        /// Equivalent to the f_fssubtype field of the statfs structure returned by statfs(2).
-        const FILESYSTEM_SUBTYPE = 1 << 25;
+impl std::ops::BitOr<VolumeAttributeKind> for VolumeAttributeKind {
+    type Output = VolumeAttributeSet;
 
-        /// The user that mounted the filesystem.
-        ///
-        /// Equivalent to the f_owner field of the statfs structure returned by statfs(2).
-        const OWNER = 1 << 26;
+    fn bitor(self, rhs: VolumeAttributeKind) -> VolumeAttributeSet {
+        VolumeAttributeSet::from(self) | VolumeAttributeSet::from(rhs)
+    }
+}
 
-        // Convenience groupings
+impl std::ops::BitOr<VolumeAttributeSet> for VolumeAttributeKind {
+    type Output = VolumeAttributeSet;
 
-        /// Basic volume information: name, total size, and free space.
-        const BASIC = Self::NAME.bits() | Self::SIZE.bits() | Self::FREE_SPACE.bits();
+    fn bitor(self, rhs: VolumeAttributeSet) -> VolumeAttributeSet {
+        VolumeAttributeSet::from(self) | rhs
+    }
+}
+
+impl std::ops::BitOr<VolumeAttributeKind> for VolumeAttributeSet {
+    type Output = VolumeAttributeSet;
+
+    fn bitor(self, rhs: VolumeAttributeKind) -> VolumeAttributeSet {
+        self | VolumeAttributeSet::from(rhs)
+    }
+}
+
+impl std::ops::BitOr for VolumeAttributeSet {
+    type Output = Self;
+
+    fn bitor(self, rhs: Self) -> Self {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl std::ops::BitOrAssign<VolumeAttributeKind> for VolumeAttributeSet {
+    fn bitor_assign(&mut self, rhs: VolumeAttributeKind) {
+        self.insert(rhs);
+    }
+}
+
+impl std::ops::BitOrAssign for VolumeAttributeSet {
+    fn bitor_assign(&mut self, rhs: Self) {
+        self.0 |= rhs.0;
+    }
+}
+
+impl From<VolumeAttributeKind> for VolumeAttributeSet {
+    fn from(attr: VolumeAttributeKind) -> Self {
+        Self(1 << attr as u8)
     }
 }

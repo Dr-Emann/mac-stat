@@ -1,4 +1,4 @@
-use mac_stat::{get_file_metadata, Metadata};
+use mac_stat::{get_file_metadata, AttributeKind};
 use std::env;
 use std::mem::MaybeUninit;
 use std::time::Instant;
@@ -11,13 +11,13 @@ fn main() -> std::io::Result<()> {
     }
     let file_path = &args[1];
 
-    let request = Metadata::NAME
-        | Metadata::TOTAL_SIZE
-        | Metadata::MODIFICATION_TIME
-        | Metadata::CREATION_TIME
-        | Metadata::PERMISSIONS
-        | Metadata::OWNER_ID
-        | Metadata::GROUP_ID;
+    let request = AttributeKind::Name
+        | AttributeKind::TotalSize
+        | AttributeKind::ModificationTime
+        | AttributeKind::CreationTime
+        | AttributeKind::Permissions
+        | AttributeKind::OwnerId
+        | AttributeKind::GroupId;
 
     // Test with buffer reuse
     println!("Testing with buffer reuse:");

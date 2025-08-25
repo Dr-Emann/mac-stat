@@ -1,4 +1,4 @@
-use crate::bitflags::Metadata;
+use crate::bitflags::{AttributeKind, AttributeSet};
 use crate::metadata::FileMetadata;
 use crate::sys::{self, metadata_to_attrlist, safe_fgetattrlist, safe_getattrlist};
 use std::ffi::CStr;
@@ -11,7 +11,7 @@ use std::path::Path;
 pub fn get_file_metadata<'a, P: AsRef<Path>>(
     buffer: &'a mut [MaybeUninit<u8>],
     path: P,
-    request: Metadata,
+    request: AttributeSet,
 ) -> io::Result<FileMetadata<'a>> {
     let path_cstr = path_to_cstring(path.as_ref())?;
     get_file_metadata_cstr(buffer, &path_cstr, request)
@@ -23,7 +23,7 @@ pub fn get_file_metadata<'a, P: AsRef<Path>>(
 pub fn get_file_metadata_cstr<'a>(
     buffer: &'a mut [MaybeUninit<u8>],
     path: &CStr,
-    request: Metadata,
+    request: AttributeSet,
 ) -> io::Result<FileMetadata<'a>> {
     let aligned_buffer = ensure_alignment(buffer)?;
     let attrlist = metadata_to_attrlist(request);
@@ -52,7 +52,7 @@ pub fn get_file_metadata_cstr<'a>(
 pub fn get_file_metadata_fd<'a, F: AsFd>(
     buffer: &'a mut [MaybeUninit<u8>],
     fd: F,
-    request: Metadata,
+    request: AttributeSet,
 ) -> io::Result<FileMetadata<'a>> {
     let aligned_buffer = ensure_alignment(buffer)?;
     let borrowed_fd: BorrowedFd = fd.as_fd();
@@ -459,125 +459,125 @@ fn resolve_attrref_to_bytes(
     data_after_ref.get(offset..)?.get(..size)
 }
 
-fn convert_returned_attrs(returned: &libc::attribute_set_t) -> Metadata {
-    let mut metadata = Metadata::empty();
+fn convert_returned_attrs(returned: &libc::attribute_set_t) -> AttributeSet {
+    let mut metadata = AttributeSet::empty();
 
     // Common attributes
     if returned.commonattr & libc::ATTR_CMN_NAME != 0 {
-        metadata |= Metadata::NAME;
+        metadata |= AttributeKind::Name;
     }
     if returned.commonattr & sys::ATTR_CMN_ERROR != 0 {
-        metadata |= Metadata::ERROR;
+        metadata |= AttributeKind::Error;
     }
     if returned.commonattr & libc::ATTR_CMN_DEVID != 0 {
-        metadata |= Metadata::DEVICE_ID;
+        metadata |= AttributeKind::DeviceId;
     }
     if returned.commonattr & libc::ATTR_CMN_FSID != 0 {
-        metadata |= Metadata::FILESYSTEM_ID;
+        metadata |= AttributeKind::FilesystemId;
     }
     if returned.commonattr & libc::ATTR_CMN_OBJTYPE != 0 {
-        metadata |= Metadata::OBJECT_TYPE;
+        metadata |= AttributeKind::ObjectType;
     }
     if returned.commonattr & libc::ATTR_CMN_OBJTAG != 0 {
-        metadata |= Metadata::OBJECT_TAG;
+        metadata |= AttributeKind::ObjectTag;
     }
     if returned.commonattr & libc::ATTR_CMN_OBJPERMANENTID != 0 {
-        metadata |= Metadata::PERMANENT_OBJECT_ID;
+        metadata |= AttributeKind::PermanentObjectId;
     }
     if returned.commonattr & libc::ATTR_CMN_PAROBJID != 0 {
-        metadata |= Metadata::PARENT_OBJECT_ID;
+        metadata |= AttributeKind::ParentObjectId;
     }
     if returned.commonattr & libc::ATTR_CMN_SCRIPT != 0 {
-        metadata |= Metadata::SCRIPT;
+        metadata |= AttributeKind::Script;
     }
     if returned.commonattr & libc::ATTR_CMN_CRTIME != 0 {
-        metadata |= Metadata::CREATION_TIME;
+        metadata |= AttributeKind::CreationTime;
     }
     if returned.commonattr & libc::ATTR_CMN_MODTIME != 0 {
-        metadata |= Metadata::MODIFICATION_TIME;
+        metadata |= AttributeKind::ModificationTime;
     }
     if returned.commonattr & libc::ATTR_CMN_CHGTIME != 0 {
-        metadata |= Metadata::CHANGE_TIME;
+        metadata |= AttributeKind::ChangeTime;
     }
     if returned.commonattr & libc::ATTR_CMN_ACCTIME != 0 {
-        metadata |= Metadata::ACCESS_TIME;
+        metadata |= AttributeKind::AccessTime;
     }
     if returned.commonattr & libc::ATTR_CMN_BKUPTIME != 0 {
-        metadata |= Metadata::BACKUP_TIME;
+        metadata |= AttributeKind::BackupTime;
     }
     if returned.commonattr & libc::ATTR_CMN_FNDRINFO != 0 {
-        metadata |= Metadata::FINDER_INFO;
+        metadata |= AttributeKind::FinderInfo;
     }
     if returned.commonattr & libc::ATTR_CMN_OWNERID != 0 {
-        metadata |= Metadata::OWNER_ID;
+        metadata |= AttributeKind::OwnerId;
     }
     if returned.commonattr & libc::ATTR_CMN_GRPID != 0 {
-        metadata |= Metadata::GROUP_ID;
+        metadata |= AttributeKind::GroupId;
     }
     if returned.commonattr & libc::ATTR_CMN_ACCESSMASK != 0 {
-        metadata |= Metadata::PERMISSIONS;
+        metadata |= AttributeKind::Permissions;
     }
     if returned.commonattr & libc::ATTR_CMN_FLAGS != 0 {
-        metadata |= Metadata::FLAGS;
+        metadata |= AttributeKind::Flags;
     }
     if returned.commonattr & libc::ATTR_CMN_GEN_COUNT != 0 {
-        metadata |= Metadata::GENERATION_COUNT;
+        metadata |= AttributeKind::GenerationCount;
     }
     if returned.commonattr & libc::ATTR_CMN_DOCUMENT_ID != 0 {
-        metadata |= Metadata::DOCUMENT_ID;
+        metadata |= AttributeKind::DocumentId;
     }
     if returned.commonattr & libc::ATTR_CMN_USERACCESS != 0 {
-        metadata |= Metadata::USER_ACCESS;
+        metadata |= AttributeKind::UserAccess;
     }
     if returned.commonattr & libc::ATTR_CMN_UUID != 0 {
-        metadata |= Metadata::UUID;
+        metadata |= AttributeKind::Uuid;
     }
     if returned.commonattr & libc::ATTR_CMN_GRPUUID != 0 {
-        metadata |= Metadata::GROUP_UUID;
+        metadata |= AttributeKind::GroupUuid;
     }
     if returned.commonattr & libc::ATTR_CMN_FILEID != 0 {
-        metadata |= Metadata::FILE_ID;
+        metadata |= AttributeKind::FileId;
     }
     if returned.commonattr & libc::ATTR_CMN_PARENTID != 0 {
-        metadata |= Metadata::PARENT_ID;
+        metadata |= AttributeKind::ParentId;
     }
     if returned.commonattr & libc::ATTR_CMN_FULLPATH != 0 {
-        metadata |= Metadata::FULL_PATH;
+        metadata |= AttributeKind::FullPath;
     }
     if returned.commonattr & libc::ATTR_CMN_ADDEDTIME != 0 {
-        metadata |= Metadata::ADDED_TIME;
+        metadata |= AttributeKind::AddedTime;
     }
     if returned.commonattr & libc::ATTR_CMN_DATA_PROTECT_FLAGS != 0 {
-        metadata |= Metadata::DATA_PROTECT_FLAGS;
+        metadata |= AttributeKind::DataProtectFlags;
     }
 
     // File attributes
     if returned.fileattr & libc::ATTR_FILE_TOTALSIZE != 0 {
-        metadata |= Metadata::TOTAL_SIZE;
+        metadata |= AttributeKind::TotalSize;
     }
     if returned.fileattr & libc::ATTR_FILE_ALLOCSIZE != 0 {
-        metadata |= Metadata::ALLOCATION_SIZE;
+        metadata |= AttributeKind::AllocationSize;
     }
     if returned.fileattr & libc::ATTR_FILE_IOBLOCKSIZE != 0 {
-        metadata |= Metadata::OPTIMAL_BLOCK_SIZE;
+        metadata |= AttributeKind::OptimalBlockSize;
     }
     if returned.fileattr & sys::ATTR_FILE_CLUMPSIZE != 0 {
-        metadata |= Metadata::CLUMP_SIZE;
+        metadata |= AttributeKind::ClumpSize;
     }
     if returned.fileattr & libc::ATTR_FILE_DEVTYPE != 0 {
-        metadata |= Metadata::DEVICE_TYPE;
+        metadata |= AttributeKind::DeviceType;
     }
     if returned.fileattr & libc::ATTR_FILE_DATALENGTH != 0 {
-        metadata |= Metadata::DATA_LENGTH;
+        metadata |= AttributeKind::DataLength;
     }
     if returned.fileattr & libc::ATTR_FILE_DATAALLOCSIZE != 0 {
-        metadata |= Metadata::DATA_ALLOCATION_SIZE;
+        metadata |= AttributeKind::DataAllocationSize;
     }
     if returned.fileattr & libc::ATTR_FILE_RSRCLENGTH != 0 {
-        metadata |= Metadata::RESOURCE_LENGTH;
+        metadata |= AttributeKind::ResourceLength;
     }
     if returned.fileattr & libc::ATTR_FILE_RSRCALLOCSIZE != 0 {
-        metadata |= Metadata::RESOURCE_ALLOCATION_SIZE;
+        metadata |= AttributeKind::ResourceAllocationSize;
     }
 
     metadata
