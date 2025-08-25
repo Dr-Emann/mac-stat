@@ -25,9 +25,9 @@
 //! You can also continue using the direct attribute types:
 //!
 //! ```rust
-//! use mac_stat::AttributeKind;
+//! use mac_stat::attr;
 //!
-//! let attrs = AttributeKind::Name | AttributeKind::TotalSize;
+//! let attrs = attr::common::Name | attr::file::TotalSize;
 //! ```
 
 pub mod common;
@@ -40,7 +40,7 @@ pub mod file;
 /// regardless of the filesystem object type they're intended for. The system will return only
 /// the attributes that are applicable to the specific object being queried.
 ///
-/// For example: `AttributeKind::Name | AttributeKind::TotalSize | AttributeKind::DirEntryCount`
+/// For example: `attr::common::Name | attr::file::TotalSize | attr::directory::DirEntryCount`
 /// can be used on both files and directories - files will get Name and TotalSize, while
 /// directories will get Name and DirEntryCount.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -153,10 +153,10 @@ pub enum AttributeKind {
     /// this particular entry. Only available with getattrlistbulk operations.
     Error,
 
-    /// A GUID of the owner of the file system object. Analogous to [`OwnerId`](AttributeKind::OwnerId).
+    /// A GUID of the owner of the file system object. Analogous to [`OwnerId`].
     Uuid,
 
-    /// A GUID of the group to which the file system object belongs. Analogous to [`GroupId`](AttributeKind::GroupId).
+    /// A GUID of the group to which the file system object belongs. Analogous to [`GroupId`].
     GroupUuid,
 
     /// A unique identifier for the file system object within its mounted volume.
@@ -329,16 +329,16 @@ const MAX_ATTRIBUTE_KIND: AttributeKind = AttributeKind::CloneRefCount;
 /// # Examples
 ///
 /// ```rust
-/// # use mac_stat::{AttributeKind, AttributeSet};
+/// # use mac_stat::{attr, AttributeSet};
 /// // Mix attributes from different categories - this is perfectly valid
-/// let attrs = AttributeKind::Name | AttributeKind::TotalSize | AttributeKind::DirEntryCount;
+/// let attrs = attr::common::Name | attr::file::TotalSize | attr::directory::DirEntryCount;
 ///
 /// // When used on a file: returns Name and TotalSize (DirEntryCount ignored)
 /// // When used on a directory: returns Name and DirEntryCount (TotalSize ignored)
 ///
 /// // Check if an attribute is included
-/// assert!(attrs.contains(AttributeKind::Name));
-/// assert!(!attrs.contains(AttributeKind::CreationTime));
+/// assert!(attrs.contains(attr::common::Name));
+/// assert!(!attrs.contains(attr::common::CreationTime));
 ///
 /// // Iterate over the attributes
 /// for attr in attrs {
@@ -857,12 +857,13 @@ impl std::fmt::Debug for VolumeAttributeSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::attr::{common, file};
 
     #[test]
     fn test_attribute_set_empty() {
         let empty = AttributeSet::empty();
         assert_eq!(empty.bits(), 0);
-        assert!(!empty.contains(AttributeKind::Name));
+        assert!(!empty.contains(common::Name));
 
         let mut iter = empty.iter();
         assert_eq!(iter.next(), None);
@@ -872,139 +873,136 @@ mod tests {
     fn test_attribute_set_all() {
         let all = AttributeSet::all();
         assert_eq!(all.bits(), 0xFFFFFFFFFFFFFF);
-        assert!(all.contains(AttributeKind::Name));
-        assert!(all.contains(AttributeKind::TotalSize));
+        assert!(all.contains(common::Name));
+        assert!(all.contains(file::TotalSize));
     }
 
     #[test]
     fn test_attribute_set_from_single() {
-        let set = AttributeSet::from(AttributeKind::Name);
-        assert!(set.contains(AttributeKind::Name));
-        assert!(!set.contains(AttributeKind::TotalSize));
-        assert_eq!(set.bits(), 1 << AttributeKind::Name as u8);
+        let set = AttributeSet::from(common::Name);
+        assert!(set.contains(common::Name));
+        assert!(!set.contains(file::TotalSize));
+        assert_eq!(set.bits(), 1 << common::Name as u8);
     }
 
     #[test]
     fn test_attribute_set_bitor_operations() {
-        let set1 = AttributeKind::Name | AttributeKind::TotalSize;
-        assert!(set1.contains(AttributeKind::Name));
-        assert!(set1.contains(AttributeKind::TotalSize));
-        assert!(!set1.contains(AttributeKind::ModificationTime));
+        let set1 = common::Name | file::TotalSize;
+        assert!(set1.contains(common::Name));
+        assert!(set1.contains(file::TotalSize));
+        assert!(!set1.contains(common::ModificationTime));
 
-        let set2 = set1 | AttributeKind::ModificationTime;
-        assert!(set2.contains(AttributeKind::Name));
-        assert!(set2.contains(AttributeKind::TotalSize));
-        assert!(set2.contains(AttributeKind::ModificationTime));
+        let set2 = set1 | common::ModificationTime;
+        assert!(set2.contains(common::Name));
+        assert!(set2.contains(file::TotalSize));
+        assert!(set2.contains(common::ModificationTime));
 
-        let set3 = AttributeKind::CreationTime | set2;
-        assert!(set3.contains(AttributeKind::CreationTime));
-        assert!(set3.contains(AttributeKind::Name));
+        let set3 = common::CreationTime | set2;
+        assert!(set3.contains(common::CreationTime));
+        assert!(set3.contains(common::Name));
     }
 
     #[test]
     fn test_attribute_set_insert_remove_toggle() {
         let mut set = AttributeSet::empty();
 
-        set.insert(AttributeKind::Name);
-        assert!(set.contains(AttributeKind::Name));
+        set.insert(common::Name);
+        assert!(set.contains(common::Name));
 
-        set.insert(AttributeKind::TotalSize);
-        assert!(set.contains(AttributeKind::Name));
-        assert!(set.contains(AttributeKind::TotalSize));
+        set.insert(file::TotalSize);
+        assert!(set.contains(common::Name));
+        assert!(set.contains(file::TotalSize));
 
-        set.remove(AttributeKind::Name);
-        assert!(!set.contains(AttributeKind::Name));
-        assert!(set.contains(AttributeKind::TotalSize));
+        set.remove(common::Name);
+        assert!(!set.contains(common::Name));
+        assert!(set.contains(file::TotalSize));
 
-        set.toggle(AttributeKind::ModificationTime);
-        assert!(set.contains(AttributeKind::ModificationTime));
+        set.toggle(common::ModificationTime);
+        assert!(set.contains(common::ModificationTime));
 
-        set.toggle(AttributeKind::ModificationTime);
-        assert!(!set.contains(AttributeKind::ModificationTime));
+        set.toggle(common::ModificationTime);
+        assert!(!set.contains(common::ModificationTime));
     }
 
     #[test]
     fn test_attribute_set_bitor_assign() {
-        let mut set = AttributeSet::from(AttributeKind::Name);
-        set |= AttributeKind::TotalSize;
-        assert!(set.contains(AttributeKind::Name));
-        assert!(set.contains(AttributeKind::TotalSize));
+        let mut set = AttributeSet::from(common::Name);
+        set |= file::TotalSize;
+        assert!(set.contains(common::Name));
+        assert!(set.contains(file::TotalSize));
 
-        let other = AttributeKind::ModificationTime | AttributeKind::CreationTime;
+        let other = common::ModificationTime | common::CreationTime;
         set |= other;
-        assert!(set.contains(AttributeKind::Name));
-        assert!(set.contains(AttributeKind::TotalSize));
-        assert!(set.contains(AttributeKind::ModificationTime));
-        assert!(set.contains(AttributeKind::CreationTime));
+        assert!(set.contains(common::Name));
+        assert!(set.contains(file::TotalSize));
+        assert!(set.contains(common::ModificationTime));
+        assert!(set.contains(common::CreationTime));
     }
 
     #[test]
     fn test_attribute_set_convenience_constructors() {
         let basic = AttributeSet::basic();
-        assert!(basic.contains(AttributeKind::Name));
-        assert!(basic.contains(AttributeKind::TotalSize));
-        assert!(basic.contains(AttributeKind::ObjectType));
+        assert!(basic.contains(common::Name));
+        assert!(basic.contains(file::TotalSize));
+        assert!(basic.contains(common::ObjectType));
 
         let times = AttributeSet::times();
-        assert!(times.contains(AttributeKind::CreationTime));
-        assert!(times.contains(AttributeKind::ModificationTime));
-        assert!(times.contains(AttributeKind::ChangeTime));
-        assert!(times.contains(AttributeKind::AccessTime));
-        assert!(times.contains(AttributeKind::BackupTime));
-        assert!(times.contains(AttributeKind::AddedTime));
+        assert!(times.contains(common::CreationTime));
+        assert!(times.contains(common::ModificationTime));
+        assert!(times.contains(common::ChangeTime));
+        assert!(times.contains(common::AccessTime));
+        assert!(times.contains(common::BackupTime));
+        assert!(times.contains(common::AddedTime));
 
         let ownership = AttributeSet::ownership();
-        assert!(ownership.contains(AttributeKind::OwnerId));
-        assert!(ownership.contains(AttributeKind::GroupId));
-        assert!(ownership.contains(AttributeKind::Permissions));
+        assert!(ownership.contains(common::OwnerId));
+        assert!(ownership.contains(common::GroupId));
+        assert!(ownership.contains(common::Permissions));
     }
 
     #[test]
     fn test_attribute_set_const_helpers() {
         const {
-            let set = AttributeSet::from_attr(AttributeKind::Name);
-            assert!(set.contains(AttributeKind::Name));
+            let set = AttributeSet::from_attr(common::Name);
+            assert!(set.contains(common::Name));
 
             let mut set2 = set;
-            set2.insert(AttributeKind::TotalSize);
+            set2.insert(file::TotalSize);
 
-            assert!(set2.contains(AttributeKind::Name));
-            assert!(set2.contains(AttributeKind::TotalSize));
+            assert!(set2.contains(common::Name));
+            assert!(set2.contains(file::TotalSize));
 
-            let set3 = AttributeSet::from_attr(AttributeKind::ModificationTime).union(set2);
-            assert!(set3.contains(AttributeKind::Name));
-            assert!(set3.contains(AttributeKind::TotalSize));
-            assert!(set3.contains(AttributeKind::ModificationTime));
+            let set3 = AttributeSet::from_attr(common::ModificationTime).union(set2);
+            assert!(set3.contains(common::Name));
+            assert!(set3.contains(file::TotalSize));
+            assert!(set3.contains(common::ModificationTime));
         }
     }
 
     #[test]
     fn test_attribute_set_iterator() {
-        let set = AttributeKind::Name | AttributeKind::TotalSize | AttributeKind::ModificationTime;
+        let set = common::Name | file::TotalSize | common::ModificationTime;
         let mut attrs: Vec<_> = set.iter().collect();
         attrs.sort_by_key(|attr| *attr as u8);
 
         assert_eq!(attrs.len(), 3);
-        assert_eq!(attrs[0], AttributeKind::Name); // Name=0
-        assert_eq!(attrs[1], AttributeKind::ModificationTime); // ModificationTime=9
-        assert_eq!(attrs[2], AttributeKind::TotalSize); // TotalSize=30
+        assert_eq!(attrs[0], common::Name); // Name=0
+        assert_eq!(attrs[1], common::ModificationTime); // ModificationTime=9
+        assert_eq!(attrs[2], file::TotalSize); // TotalSize=30
     }
 
     #[test]
     fn test_attribute_set_iterator_unsafe_transmute() {
-        let set = AttributeSet::from(AttributeKind::Name);
+        let set = AttributeSet::from(common::Name);
         let mut count = 0;
         for attr in set {
-            assert_eq!(attr, AttributeKind::Name);
+            assert_eq!(attr, common::Name);
             count += 1;
         }
         assert_eq!(count, 1);
 
         // Test iterator with multiple attributes to ensure unsafe transmute is correct
-        let set = AttributeKind::Name
-            | AttributeKind::TotalSize
-            | AttributeKind::ModificationTime
-            | AttributeKind::ObjectType;
+        let set = common::Name | file::TotalSize | common::ModificationTime | common::ObjectType;
         let attrs: Vec<_> = set.iter().collect();
         assert_eq!(attrs.len(), 4);
 
@@ -1018,7 +1016,7 @@ mod tests {
 
     #[test]
     fn test_attribute_set_into_iterator() {
-        let set = AttributeKind::Name | AttributeKind::TotalSize;
+        let set = common::Name | file::TotalSize;
         let attrs: Vec<_> = set.into_iter().collect();
         assert_eq!(attrs.len(), 2);
     }
@@ -1181,20 +1179,20 @@ mod tests {
 
     #[test]
     fn test_debug_attribute_set_single() {
-        let single = AttributeSet::from(AttributeKind::Name);
+        let single = AttributeSet::from(common::Name);
         assert_eq!(format!("{:?}", single), "Name");
     }
 
     #[test]
     fn test_debug_attribute_set_multiple() {
-        let set = AttributeKind::Name | AttributeKind::ChangeTime;
+        let set = common::Name | common::ChangeTime;
         let debug_str = format!("{:?}", set);
         assert_eq!(debug_str, "Name | ChangeTime");
     }
 
     #[test]
     fn test_debug_attribute_set_many_sorted() {
-        let set = AttributeKind::ChangeTime | AttributeKind::Name | AttributeKind::TotalSize;
+        let set = common::ChangeTime | common::Name | file::TotalSize;
         let debug_str = format!("{:?}", set);
         // Should be sorted by enum discriminant value (Name=0, ChangeTime=10, TotalSize=30)
         assert_eq!(debug_str, "Name | ChangeTime | TotalSize");
@@ -1233,9 +1231,9 @@ mod tests {
     fn test_attribute_enum_discriminants() {
         // Test that enum discriminants are sequential and start from 0
         // This is important for the unsafe transmute in the iterators
-        assert_eq!(AttributeKind::Name as u8, 0);
-        assert_eq!(AttributeKind::DeviceId as u8, 1);
-        assert_eq!(AttributeKind::FilesystemId as u8, 2);
+        assert_eq!(common::Name as u8, 0);
+        assert_eq!(common::DeviceId as u8, 1);
+        assert_eq!(common::FilesystemId as u8, 2);
     }
 
     #[test]

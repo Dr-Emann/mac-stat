@@ -1,4 +1,4 @@
-use mac_stat::{get_file_metadata, AttributeKind, AttributeSet};
+use mac_stat::{attr, get_file_metadata, AttributeSet};
 use std::env;
 use std::mem::MaybeUninit;
 
@@ -19,13 +19,13 @@ fn main() -> std::io::Result<()> {
     let metadata = get_file_metadata(&mut buffer[..], file_path, request)?;
     dbg!(metadata);
     // Define what attributes we want to retrieve
-    let request = AttributeKind::Name
-        | AttributeKind::TotalSize
-        | AttributeKind::ModificationTime
-        | AttributeKind::CreationTime
-        | AttributeKind::Permissions
-        | AttributeKind::OwnerId
-        | AttributeKind::GroupId;
+    let request = attr::common::Name
+        | attr::file::TotalSize
+        | attr::common::ModificationTime
+        | attr::common::CreationTime
+        | attr::common::Permissions
+        | attr::common::OwnerId
+        | attr::common::GroupId;
 
     // Get the file metadata
     let metadata = get_file_metadata(&mut buffer[..], file_path, request)?;
