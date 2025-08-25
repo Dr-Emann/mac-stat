@@ -176,12 +176,6 @@ fn parse_single_entry(mut bytes: &[u8]) -> Option<FileMetadata<'_>> {
             .write(unsafe { split_off_read(&mut bytes)? });
     }
 
-    if returned.commonattr & libc::ATTR_CMN_OBJID != 0 {
-        metadata
-            .object_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
     if returned.commonattr & libc::ATTR_CMN_OBJPERMANENTID != 0 {
         metadata
             .object_permanent_id
@@ -348,24 +342,6 @@ fn parse_single_entry(mut bytes: &[u8]) -> Option<FileMetadata<'_>> {
             .write(unsafe { split_off_read(&mut bytes)? });
     }
 
-    if returned.fileattr & sys::ATTR_FILE_FILETYPE != 0 {
-        metadata
-            .file_type
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.fileattr & libc::ATTR_FILE_FORKCOUNT != 0 {
-        metadata
-            .fork_count
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.fileattr & libc::ATTR_FILE_FORKLIST != 0 {
-        let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(&mut bytes) }?;
-        let fork_list = resolve_attrref_to_bytes(attr_ref, bytes)?;
-        metadata.fork_list.write(fork_list);
-    }
-
     if returned.fileattr & libc::ATTR_FILE_DATAALLOCSIZE != 0 {
         let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
         metadata.data_allocation_size.write(size as _);
@@ -459,9 +435,6 @@ fn convert_returned_attrs(returned: &libc::attribute_set_t) -> Metadata {
     if returned.commonattr & libc::ATTR_CMN_OBJTAG != 0 {
         metadata |= Metadata::OBJECT_TAG;
     }
-    if returned.commonattr & libc::ATTR_CMN_OBJID != 0 {
-        metadata |= Metadata::OBJECT_ID;
-    }
     if returned.commonattr & libc::ATTR_CMN_OBJPERMANENTID != 0 {
         metadata |= Metadata::PERMANENT_OBJECT_ID;
     }
@@ -547,15 +520,6 @@ fn convert_returned_attrs(returned: &libc::attribute_set_t) -> Metadata {
     }
     if returned.fileattr & libc::ATTR_FILE_DEVTYPE != 0 {
         metadata |= Metadata::DEVICE_TYPE;
-    }
-    if returned.fileattr & sys::ATTR_FILE_FILETYPE != 0 {
-        metadata |= Metadata::FILE_TYPE;
-    }
-    if returned.fileattr & libc::ATTR_FILE_FORKCOUNT != 0 {
-        metadata |= Metadata::FORK_COUNT;
-    }
-    if returned.fileattr & libc::ATTR_FILE_FORKLIST != 0 {
-        metadata |= Metadata::FORK_LIST;
     }
     if returned.fileattr & libc::ATTR_FILE_DATALENGTH != 0 {
         metadata |= Metadata::DATA_LENGTH;

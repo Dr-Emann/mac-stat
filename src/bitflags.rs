@@ -35,12 +35,6 @@ bitflags! {
         /// from enum vtagtype in <sys/vnode.h>.
         const OBJECT_TAG = 1 << 4;
 
-        /// A structure that uniquely identifies the file system object within a mounted
-        /// volume for the duration of its mount; this identifier is not guaranteed to be
-        /// persistent for the volume and may change every time the volume is mounted.
-        /// **Note**: This attribute is deprecated starting with macOS 10.13.
-        const OBJECT_ID = 1 << 5;
-
         /// A structure that uniquely and persistently identifies the file system object
         /// within its volume; persistence implies that this attribute is unaffected by
         /// mount/unmount operations on the volume.
@@ -117,7 +111,7 @@ bitflags! {
         const USER_ACCESS = 1 << 19;
 
         /*
-        TODO: Implement extended security attributes
+        TODO: Implement security attributes
         /// A variable-length object containing a kauth_filesec structure, of which only the
         /// ACL entry is used.
         const EXTENDED_SECURITY = 1 << 20;
@@ -207,22 +201,6 @@ bitflags! {
 
         /// A count of the bytes on disk used by the resource fork (the physical size).
         const RESOURCE_ALLOCATION_SIZE = 1 << 49;
-
-        /// The file type (deprecated - value should be ignored).
-        ///
-        /// Clients should ignore this value. New volume format implementations should not support this attribute.
-        const FILE_TYPE = 1 << 34;
-
-        /// The number of forks in the file.
-        ///
-        /// No built-in file systems on macOS currently support forks other than the data and resource fork.
-        const FORK_COUNT = 1 << 35;
-
-        /// A list of named forks of the file.
-        ///
-        /// No built-in file systems on macOS currently support forks other than the data and resource fork.
-        /// The structure of this attribute's value is not yet defined.
-        const FORK_LIST = 1 << 36;
 
         // Directory-specific attributes
 

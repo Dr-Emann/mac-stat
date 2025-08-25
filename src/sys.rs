@@ -32,9 +32,6 @@ pub(crate) fn metadata_to_attrlist(metadata: Metadata) -> libc::attrlist {
     if metadata.contains(Metadata::OBJECT_TAG) {
         attrlist.commonattr |= libc::ATTR_CMN_OBJTAG;
     }
-    if metadata.contains(Metadata::OBJECT_ID) {
-        attrlist.commonattr |= libc::ATTR_CMN_OBJID;
-    }
     if metadata.contains(Metadata::PERMANENT_OBJECT_ID) {
         attrlist.commonattr |= libc::ATTR_CMN_OBJPERMANENTID;
     }
@@ -99,12 +96,12 @@ pub(crate) fn metadata_to_attrlist(metadata: Metadata) -> libc::attrlist {
         attrlist.commonattr |= libc::ATTR_CMN_DATA_PROTECT_FLAGS;
     }
 
-    // Extended common attributes (when using FSOPT_ATTR_CMN_EXTENDED)
+    // Common attributes that require FSOPT_ATTR_CMN_EXTENDED flag
     if metadata.contains(Metadata::GENERATION_COUNT) {
-        attrlist.forkattr |= libc::ATTR_CMN_GEN_COUNT;
+        attrlist.commonattr |= libc::ATTR_CMN_GEN_COUNT;
     }
     if metadata.contains(Metadata::DOCUMENT_ID) {
-        attrlist.forkattr |= libc::ATTR_CMN_DOCUMENT_ID;
+        attrlist.commonattr |= libc::ATTR_CMN_DOCUMENT_ID;
     }
 
     // File-specific attributes
@@ -125,15 +122,6 @@ pub(crate) fn metadata_to_attrlist(metadata: Metadata) -> libc::attrlist {
     }
     if metadata.contains(Metadata::DEVICE_TYPE) {
         attrlist.fileattr |= libc::ATTR_FILE_DEVTYPE;
-    }
-    if metadata.contains(Metadata::FILE_TYPE) {
-        attrlist.fileattr |= ATTR_FILE_FILETYPE;
-    }
-    if metadata.contains(Metadata::FORK_COUNT) {
-        attrlist.fileattr |= libc::ATTR_FILE_FORKCOUNT;
-    }
-    if metadata.contains(Metadata::FORK_LIST) {
-        attrlist.fileattr |= libc::ATTR_FILE_FORKLIST;
     }
     if metadata.contains(Metadata::DATA_LENGTH) {
         attrlist.fileattr |= libc::ATTR_FILE_DATALENGTH;
