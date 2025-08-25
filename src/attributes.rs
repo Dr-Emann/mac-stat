@@ -294,7 +294,7 @@ pub enum AttributeKind {
 ///     println!("Requesting: {:?}", attr);
 /// }
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct AttributeSet(u64);
 
 impl AttributeSet {
@@ -619,7 +619,7 @@ pub enum VolumeAttributeKind {
 ///     println!("Requesting volume attribute: {:?}", attr);
 /// }
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct VolumeAttributeSet(u32);
 
 impl VolumeAttributeSet {
@@ -781,5 +781,448 @@ impl std::ops::BitOrAssign for VolumeAttributeSet {
 impl From<VolumeAttributeKind> for VolumeAttributeSet {
     fn from(attr: VolumeAttributeKind) -> Self {
         Self(1 << attr as u8)
+    }
+}
+
+impl std::fmt::Debug for AttributeSet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut first = true;
+        for attr in self.iter() {
+            if !first {
+                write!(f, " | ")?;
+            }
+            write!(f, "{:?}", attr)?;
+            first = false;
+        }
+
+        if first {
+            write!(f, "(empty)")?;
+        }
+
+        Ok(())
+    }
+}
+
+impl std::fmt::Debug for VolumeAttributeSet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut first = true;
+        for attr in self.iter() {
+            if !first {
+                write!(f, " | ")?;
+            }
+            write!(f, "{:?}", attr)?;
+            first = false;
+        }
+
+        if first {
+            write!(f, "(empty)")?;
+        }
+
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_attribute_set_empty() {
+        let empty = AttributeSet::empty();
+        assert_eq!(empty.bits(), 0);
+        assert!(!empty.contains(AttributeKind::Name));
+
+        let mut iter = empty.iter();
+        assert_eq!(iter.next(), None);
+    }
+
+    #[test]
+    fn test_attribute_set_all() {
+        let all = AttributeSet::all();
+        assert_eq!(all.bits(), u64::MAX);
+        assert!(all.contains(AttributeKind::Name));
+        assert!(all.contains(AttributeKind::TotalSize));
+    }
+
+    #[test]
+    fn test_attribute_set_from_single() {
+        let set = AttributeSet::from(AttributeKind::Name);
+        assert!(set.contains(AttributeKind::Name));
+        assert!(!set.contains(AttributeKind::TotalSize));
+        assert_eq!(set.bits(), 1 << AttributeKind::Name as u8);
+    }
+
+    #[test]
+    fn test_attribute_set_bitor_operations() {
+        let set1 = AttributeKind::Name | AttributeKind::TotalSize;
+        assert!(set1.contains(AttributeKind::Name));
+        assert!(set1.contains(AttributeKind::TotalSize));
+        assert!(!set1.contains(AttributeKind::ModificationTime));
+
+        let set2 = set1 | AttributeKind::ModificationTime;
+        assert!(set2.contains(AttributeKind::Name));
+        assert!(set2.contains(AttributeKind::TotalSize));
+        assert!(set2.contains(AttributeKind::ModificationTime));
+
+        let set3 = AttributeKind::CreationTime | set2;
+        assert!(set3.contains(AttributeKind::CreationTime));
+        assert!(set3.contains(AttributeKind::Name));
+    }
+
+    #[test]
+    fn test_attribute_set_insert_remove_toggle() {
+        let mut set = AttributeSet::empty();
+
+        set.insert(AttributeKind::Name);
+        assert!(set.contains(AttributeKind::Name));
+
+        set.insert(AttributeKind::TotalSize);
+        assert!(set.contains(AttributeKind::Name));
+        assert!(set.contains(AttributeKind::TotalSize));
+
+        set.remove(AttributeKind::Name);
+        assert!(!set.contains(AttributeKind::Name));
+        assert!(set.contains(AttributeKind::TotalSize));
+
+        set.toggle(AttributeKind::ModificationTime);
+        assert!(set.contains(AttributeKind::ModificationTime));
+
+        set.toggle(AttributeKind::ModificationTime);
+        assert!(!set.contains(AttributeKind::ModificationTime));
+    }
+
+    #[test]
+    fn test_attribute_set_bitor_assign() {
+        let mut set = AttributeSet::from(AttributeKind::Name);
+        set |= AttributeKind::TotalSize;
+        assert!(set.contains(AttributeKind::Name));
+        assert!(set.contains(AttributeKind::TotalSize));
+
+        let other = AttributeKind::ModificationTime | AttributeKind::CreationTime;
+        set |= other;
+        assert!(set.contains(AttributeKind::Name));
+        assert!(set.contains(AttributeKind::TotalSize));
+        assert!(set.contains(AttributeKind::ModificationTime));
+        assert!(set.contains(AttributeKind::CreationTime));
+    }
+
+    #[test]
+    fn test_attribute_set_convenience_constructors() {
+        let basic = AttributeSet::basic();
+        assert!(basic.contains(AttributeKind::Name));
+        assert!(basic.contains(AttributeKind::TotalSize));
+        assert!(basic.contains(AttributeKind::ObjectType));
+
+        let times = AttributeSet::times();
+        assert!(times.contains(AttributeKind::CreationTime));
+        assert!(times.contains(AttributeKind::ModificationTime));
+        assert!(times.contains(AttributeKind::ChangeTime));
+        assert!(times.contains(AttributeKind::AccessTime));
+        assert!(times.contains(AttributeKind::BackupTime));
+        assert!(times.contains(AttributeKind::AddedTime));
+
+        let ownership = AttributeSet::ownership();
+        assert!(ownership.contains(AttributeKind::OwnerId));
+        assert!(ownership.contains(AttributeKind::GroupId));
+        assert!(ownership.contains(AttributeKind::Permissions));
+    }
+
+    #[test]
+    fn test_attribute_set_const_helpers() {
+        let set = AttributeSet::const_from(AttributeKind::Name);
+        assert!(set.contains(AttributeKind::Name));
+
+        let set2 = set.const_with(AttributeKind::TotalSize);
+        assert!(set2.contains(AttributeKind::Name));
+        assert!(set2.contains(AttributeKind::TotalSize));
+
+        let set3 = AttributeSet::const_from(AttributeKind::ModificationTime);
+        let combined = set2.const_or(set3);
+        assert!(combined.contains(AttributeKind::Name));
+        assert!(combined.contains(AttributeKind::TotalSize));
+        assert!(combined.contains(AttributeKind::ModificationTime));
+    }
+
+    #[test]
+    fn test_attribute_set_iterator() {
+        let set = AttributeKind::Name | AttributeKind::TotalSize | AttributeKind::ModificationTime;
+        let mut attrs: Vec<_> = set.iter().collect();
+        attrs.sort_by_key(|attr| *attr as u8);
+
+        assert_eq!(attrs.len(), 3);
+        assert_eq!(attrs[0], AttributeKind::Name); // Name=0
+        assert_eq!(attrs[1], AttributeKind::ModificationTime); // ModificationTime=9
+        assert_eq!(attrs[2], AttributeKind::TotalSize); // TotalSize=30
+    }
+
+    #[test]
+    fn test_attribute_set_iterator_unsafe_transmute() {
+        let set = AttributeSet::from(AttributeKind::Name);
+        let mut count = 0;
+        for attr in set {
+            assert_eq!(attr, AttributeKind::Name);
+            count += 1;
+        }
+        assert_eq!(count, 1);
+
+        // Test iterator with multiple attributes to ensure unsafe transmute is correct
+        let set = AttributeKind::Name
+            | AttributeKind::TotalSize
+            | AttributeKind::ModificationTime
+            | AttributeKind::ObjectType;
+        let attrs: Vec<_> = set.iter().collect();
+        assert_eq!(attrs.len(), 4);
+
+        // Verify that each attribute corresponds to the correct bit position
+        for attr in attrs {
+            assert!(set.contains(attr));
+            let bit_pos = attr as u8;
+            assert!((set.bits() & (1 << bit_pos)) != 0);
+        }
+    }
+
+    #[test]
+    fn test_attribute_set_into_iterator() {
+        let set = AttributeKind::Name | AttributeKind::TotalSize;
+        let attrs: Vec<_> = set.into_iter().collect();
+        assert_eq!(attrs.len(), 2);
+    }
+
+    #[test]
+    fn test_volume_attribute_set_empty() {
+        let empty = VolumeAttributeSet::empty();
+        assert_eq!(empty.bits(), 0);
+        assert!(!empty.contains(VolumeAttributeKind::Name));
+
+        let mut iter = empty.iter();
+        assert_eq!(iter.next(), None);
+    }
+
+    #[test]
+    fn test_volume_attribute_set_all() {
+        let all = VolumeAttributeSet::all();
+        assert_eq!(all.bits(), u32::MAX);
+        assert!(all.contains(VolumeAttributeKind::Name));
+        assert!(all.contains(VolumeAttributeKind::Size));
+    }
+
+    #[test]
+    fn test_volume_attribute_set_from_single() {
+        let set = VolumeAttributeSet::from(VolumeAttributeKind::Name);
+        assert!(set.contains(VolumeAttributeKind::Name));
+        assert!(!set.contains(VolumeAttributeKind::Size));
+        assert_eq!(set.bits(), 1 << VolumeAttributeKind::Name as u8);
+    }
+
+    #[test]
+    fn test_volume_attribute_set_bitor_operations() {
+        let set1 = VolumeAttributeKind::Name | VolumeAttributeKind::Size;
+        assert!(set1.contains(VolumeAttributeKind::Name));
+        assert!(set1.contains(VolumeAttributeKind::Size));
+        assert!(!set1.contains(VolumeAttributeKind::FreeSpace));
+
+        let set2 = set1 | VolumeAttributeKind::FreeSpace;
+        assert!(set2.contains(VolumeAttributeKind::Name));
+        assert!(set2.contains(VolumeAttributeKind::Size));
+        assert!(set2.contains(VolumeAttributeKind::FreeSpace));
+
+        let set3 = VolumeAttributeKind::Uuid | set2;
+        assert!(set3.contains(VolumeAttributeKind::Uuid));
+        assert!(set3.contains(VolumeAttributeKind::Name));
+    }
+
+    #[test]
+    fn test_volume_attribute_set_insert_remove_toggle() {
+        let mut set = VolumeAttributeSet::empty();
+
+        set.insert(VolumeAttributeKind::Name);
+        assert!(set.contains(VolumeAttributeKind::Name));
+
+        set.insert(VolumeAttributeKind::Size);
+        assert!(set.contains(VolumeAttributeKind::Name));
+        assert!(set.contains(VolumeAttributeKind::Size));
+
+        set.remove(VolumeAttributeKind::Name);
+        assert!(!set.contains(VolumeAttributeKind::Name));
+        assert!(set.contains(VolumeAttributeKind::Size));
+
+        set.toggle(VolumeAttributeKind::FreeSpace);
+        assert!(set.contains(VolumeAttributeKind::FreeSpace));
+
+        set.toggle(VolumeAttributeKind::FreeSpace);
+        assert!(!set.contains(VolumeAttributeKind::FreeSpace));
+    }
+
+    #[test]
+    fn test_volume_attribute_set_bitor_assign() {
+        let mut set = VolumeAttributeSet::from(VolumeAttributeKind::Name);
+        set |= VolumeAttributeKind::Size;
+        assert!(set.contains(VolumeAttributeKind::Name));
+        assert!(set.contains(VolumeAttributeKind::Size));
+
+        let other = VolumeAttributeKind::FreeSpace | VolumeAttributeKind::AvailableSpace;
+        set |= other;
+        assert!(set.contains(VolumeAttributeKind::Name));
+        assert!(set.contains(VolumeAttributeKind::Size));
+        assert!(set.contains(VolumeAttributeKind::FreeSpace));
+        assert!(set.contains(VolumeAttributeKind::AvailableSpace));
+    }
+
+    #[test]
+    fn test_volume_attribute_set_convenience_constructors() {
+        let basic = VolumeAttributeSet::basic();
+        assert!(basic.contains(VolumeAttributeKind::Name));
+        assert!(basic.contains(VolumeAttributeKind::Size));
+        assert!(basic.contains(VolumeAttributeKind::FreeSpace));
+    }
+
+    #[test]
+    fn test_volume_attribute_set_const_helpers() {
+        let set = VolumeAttributeSet::const_from(VolumeAttributeKind::Name);
+        assert!(set.contains(VolumeAttributeKind::Name));
+
+        let set2 = set.const_with(VolumeAttributeKind::Size);
+        assert!(set2.contains(VolumeAttributeKind::Name));
+        assert!(set2.contains(VolumeAttributeKind::Size));
+
+        let set3 = VolumeAttributeSet::const_from(VolumeAttributeKind::FreeSpace);
+        let combined = set2.const_or(set3);
+        assert!(combined.contains(VolumeAttributeKind::Name));
+        assert!(combined.contains(VolumeAttributeKind::Size));
+        assert!(combined.contains(VolumeAttributeKind::FreeSpace));
+    }
+
+    #[test]
+    fn test_volume_attribute_set_iterator() {
+        let set =
+            VolumeAttributeKind::Name | VolumeAttributeKind::Size | VolumeAttributeKind::FreeSpace;
+        let mut attrs: Vec<_> = set.iter().collect();
+        attrs.sort_by_key(|attr| *attr as u8);
+
+        assert_eq!(attrs.len(), 3);
+        assert_eq!(attrs[0], VolumeAttributeKind::Size); // Size=2
+        assert_eq!(attrs[1], VolumeAttributeKind::FreeSpace); // FreeSpace=3
+        assert_eq!(attrs[2], VolumeAttributeKind::Name); // Name=10
+    }
+
+    #[test]
+    fn test_volume_attribute_set_iterator_unsafe_transmute() {
+        let set = VolumeAttributeSet::from(VolumeAttributeKind::Name);
+        let mut count = 0;
+        for attr in set {
+            assert_eq!(attr, VolumeAttributeKind::Name);
+            count += 1;
+        }
+        assert_eq!(count, 1);
+
+        // Test iterator with multiple attributes to ensure unsafe transmute is correct
+        let set = VolumeAttributeKind::Name
+            | VolumeAttributeKind::Size
+            | VolumeAttributeKind::FreeSpace
+            | VolumeAttributeKind::Uuid;
+        let attrs: Vec<_> = set.iter().collect();
+        assert_eq!(attrs.len(), 4);
+
+        // Verify that each attribute corresponds to the correct bit position
+        for attr in attrs {
+            assert!(set.contains(attr));
+            let bit_pos = attr as u8;
+            assert!((set.bits() & (1 << bit_pos)) != 0);
+        }
+    }
+
+    #[test]
+    fn test_volume_attribute_set_into_iterator() {
+        let set = VolumeAttributeKind::Name | VolumeAttributeKind::Size;
+        let attrs: Vec<_> = set.into_iter().collect();
+        assert_eq!(attrs.len(), 2);
+    }
+
+    #[test]
+    fn test_debug_attribute_set_empty() {
+        let empty = AttributeSet::empty();
+        assert_eq!(format!("{:?}", empty), "(empty)");
+    }
+
+    #[test]
+    fn test_debug_attribute_set_single() {
+        let single = AttributeSet::from(AttributeKind::Name);
+        assert_eq!(format!("{:?}", single), "Name");
+    }
+
+    #[test]
+    fn test_debug_attribute_set_multiple() {
+        let set = AttributeKind::Name | AttributeKind::ChangeTime;
+        let debug_str = format!("{:?}", set);
+        assert_eq!(debug_str, "Name | ChangeTime");
+    }
+
+    #[test]
+    fn test_debug_attribute_set_many_sorted() {
+        let set = AttributeKind::ChangeTime | AttributeKind::Name | AttributeKind::TotalSize;
+        let debug_str = format!("{:?}", set);
+        // Should be sorted by enum discriminant value (Name=0, ChangeTime=10, TotalSize=30)
+        assert_eq!(debug_str, "Name | ChangeTime | TotalSize");
+    }
+
+    #[test]
+    fn test_debug_volume_attribute_set_empty() {
+        let empty = VolumeAttributeSet::empty();
+        assert_eq!(format!("{:?}", empty), "(empty)");
+    }
+
+    #[test]
+    fn test_debug_volume_attribute_set_single() {
+        let single = VolumeAttributeSet::from(VolumeAttributeKind::Name);
+        assert_eq!(format!("{:?}", single), "Name");
+    }
+
+    #[test]
+    fn test_debug_volume_attribute_set_multiple() {
+        let set = VolumeAttributeKind::Name | VolumeAttributeKind::Size;
+        let debug_str = format!("{:?}", set);
+        // Should be sorted by enum discriminant value (Size=2, Name=10)
+        assert_eq!(debug_str, "Size | Name");
+    }
+
+    #[test]
+    fn test_debug_volume_attribute_set_many_sorted() {
+        let set =
+            VolumeAttributeKind::Size | VolumeAttributeKind::Name | VolumeAttributeKind::FreeSpace;
+        let debug_str = format!("{:?}", set);
+        // Should be sorted by enum discriminant value (Size=2, FreeSpace=3, Name=10)
+        assert_eq!(debug_str, "Size | FreeSpace | Name");
+    }
+
+    #[test]
+    fn test_attribute_enum_discriminants() {
+        // Test that enum discriminants are sequential and start from 0
+        // This is important for the unsafe transmute in the iterators
+        assert_eq!(AttributeKind::Name as u8, 0);
+        assert_eq!(AttributeKind::DeviceId as u8, 1);
+        assert_eq!(AttributeKind::FilesystemId as u8, 2);
+    }
+
+    #[test]
+    fn test_volume_attribute_enum_discriminants() {
+        // Test that enum discriminants are sequential and start from 0
+        // This is important for the unsafe transmute in the iterators
+        assert_eq!(VolumeAttributeKind::FilesystemType as u8, 0);
+        assert_eq!(VolumeAttributeKind::Signature as u8, 1);
+        assert_eq!(VolumeAttributeKind::Size as u8, 2);
+    }
+
+    #[test]
+    fn test_iterator_boundary_conditions() {
+        // Test iterator with maximum bit position
+        let set = AttributeSet::all();
+        let attrs: Vec<_> = set.iter().collect();
+        // Should contain all attributes
+        assert!(attrs.len() > 10); // We have many attributes
+
+        // Test volume iterator with maximum bit position
+        let vol_set = VolumeAttributeSet::all();
+        let vol_attrs: Vec<_> = vol_set.iter().collect();
+        assert!(vol_attrs.len() > 10); // We have many volume attributes
     }
 }
