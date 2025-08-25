@@ -1,5 +1,6 @@
-use mac_stat::{AttributeBuffer, Metadata};
+use mac_stat::{get_file_metadata, Metadata};
 use std::env;
+use std::mem::MaybeUninit;
 use std::time::Instant;
 
 fn main() -> std::io::Result<()> {
@@ -19,12 +20,12 @@ fn main() -> std::io::Result<()> {
         | Metadata::GROUP_ID;
 
     // Test with buffer reuse
-    println!("Testing with AttributeBuffer (buffer reuse):");
-    let mut buffer: AttributeBuffer = AttributeBuffer::new();
+    println!("Testing with buffer reuse:");
+    let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
 
     let start = Instant::now();
     for i in 0..1000 {
-        let _metadata = buffer.get_file_metadata(file_path, request)?;
+        let _metadata = get_file_metadata(&mut buffer, file_path, request)?;
         if i % 100 == 0 {
             print!(".");
         }
@@ -36,8 +37,8 @@ fn main() -> std::io::Result<()> {
     println!("\nTesting without buffer reuse (for comparison):");
     let start = Instant::now();
     for i in 0..1000 {
-        let mut new_buffer: AttributeBuffer = AttributeBuffer::new();
-        let _metadata = new_buffer.get_file_metadata(file_path, request)?;
+        let mut new_buffer = [MaybeUninit::<u8>::uninit(); 4096];
+        let _metadata = get_file_metadata(&mut new_buffer, file_path, request)?;
         if i % 100 == 0 {
             print!(".");
         }
@@ -57,7 +58,7 @@ fn main() -> std::io::Result<()> {
     let duration = start.elapsed();
     println!("\n1000 calls with std::fs::metadata: {:?}", duration);
 
-    println!("\nNote: AttributeBuffer provides much more detailed information");
+    println!("\nNote: mac-stat provides much more detailed information");
     println!("than std::fs::metadata, so direct performance comparison isn't fair.");
     println!("The buffer reuse pattern shows the efficiency gains possible");
     println!("when making multiple attribute calls.");

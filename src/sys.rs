@@ -17,6 +17,9 @@ pub(crate) fn metadata_to_attrlist(metadata: Metadata) -> libc::attrlist {
     if metadata.contains(Metadata::NAME) {
         attrlist.commonattr |= libc::ATTR_CMN_NAME;
     }
+    if metadata.contains(Metadata::ERROR) {
+        attrlist.commonattr |= ATTR_CMN_ERROR;
+    }
     if metadata.contains(Metadata::DEVICE_ID) {
         attrlist.commonattr |= libc::ATTR_CMN_DEVID;
     }
@@ -335,7 +338,7 @@ mod raw {
     /// Directory
     pub const VDIR: fsobj_type_t = 2;
 
-    pub(super) const ATTR_CMN_ERROR: libc::attrgroup_t = 0x20000000;
+    pub(crate) const ATTR_CMN_ERROR: libc::attrgroup_t = 0x20000000;
 
     bitflags::bitflags! {
         #[repr(transparent)]

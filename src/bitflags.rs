@@ -123,6 +123,13 @@ bitflags! {
         const EXTENDED_SECURITY = 1 << 20;
          */
 
+        /// Error code for directory entry processing.
+        ///
+        /// When used with getattrlistbulk, this provides error information for individual
+        /// directory entries. If non-zero, indicates an error occurred while processing
+        /// this particular entry. Only available with getattrlistbulk operations.
+        const ERROR = 1 << 29;
+
         /// A GUID of the owner of the file system object. Analogous to OWNER_ID.
         const UUID = 1 << 21;
 

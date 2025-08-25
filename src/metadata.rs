@@ -2,6 +2,7 @@ use crate::bitflags::Metadata;
 use crate::sys;
 use crate::time::FileTime;
 use std::ffi::CStr;
+use std::io;
 use std::mem::MaybeUninit;
 
 /// Represents the file metadata returned by the system.
@@ -15,6 +16,7 @@ pub struct FileMetadata<'a> {
     // Pre-filled fields based on what's in the buffer
     pub(crate) name: MaybeUninit<&'a CStr>,
     pub(crate) full_path: MaybeUninit<&'a CStr>,
+    pub(crate) error: MaybeUninit<u32>,
 
     // Common attributes
     pub(crate) device_id: MaybeUninit<libc::dev_t>,
@@ -64,6 +66,7 @@ impl<'a> FileMetadata<'a> {
             returned: Metadata::empty(),
             name: MaybeUninit::uninit(),
             full_path: MaybeUninit::uninit(),
+            error: MaybeUninit::uninit(),
             device_id: MaybeUninit::uninit(),
             filesystem_id: MaybeUninit::uninit(),
             object_type: MaybeUninit::uninit(),
@@ -118,6 +121,23 @@ impl<'a> FileMetadata<'a> {
     pub fn full_path(&self) -> Option<&'a CStr> {
         if self.returned.contains(Metadata::FULL_PATH) {
             Some(unsafe { self.full_path.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    /// Returns the error code for this directory entry, if requested and available.
+    ///
+    /// Only available when using getattrlistbulk operations. A non-zero value indicates
+    /// an error occurred while processing this directory entry.
+    pub fn error(&self) -> Option<io::Result<()>> {
+        if self.returned.contains(Metadata::ERROR) {
+            let error = unsafe { self.error.assume_init() };
+            Some(if error != 0 {
+                Err(io::Error::from_raw_os_error(error as _))
+            } else {
+                Ok(())
+            })
         } else {
             None
         }

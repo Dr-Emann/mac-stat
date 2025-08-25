@@ -1,6 +1,7 @@
-use mac_stat::{AttributeBuffer, Metadata};
+use mac_stat::{get_file_metadata_cstr, Metadata};
 use std::env;
 use std::ffi::CString;
+use std::mem::MaybeUninit;
 
 fn main() -> std::io::Result<()> {
     let args: Vec<String> = env::args().collect();
@@ -14,13 +15,13 @@ fn main() -> std::io::Result<()> {
     let path_cstr = CString::new(file_path.as_bytes())
         .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid path"))?;
 
-    let mut buffer: AttributeBuffer = AttributeBuffer::new();
+    let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
 
     let request =
         Metadata::NAME | Metadata::TOTAL_SIZE | Metadata::MODIFICATION_TIME | Metadata::FILE_ID;
 
     // Use the CStr version for maximum performance
-    let metadata = buffer.get_file_metadata_cstr(&path_cstr, request)?;
+    let metadata = get_file_metadata_cstr(&mut buffer, &path_cstr, request)?;
 
     println!("Using CStr interface for maximum performance:");
     println!("─────────────────────────────────────────────");

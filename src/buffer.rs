@@ -1,123 +1,106 @@
 use crate::bitflags::Metadata;
 use crate::metadata::FileMetadata;
-use crate::sys::{metadata_to_attrlist, safe_fgetattrlist, safe_getattrlist};
+use crate::sys::{self, metadata_to_attrlist, safe_fgetattrlist, safe_getattrlist};
 use std::ffi::CStr;
 use std::io;
 use std::mem::{size_of, MaybeUninit};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::path::Path;
 
-/// Aligned buffer storage for attribute operations.
-#[repr(align(4))]
-struct AlignedBuffer<const SIZE: usize>([MaybeUninit<u8>; SIZE]);
+/// Gets metadata for a single file using a path.
+pub fn get_file_metadata<'a, P: AsRef<Path>>(
+    buffer: &'a mut [MaybeUninit<u8>],
+    path: P,
+    request: Metadata,
+) -> io::Result<FileMetadata<'a>> {
+    let path_cstr = path_to_cstring(path.as_ref())?;
+    get_file_metadata_cstr(buffer, &path_cstr, request)
+}
 
-/// A reusable buffer for attribute operations.
+/// Gets metadata for a single file using a [`CStr`] path.
 ///
-/// This buffer can be used across multiple [`get_file_metadata`] calls for efficiency.
-/// The buffer is properly aligned for kernel requirements and uses [`MaybeUninit<u8>`]
-/// to avoid unnecessary zeroing overhead.
-pub struct AttributeBuffer<const SIZE: usize = 4096> {
-    buffer: Box<AlignedBuffer<SIZE>>,
-}
+/// This is more efficient if you already have a [`CStr`].
+pub fn get_file_metadata_cstr<'a>(
+    buffer: &'a mut [MaybeUninit<u8>],
+    path: &CStr,
+    request: Metadata,
+) -> io::Result<FileMetadata<'a>> {
+    let aligned_buffer = ensure_alignment(buffer)?;
+    let attrlist = metadata_to_attrlist(request);
 
-impl<const SIZE: usize> AttributeBuffer<SIZE> {
-    /// Creates a new [`AttributeBuffer`] with the specified size.
-    pub fn new() -> Self {
-        Self {
-            buffer: Box::new(AlignedBuffer([MaybeUninit::uninit(); SIZE])),
+    match safe_getattrlist(path, &attrlist, aligned_buffer) {
+        Ok(()) => {
+            let (metadata, _) = unsafe {
+                parse_file_metadata(aligned_buffer).ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "Failed to parse attribute buffer",
+                    )
+                })?
+            };
+            Ok(metadata)
         }
-    }
-
-    /// Returns a mutable slice to the buffer's uninitialized bytes.
-    pub fn as_slice_mut(&mut self) -> &mut [MaybeUninit<u8>] {
-        &mut self.buffer.0
-    }
-
-    /// Gets metadata for a single file using a path.
-    pub fn get_file_metadata<P: AsRef<Path>>(
-        &mut self,
-        path: P,
-        request: Metadata,
-    ) -> io::Result<FileMetadata<'_>> {
-        let path_cstr = path_to_cstring(path.as_ref())?;
-        self.get_file_metadata_cstr(&path_cstr, request)
-    }
-
-    /// Gets metadata for a single file using a [`CStr`] path.
-    ///
-    /// This is more efficient if you already have a [`CStr`].
-    pub fn get_file_metadata_cstr(
-        &mut self,
-        path: &CStr,
-        request: Metadata,
-    ) -> io::Result<FileMetadata<'_>> {
-        let attrlist = metadata_to_attrlist(request);
-
-        // Try with current buffer size, grow if needed
-        loop {
-            match safe_getattrlist(path, &attrlist, self.as_slice_mut()) {
-                Ok(()) => {
-                    let (metadata, _) = unsafe {
-                        parse_file_metadata(self.as_slice_mut()).ok_or_else(|| {
-                            io::Error::new(
-                                io::ErrorKind::InvalidData,
-                                "Failed to parse attribute buffer",
-                            )
-                        })?
-                    };
-                    return Ok(metadata);
-                }
-                Err(e) if e.raw_os_error() == Some(libc::E2BIG) => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::OutOfMemory,
-                        "Buffer size is insufficient and cannot be grown at compile time",
-                    ));
-                }
-                Err(e) => return Err(e),
-            }
-        }
-    }
-
-    /// Gets metadata for a single file using a file descriptor.
-    pub fn get_file_metadata_fd<F: AsFd>(
-        &mut self,
-        fd: F,
-        request: Metadata,
-    ) -> io::Result<FileMetadata<'_>> {
-        let borrowed_fd: BorrowedFd = fd.as_fd();
-        let raw_fd = borrowed_fd.as_raw_fd();
-        let attrlist = metadata_to_attrlist(request);
-
-        // Try with current buffer size
-        loop {
-            match safe_fgetattrlist(raw_fd, &attrlist, self.as_slice_mut()) {
-                Ok(()) => {
-                    let (metadata, _) = unsafe {
-                        parse_file_metadata(self.as_slice_mut()).ok_or_else(|| {
-                            io::Error::new(
-                                io::ErrorKind::InvalidData,
-                                "Failed to parse attribute buffer",
-                            )
-                        })?
-                    };
-                    return Ok(metadata);
-                }
-                Err(e) if e.raw_os_error() == Some(libc::E2BIG) => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::OutOfMemory,
-                        "Buffer size is insufficient and cannot be grown at compile time",
-                    ));
-                }
-                Err(e) => return Err(e),
-            }
-        }
+        Err(e) if e.raw_os_error() == Some(libc::E2BIG) => Err(io::Error::new(
+            io::ErrorKind::OutOfMemory,
+            "Buffer size is insufficient",
+        )),
+        Err(e) => Err(e),
     }
 }
 
-impl<const SIZE: usize> Default for AttributeBuffer<SIZE> {
-    fn default() -> Self {
-        Self::new()
+/// Gets metadata for a single file using a file descriptor.
+pub fn get_file_metadata_fd<'a, F: AsFd>(
+    buffer: &'a mut [MaybeUninit<u8>],
+    fd: F,
+    request: Metadata,
+) -> io::Result<FileMetadata<'a>> {
+    let aligned_buffer = ensure_alignment(buffer)?;
+    let borrowed_fd: BorrowedFd = fd.as_fd();
+    let raw_fd = borrowed_fd.as_raw_fd();
+    let attrlist = metadata_to_attrlist(request);
+
+    match safe_fgetattrlist(raw_fd, &attrlist, aligned_buffer) {
+        Ok(()) => {
+            let (metadata, _) = unsafe {
+                parse_file_metadata(aligned_buffer).ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "Failed to parse attribute buffer",
+                    )
+                })?
+            };
+            Ok(metadata)
+        }
+        Err(e) if e.raw_os_error() == Some(libc::E2BIG) => Err(io::Error::new(
+            io::ErrorKind::OutOfMemory,
+            "Buffer size is insufficient",
+        )),
+        Err(e) => Err(e),
     }
+}
+
+/// Ensures the buffer has proper 4-byte alignment for attribute operations.
+///
+/// Returns a slice that starts at the first 4-byte aligned address within the buffer.
+/// If the buffer is too small to accommodate alignment, returns an error.
+fn ensure_alignment<'a>(
+    buffer: &'a mut [MaybeUninit<u8>],
+) -> io::Result<&'a mut [MaybeUninit<u8>]> {
+    let ptr = buffer.as_mut_ptr();
+    let addr = ptr as usize;
+
+    // Calculate the offset needed to achieve 4-byte alignment
+    let alignment_offset = (4 - (addr % 4)) % 4;
+
+    if buffer.len() < alignment_offset + 4 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Buffer too small to accommodate alignment requirements",
+        ));
+    }
+
+    // Return slice starting at aligned address
+    Ok(&mut buffer[alignment_offset..])
 }
 
 /// Parses a single file metadata entry from the buffer.
@@ -156,6 +139,12 @@ fn parse_single_entry(mut bytes: &[u8]) -> Option<FileMetadata<'_>> {
 
     // Always parse ATTR_CMN_RETURNED_ATTRS first to know what's available
     let returned = unsafe { split_off_read::<libc::attribute_set_t>(&mut bytes) }?;
+
+    // Parse ATTR_CMN_ERROR next if present (comes after RETURNED_ATTRS)
+    if returned.commonattr & sys::ATTR_CMN_ERROR != 0 {
+        let error_code = unsafe { split_off_read::<u32>(&mut bytes) }?;
+        metadata.error.write(error_code);
+    }
 
     // Parse attributes in the exact order defined by the man page
     if returned.commonattr & libc::ATTR_CMN_NAME != 0 {
@@ -387,6 +376,9 @@ fn convert_returned_attrs(returned: &libc::attribute_set_t) -> Metadata {
 
     if returned.commonattr & libc::ATTR_CMN_NAME != 0 {
         metadata |= Metadata::NAME;
+    }
+    if returned.commonattr & sys::ATTR_CMN_ERROR != 0 {
+        metadata |= Metadata::ERROR;
     }
     if returned.fileattr & libc::ATTR_FILE_TOTALSIZE != 0 {
         metadata |= Metadata::TOTAL_SIZE;

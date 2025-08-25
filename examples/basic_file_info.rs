@@ -1,5 +1,6 @@
-use mac_stat::{AttributeBuffer, Metadata};
+use mac_stat::{get_file_metadata, Metadata};
 use std::env;
+use std::mem::MaybeUninit;
 
 fn main() -> std::io::Result<()> {
     // Get the file path from command line arguments
@@ -10,8 +11,8 @@ fn main() -> std::io::Result<()> {
     }
     let file_path = &args[1];
 
-    // Create a reusable buffer for attribute operations
-    let mut buffer: AttributeBuffer = AttributeBuffer::new();
+    // Create a buffer for attribute operations
+    let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
 
     // Define what attributes we want to retrieve
     let request = Metadata::NAME
@@ -23,7 +24,7 @@ fn main() -> std::io::Result<()> {
         | Metadata::GROUP_ID;
 
     // Get the file metadata
-    let metadata = buffer.get_file_metadata(file_path, request)?;
+    let metadata = get_file_metadata(&mut buffer, file_path, request)?;
 
     // Display the information
     println!("File information for: {}", file_path);
