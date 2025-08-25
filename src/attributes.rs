@@ -405,10 +405,8 @@ impl Iterator for AttributeSetIter {
     type Item = AttributeKind;
 
     fn next(&mut self) -> Option<Self::Item> {
-        while self.current < 64 {
+        while self.current <= AttributeKind::CloneRefCount as u8 {
             if self.bits & (1 << self.current) != 0 {
-                // Safety: We know current is less than the number of AttributeKind variants,
-                // and we only return values for bits that are actually set
                 let attr = unsafe { std::mem::transmute(self.current) };
                 self.current += 1;
                 return Some(attr);
@@ -709,10 +707,8 @@ impl Iterator for VolumeAttributeSetIter {
     type Item = VolumeAttributeKind;
 
     fn next(&mut self) -> Option<Self::Item> {
-        while self.current < 32 {
+        while self.current <= VolumeAttributeKind::Owner as u8 {
             if self.bits & (1 << self.current) != 0 {
-                // Safety: We know current is less than the number of VolumeAttributeKind variants,
-                // and we only return values for bits that are actually set
                 let attr = unsafe { std::mem::transmute(self.current) };
                 self.current += 1;
                 return Some(attr);
