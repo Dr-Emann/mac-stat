@@ -388,10 +388,7 @@ impl AttributeSet {
 
     /// Returns an iterator over the attributes in this set.
     pub const fn iter(self) -> AttributeSetIter {
-        AttributeSetIter {
-            bits: self.0,
-            current: 0,
-        }
+        AttributeSetIter { bits: self.0 }
     }
 
     /// Returns the underlying bit representation.
@@ -444,22 +441,20 @@ impl AttributeSet {
 /// This struct is created by the [`iter`](AttributeSet::iter) method on [`AttributeSet`].
 pub struct AttributeSetIter {
     bits: u64,
-    current: u8,
 }
 
 impl Iterator for AttributeSetIter {
     type Item = AttributeKind;
 
     fn next(&mut self) -> Option<Self::Item> {
-        while self.current <= AttributeKind::CloneRefCount as u8 {
-            if self.bits & (1 << self.current) != 0 {
-                let attr = unsafe { std::mem::transmute(self.current) };
-                self.current += 1;
-                return Some(attr);
-            }
-            self.current += 1;
+        if self.bits == 0 {
+            return None;
         }
-        None
+
+        let bit_pos = self.bits.trailing_zeros() as u8;
+        self.bits &= self.bits - 1; // Clear the lowest set bit
+
+        unsafe { Some(std::mem::transmute::<u8, AttributeKind>(bit_pos)) }
     }
 }
 
@@ -701,10 +696,7 @@ impl VolumeAttributeSet {
 
     /// Returns an iterator over the volume attributes in this set.
     pub fn iter(self) -> VolumeAttributeSetIter {
-        VolumeAttributeSetIter {
-            bits: self.0,
-            current: 0,
-        }
+        VolumeAttributeSetIter { bits: self.0 }
     }
 
     /// Returns the underlying bit representation.
@@ -746,22 +738,20 @@ impl VolumeAttributeSet {
 /// This struct is created by the [`iter`](VolumeAttributeSet::iter) method on [`VolumeAttributeSet`].
 pub struct VolumeAttributeSetIter {
     bits: u32,
-    current: u8,
 }
 
 impl Iterator for VolumeAttributeSetIter {
     type Item = VolumeAttributeKind;
 
     fn next(&mut self) -> Option<Self::Item> {
-        while self.current <= VolumeAttributeKind::Owner as u8 {
-            if self.bits & (1 << self.current) != 0 {
-                let attr = unsafe { std::mem::transmute(self.current) };
-                self.current += 1;
-                return Some(attr);
-            }
-            self.current += 1;
+        if self.bits == 0 {
+            return None;
         }
-        None
+
+        let bit_pos = self.bits.trailing_zeros() as u8;
+        self.bits &= self.bits - 1; // Clear the lowest set bit
+
+        unsafe { Some(std::mem::transmute::<u8, VolumeAttributeKind>(bit_pos)) }
     }
 }
 
