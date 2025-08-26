@@ -112,8 +112,6 @@ define_metadata! {
     clone_id: u64, cmn::CLONE_ID, "Returns the clone ID, if requested and available (extended common attribute).",
     ext_flags: u64, cmn::EXT_FLAGS, "Returns the extended flags, if requested and available (extended common attribute).",
     recursive_gen_count: u64, cmn::RECURSIVE_GEN_COUNT, "Returns the recursive generation count, if requested and available (extended common attribute).",
-    attribution_tag: u64, cmn::ATTRIBUTION_TAG, "Returns the attribution tag, if requested and available (extended common attribute).",
-    clone_ref_count: u32, cmn::CLONE_REF_COUNT, "Returns the clone reference count, if requested and available (extended common attribute).",
     dir_link_count: u32, dir::LINK_COUNT, "Returns the number of hard links to the directory, if requested and available (directory attribute).",
     dir_entry_count: u32, dir::ENTRY_COUNT, "Returns the number of file system objects in the directory, if requested and available (directory attribute).",
     dir_mount_status: u32, dir::MOUNT_STATUS, "Returns flags describing what's mounted on the directory, if requested and available (directory attribute).",

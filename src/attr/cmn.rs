@@ -123,9 +123,3 @@ pub const EXT_FLAGS: AttributeKind = AttributeKind::new(AttributeKindInner::ExtF
 /// Recursive generation count of a directory marked as maintain-dir-stats.
 pub const RECURSIVE_GEN_COUNT: AttributeKind =
     AttributeKind::new(AttributeKindInner::RecursiveGenCount);
-
-/// Optional bundle ID (owner) associated with the file.
-pub const ATTRIBUTION_TAG: AttributeKind = AttributeKind::new(AttributeKindInner::AttributionTag);
-
-/// Number of full clones that share all blocks with this file.
-pub const CLONE_REF_COUNT: AttributeKind = AttributeKind::new(AttributeKindInner::CloneRefCount);

@@ -334,7 +334,8 @@ pub(crate) enum AttributeKindInner {
     /// Updated any time any child is modified. Returns zero if directory is not
     /// marked maintain-dir-stats.
     RecursiveGenCount,
-
+    /*
+    TODO: Not in libc
     /// Optional bundle ID (owner) associated with the file.
     ///
     /// Zero means the file isn't attributed yet.
@@ -342,12 +343,115 @@ pub(crate) enum AttributeKindInner {
 
     /// Number of full clones that share all blocks with this file.
     CloneRefCount,
+     */
+}
+
+/// Attribute group information specifying which `libc::attrlist` group and flag to use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AttrGroup {
+    /// Common attributes that apply to all filesystem objects.
+    Common(libc::attrgroup_t),
+    /// Volume-specific attributes.
+    Volume(libc::attrgroup_t),
+    /// Directory-specific attributes.
+    Directory(libc::attrgroup_t),
+    /// File-specific attributes.
+    File(libc::attrgroup_t),
+    /// Extended common attributes (stored in forkattr field when using extended mode).
+    ExtendedCommon(libc::attrgroup_t),
 }
 
 impl AttributeKind {
     /// Create an AttributeKind from the internal enum (for internal use).
     pub(crate) const fn new(inner: AttributeKindInner) -> Self {
         Self(inner)
+    }
+
+    /// Returns the attribute group and flag for this attribute.
+    ///
+    /// This specifies which field in `libc::attrlist` should be used and what flag
+    /// should be set to request this particular attribute.
+    pub(crate) fn get_attr_info(self) -> AttrGroup {
+        use crate::sys::*;
+
+        match self.0 {
+            AttributeKindInner::Error => AttrGroup::Common(ATTR_CMN_ERROR),
+            AttributeKindInner::Name => AttrGroup::Common(libc::ATTR_CMN_NAME),
+            AttributeKindInner::DeviceId => AttrGroup::Common(libc::ATTR_CMN_DEVID),
+            AttributeKindInner::FilesystemId => AttrGroup::Common(libc::ATTR_CMN_FSID),
+            AttributeKindInner::ObjectType => AttrGroup::Common(libc::ATTR_CMN_OBJTYPE),
+            AttributeKindInner::ObjectTag => AttrGroup::Common(libc::ATTR_CMN_OBJTAG),
+            AttributeKindInner::PermanentObjectId => {
+                AttrGroup::Common(libc::ATTR_CMN_OBJPERMANENTID)
+            }
+            AttributeKindInner::ParentObjectId => AttrGroup::Common(libc::ATTR_CMN_PAROBJID),
+            AttributeKindInner::Script => AttrGroup::Common(libc::ATTR_CMN_SCRIPT),
+            AttributeKindInner::CreationTime => AttrGroup::Common(libc::ATTR_CMN_CRTIME),
+            AttributeKindInner::ModificationTime => AttrGroup::Common(libc::ATTR_CMN_MODTIME),
+            AttributeKindInner::ChangeTime => AttrGroup::Common(libc::ATTR_CMN_CHGTIME),
+            AttributeKindInner::AccessTime => AttrGroup::Common(libc::ATTR_CMN_ACCTIME),
+            AttributeKindInner::BackupTime => AttrGroup::Common(libc::ATTR_CMN_BKUPTIME),
+            AttributeKindInner::FinderInfo => AttrGroup::Common(libc::ATTR_CMN_FNDRINFO),
+            AttributeKindInner::OwnerId => AttrGroup::Common(libc::ATTR_CMN_OWNERID),
+            AttributeKindInner::GroupId => AttrGroup::Common(libc::ATTR_CMN_GRPID),
+            AttributeKindInner::Permissions => AttrGroup::Common(libc::ATTR_CMN_ACCESSMASK),
+            AttributeKindInner::Flags => AttrGroup::Common(libc::ATTR_CMN_FLAGS),
+            AttributeKindInner::GenerationCount => AttrGroup::Common(libc::ATTR_CMN_GEN_COUNT),
+            AttributeKindInner::DocumentId => AttrGroup::Common(libc::ATTR_CMN_DOCUMENT_ID),
+            AttributeKindInner::UserAccess => AttrGroup::Common(libc::ATTR_CMN_USERACCESS),
+            AttributeKindInner::OwnerUuid => AttrGroup::Common(libc::ATTR_CMN_UUID),
+            AttributeKindInner::GroupUuid => AttrGroup::Common(libc::ATTR_CMN_GRPUUID),
+            AttributeKindInner::FileId => AttrGroup::Common(libc::ATTR_CMN_FILEID),
+            AttributeKindInner::ParentId => AttrGroup::Common(libc::ATTR_CMN_PARENTID),
+            AttributeKindInner::FullPath => AttrGroup::Common(libc::ATTR_CMN_FULLPATH),
+            AttributeKindInner::AddedTime => AttrGroup::Common(libc::ATTR_CMN_ADDEDTIME),
+            AttributeKindInner::DataProtectFlags => {
+                AttrGroup::Common(libc::ATTR_CMN_DATA_PROTECT_FLAGS)
+            }
+
+            // Directory-specific attributes
+            AttributeKindInner::DirLinkCount => AttrGroup::Directory(libc::ATTR_DIR_LINKCOUNT),
+            AttributeKindInner::DirEntryCount => AttrGroup::Directory(libc::ATTR_DIR_ENTRYCOUNT),
+            AttributeKindInner::DirMountStatus => AttrGroup::Directory(libc::ATTR_DIR_MOUNTSTATUS),
+            AttributeKindInner::DirAllocationSize => AttrGroup::Directory(libc::ATTR_DIR_ALLOCSIZE),
+            AttributeKindInner::DirOptimalBlockSize => {
+                AttrGroup::Directory(libc::ATTR_DIR_IOBLOCKSIZE)
+            }
+            AttributeKindInner::DirDataLength => AttrGroup::Directory(libc::ATTR_DIR_DATALENGTH),
+
+            // File-specific attributes
+            AttributeKindInner::FileLinkCount => AttrGroup::File(libc::ATTR_FILE_LINKCOUNT),
+            AttributeKindInner::FileTotalSize => AttrGroup::File(libc::ATTR_FILE_TOTALSIZE),
+            AttributeKindInner::FileAllocationSize => AttrGroup::File(libc::ATTR_FILE_ALLOCSIZE),
+            AttributeKindInner::FileIoBlockSize => AttrGroup::File(libc::ATTR_FILE_IOBLOCKSIZE),
+            AttributeKindInner::FileClumpSize => AttrGroup::File(ATTR_FILE_CLUMPSIZE),
+            AttributeKindInner::FileDevType => AttrGroup::File(libc::ATTR_FILE_DEVTYPE),
+            AttributeKindInner::FileDataLength => AttrGroup::File(libc::ATTR_FILE_DATALENGTH),
+            AttributeKindInner::FileDataAllocationSize => {
+                AttrGroup::File(libc::ATTR_FILE_DATAALLOCSIZE)
+            }
+            AttributeKindInner::FileResourceLength => AttrGroup::File(libc::ATTR_FILE_RSRCLENGTH),
+            AttributeKindInner::ResourceAllocationSize => {
+                AttrGroup::File(libc::ATTR_FILE_RSRCALLOCSIZE)
+            }
+
+            // Extended common attributes (stored in forkattr when using FSOPT_ATTR_CMN_EXTENDED)
+            AttributeKindInner::RelPath => AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_RELPATH),
+            AttributeKindInner::PrivateSize => {
+                AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_PRIVATESIZE)
+            }
+            AttributeKindInner::LinkId => AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_LINKID),
+            AttributeKindInner::NoFirmlinkPath => {
+                AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_NOFIRMLINKPATH)
+            }
+            AttributeKindInner::RealDevId => AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_REALDEVID),
+            AttributeKindInner::RealFsId => AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_REALFSID),
+            AttributeKindInner::CloneId => AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_CLONEID),
+            AttributeKindInner::ExtFlags => AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_EXT_FLAGS),
+            AttributeKindInner::RecursiveGenCount => {
+                AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_RECURSIVE_GENCOUNT)
+            }
+        }
     }
 
     /// Parse this attribute from a buffer into the destination Metadata.
@@ -586,14 +690,6 @@ impl AttributeKind {
                 let count = split_off_read::<u64>(buf)?;
                 dst.recursive_gen_count.write(count);
             }
-            AttributeKindInner::AttributionTag => {
-                let tag = split_off_read::<u64>(buf)?;
-                dst.attribution_tag.write(tag);
-            }
-            AttributeKindInner::CloneRefCount => {
-                let count = split_off_read::<u32>(buf)?;
-                dst.clone_ref_count.write(count);
-            }
             // Directory-specific attributes
             AttributeKindInner::DirLinkCount => {
                 let count = split_off_read::<u32>(buf)?;
@@ -633,7 +729,7 @@ impl std::fmt::Debug for AttributeKind {
 }
 
 // KEEP THIS UP TO DATE with AttributeKindInner
-const MAX_ATTRIBUTE_KIND: AttributeKindInner = AttributeKindInner::CloneRefCount;
+const MAX_ATTRIBUTE_KIND: AttributeKindInner = AttributeKindInner::RecursiveGenCount;
 
 /// A set of file and directory metadata attributes that can be requested.
 ///
