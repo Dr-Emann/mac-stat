@@ -429,26 +429,22 @@ impl AttributeSet {
     // Convenience constructors for common combinations
 
     /// Basic file information: name, size, and object type.
-    pub const fn basic() -> Self {
-        Self::from_attrs(&[common::NAME, file::TOTAL_SIZE, common::OBJECT_TYPE])
-    }
+    pub const BASIC: Self =
+        Self::from_attrs(&[common::NAME, file::TOTAL_SIZE, common::OBJECT_TYPE]);
 
     /// Time-related attributes: creation, modification, change, access, backup, and added times.
-    pub const fn times() -> Self {
-        Self::from_attrs(&[
-            common::CREATION_TIME,
-            common::MODIFICATION_TIME,
-            common::CHANGE_TIME,
-            common::ACCESS_TIME,
-            common::BACKUP_TIME,
-            common::ADDED_TIME,
-        ])
-    }
+    pub const TIMES: Self = Self::from_attrs(&[
+        common::CREATION_TIME,
+        common::MODIFICATION_TIME,
+        common::CHANGE_TIME,
+        common::ACCESS_TIME,
+        common::BACKUP_TIME,
+        common::ADDED_TIME,
+    ]);
 
     /// Ownership and permissions: owner ID, group ID, and permission bits.
-    pub const fn ownership() -> Self {
-        Self::from_attrs(&[common::OWNER_ID, common::GROUP_ID, common::PERMISSIONS])
-    }
+    pub const OWNERSHIP: Self =
+        Self::from_attrs(&[common::OWNER_ID, common::GROUP_ID, common::PERMISSIONS]);
 
     /// Const helper to combine two AttributeSets.
     pub const fn union(self, other: Self) -> Self {
@@ -981,12 +977,12 @@ mod tests {
 
     #[test]
     fn test_attribute_set_convenience_constructors() {
-        let basic = AttributeSet::basic();
+        let basic = AttributeSet::BASIC;
         assert!(basic.contains(common::NAME));
         assert!(basic.contains(file::TOTAL_SIZE));
         assert!(basic.contains(common::OBJECT_TYPE));
 
-        let times = AttributeSet::times();
+        let times = AttributeSet::TIMES;
         assert!(times.contains(common::CREATION_TIME));
         assert!(times.contains(common::MODIFICATION_TIME));
         assert!(times.contains(common::CHANGE_TIME));
@@ -994,7 +990,7 @@ mod tests {
         assert!(times.contains(common::BACKUP_TIME));
         assert!(times.contains(common::ADDED_TIME));
 
-        let ownership = AttributeSet::ownership();
+        let ownership = AttributeSet::OWNERSHIP;
         assert!(ownership.contains(common::OWNER_ID));
         assert!(ownership.contains(common::GROUP_ID));
         assert!(ownership.contains(common::PERMISSIONS));
