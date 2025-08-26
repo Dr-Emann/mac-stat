@@ -328,6 +328,287 @@ impl AttributeKind {
     pub(crate) const fn new(inner: AttributeKindInner) -> Self {
         Self(inner)
     }
+
+    /// Parse this attribute from a buffer into the destination Metadata.
+    ///
+    /// This function reads the appropriate data type for this attribute from the buffer
+    /// and stores it in the corresponding field of the Metadata. The buffer reference
+    /// is advanced past the consumed data.
+    ///
+    /// Returns `Some(())` on successful parsing, `None` if parsing fails.
+    pub(crate) fn parse_from_buffer<'a>(
+        self,
+        buf: &mut &'a [u8],
+        dst: &mut crate::metadata::Metadata<'a>,
+    ) -> Option<()> {
+        // Helper function to read a value of type T from the buffer
+        fn split_off_read<T: Copy + 'static>(bytes: &mut &[u8]) -> Option<T> {
+            let t_bytes = bytes.split_off(..size_of::<T>())?;
+            let t: *const T = t_bytes.as_ptr().cast();
+            let res = if std::mem::align_of::<T>() <= 4 {
+                unsafe { t.read() }
+            } else {
+                unsafe { t.read_unaligned() }
+            };
+            Some(res)
+        }
+
+        // Helper function to resolve an attrreference_t to a CStr
+        fn resolve_attrref_to_cstr(
+            attr_ref: libc::attrreference_t,
+            data_after_ref: &[u8],
+        ) -> Option<&std::ffi::CStr> {
+            let offset = usize::try_from(attr_ref.attr_dataoffset).ok()?;
+            // The offset is from the start of the attr_ref, but we only have the data after it
+            let offset = offset.checked_sub(size_of::<libc::attrreference_t>())?;
+            let size = usize::try_from(attr_ref.attr_length).ok()?;
+
+            let str_including_nul = data_after_ref.get(offset..)?.get(..size)?;
+            std::ffi::CStr::from_bytes_with_nul(str_including_nul).ok()
+        }
+
+        match self.0 {
+            AttributeKindInner::Name => {
+                let attr_ref = split_off_read::<libc::attrreference_t>(buf)?;
+                let name = resolve_attrref_to_cstr(attr_ref, buf)?;
+                dst.name.write(name);
+            }
+            AttributeKindInner::DeviceId => {
+                let device_id = split_off_read::<libc::dev_t>(buf)?;
+                dst.device_id.write(device_id);
+            }
+            AttributeKindInner::FilesystemId => {
+                let fs_id = split_off_read::<u64>(buf)?;
+                dst.filesystem_id.write(fs_id);
+            }
+            AttributeKindInner::ObjectType => {
+                let obj_type = split_off_read::<crate::sys::fsobj_type_t>(buf)?;
+                dst.object_type.write(obj_type);
+            }
+            AttributeKindInner::ObjectTag => {
+                let obj_tag = split_off_read::<crate::sys::fsobj_tag_t>(buf)?;
+                dst.object_tag.write(obj_tag);
+            }
+            AttributeKindInner::PermanentObjectId => {
+                let obj_id = split_off_read::<crate::sys::fsobj_id_t>(buf)?;
+                dst.object_permanent_id.write(obj_id);
+            }
+            AttributeKindInner::ParentObjectId => {
+                let parent_id = split_off_read::<crate::sys::fsobj_id_t>(buf)?;
+                dst.object_parent_object_id.write(parent_id);
+            }
+            AttributeKindInner::Script => {
+                let script = split_off_read::<crate::sys::text_encoding_t>(buf)?;
+                dst.script.write(script);
+            }
+            AttributeKindInner::CreationTime => {
+                let timespec = split_off_read::<libc::timespec>(buf)?;
+                dst.creation_time.write(timespec.into());
+            }
+            AttributeKindInner::ModificationTime => {
+                let timespec = split_off_read::<libc::timespec>(buf)?;
+                dst.modification_time.write(timespec.into());
+            }
+            AttributeKindInner::ChangeTime => {
+                let timespec = split_off_read::<libc::timespec>(buf)?;
+                dst.change_time.write(timespec.into());
+            }
+            AttributeKindInner::AccessTime => {
+                let timespec = split_off_read::<libc::timespec>(buf)?;
+                dst.access_time.write(timespec.into());
+            }
+            AttributeKindInner::BackupTime => {
+                let timespec = split_off_read::<libc::timespec>(buf)?;
+                dst.backup_time.write(timespec.into());
+            }
+            AttributeKindInner::FinderInfo => {
+                let finder_info = split_off_read::<[u8; 32]>(buf)?;
+                dst.finder_info.write(finder_info);
+            }
+            AttributeKindInner::OwnerId => {
+                let owner_id = split_off_read::<libc::uid_t>(buf)?;
+                dst.owner_id.write(owner_id);
+            }
+            AttributeKindInner::GroupId => {
+                let group_id = split_off_read::<libc::gid_t>(buf)?;
+                dst.group_id.write(group_id);
+            }
+            AttributeKindInner::Permissions => {
+                let perms = split_off_read::<u32>(buf)?;
+                dst.permissions.write(perms);
+            }
+            AttributeKindInner::Flags => {
+                let flags = split_off_read::<u32>(buf)?;
+                dst.flags.write(flags);
+            }
+            AttributeKindInner::UserAccess => {
+                let access = split_off_read::<u32>(buf)?;
+                dst.user_access.write(access);
+            }
+            AttributeKindInner::Error => {
+                let error = split_off_read::<u32>(buf)?;
+                dst.error.write(error);
+            }
+            AttributeKindInner::Uuid => {
+                let uuid = split_off_read::<u128>(buf)?;
+                dst.uuid.write(uuid);
+            }
+            AttributeKindInner::GroupUuid => {
+                let group_uuid = split_off_read::<u128>(buf)?;
+                dst.group_uuid.write(group_uuid);
+            }
+            AttributeKindInner::FileId => {
+                let file_id = split_off_read::<u64>(buf)?;
+                dst.file_id.write(file_id);
+            }
+            AttributeKindInner::ParentId => {
+                let parent_id = split_off_read::<u64>(buf)?;
+                dst.parent_id.write(parent_id);
+            }
+            AttributeKindInner::FullPath => {
+                let attr_ref = split_off_read::<libc::attrreference_t>(buf)?;
+                let full_path = resolve_attrref_to_cstr(attr_ref, buf)?;
+                dst.full_path.write(full_path);
+            }
+            AttributeKindInner::AddedTime => {
+                let timespec = split_off_read::<libc::timespec>(buf)?;
+                dst.added_time.write(timespec.into());
+            }
+            AttributeKindInner::DataProtectFlags => {
+                let flags = split_off_read::<u32>(buf)?;
+                dst.data_protect_flags.write(flags);
+            }
+            AttributeKindInner::GenerationCount => {
+                let count = split_off_read::<u32>(buf)?;
+                dst.generation_count.write(count);
+            }
+            AttributeKindInner::DocumentId => {
+                let doc_id = split_off_read::<u32>(buf)?;
+                dst.document_id.write(doc_id);
+            }
+            AttributeKindInner::LinkCount => {
+                // LinkCount is not currently included in Metadata
+                // TODO: Add link_count field to Metadata for file hard link count
+                split_off_read::<u32>(buf)?; // Consume the data to keep parsing aligned
+            }
+            AttributeKindInner::TotalSize => {
+                let size = split_off_read::<libc::off_t>(buf)?;
+                dst.total_size.write(size as u64);
+            }
+            AttributeKindInner::AllocationSize => {
+                let size = split_off_read::<libc::off_t>(buf)?;
+                dst.allocation_size.write(size as u64);
+            }
+            AttributeKindInner::OptimalBlockSize => {
+                let block_size = split_off_read::<u32>(buf)?;
+                dst.optimal_block_size.write(block_size);
+            }
+            AttributeKindInner::ClumpSize => {
+                let clump_size = split_off_read::<u32>(buf)?;
+                dst.clump_size.write(clump_size);
+            }
+            AttributeKindInner::DeviceType => {
+                let dev_type = split_off_read::<u32>(buf)?;
+                dst.device_type.write(dev_type);
+            }
+            AttributeKindInner::DataLength => {
+                let length = split_off_read::<libc::off_t>(buf)?;
+                dst.data_length.write(length as u64);
+            }
+            AttributeKindInner::DataAllocationSize => {
+                let size = split_off_read::<libc::off_t>(buf)?;
+                dst.data_allocation_size.write(size as u64);
+            }
+            AttributeKindInner::ResourceLength => {
+                let length = split_off_read::<libc::off_t>(buf)?;
+                dst.resource_length.write(length as u64);
+            }
+            AttributeKindInner::ResourceAllocationSize => {
+                let size = split_off_read::<libc::off_t>(buf)?;
+                dst.resource_allocation_size.write(size as u64);
+            }
+            AttributeKindInner::RelPath => {
+                let attr_ref = split_off_read::<libc::attrreference_t>(buf)?;
+                let rel_path = resolve_attrref_to_cstr(attr_ref, buf)?;
+                dst.rel_path.write(rel_path);
+            }
+            AttributeKindInner::PrivateSize => {
+                let size = split_off_read::<libc::off_t>(buf)?;
+                dst.private_size.write(size as u64);
+            }
+            AttributeKindInner::LinkId => {
+                let link_id = split_off_read::<u64>(buf)?;
+                dst.link_id.write(link_id);
+            }
+            AttributeKindInner::NoFirmlinkPath => {
+                let attr_ref = split_off_read::<libc::attrreference_t>(buf)?;
+                let path = resolve_attrref_to_cstr(attr_ref, buf)?;
+                dst.no_firmlink_path.write(path);
+            }
+            AttributeKindInner::RealDevId => {
+                let dev_id = split_off_read::<libc::dev_t>(buf)?;
+                dst.real_dev_id.write(dev_id);
+            }
+            AttributeKindInner::RealFsId => {
+                let fs_id = split_off_read::<u64>(buf)?;
+                dst.real_fs_id.write(fs_id);
+            }
+            AttributeKindInner::CloneId => {
+                let clone_id = split_off_read::<u64>(buf)?;
+                dst.clone_id.write(clone_id);
+            }
+            AttributeKindInner::ExtFlags => {
+                let flags = split_off_read::<u64>(buf)?;
+                dst.ext_flags.write(flags);
+            }
+            AttributeKindInner::RecursiveGenCount => {
+                let count = split_off_read::<u64>(buf)?;
+                dst.recursive_gen_count.write(count);
+            }
+            AttributeKindInner::AttributionTag => {
+                let tag = split_off_read::<u64>(buf)?;
+                dst.attribution_tag.write(tag);
+            }
+            AttributeKindInner::CloneRefCount => {
+                let count = split_off_read::<u32>(buf)?;
+                dst.clone_ref_count.write(count);
+            }
+            // Directory-specific attributes - these are not currently included in Metadata
+            // TODO: Add directory-specific fields to Metadata since it's used for both files and directories
+            AttributeKindInner::DirLinkCount
+            | AttributeKindInner::DirEntryCount
+            | AttributeKindInner::DirMountStatus
+            | AttributeKindInner::DirAllocationSize
+            | AttributeKindInner::DirOptimalBlockSize
+            | AttributeKindInner::DirDataLength => {
+                // Skip directory-specific attributes for now as they're not in Metadata
+                // We need to consume the data from the buffer to keep parsing aligned
+                match self.0 {
+                    AttributeKindInner::DirLinkCount => {
+                        split_off_read::<u32>(buf)?;
+                    }
+                    AttributeKindInner::DirEntryCount => {
+                        split_off_read::<u32>(buf)?;
+                    }
+                    AttributeKindInner::DirMountStatus => {
+                        split_off_read::<u32>(buf)?;
+                    }
+                    AttributeKindInner::DirAllocationSize => {
+                        split_off_read::<libc::off_t>(buf)?;
+                    }
+                    AttributeKindInner::DirOptimalBlockSize => {
+                        split_off_read::<u32>(buf)?;
+                    }
+                    AttributeKindInner::DirDataLength => {
+                        split_off_read::<libc::off_t>(buf)?;
+                    }
+                    _ => unreachable!(),
+                }
+            }
+        }
+
+        Some(())
+    }
 }
 
 impl std::fmt::Debug for AttributeKind {

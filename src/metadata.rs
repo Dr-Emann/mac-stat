@@ -4,7 +4,7 @@ use crate::time::FileTime;
 use std::ffi::CStr;
 use std::mem::MaybeUninit;
 
-macro_rules! define_file_metadata {
+macro_rules! define_metadata {
     (
         $(
             $(#[$field_attr:meta])*
@@ -14,9 +14,9 @@ macro_rules! define_file_metadata {
         /// Represents the file metadata returned by the system.
         ///
         /// This struct provides safe access to the attributes requested in a
-        /// [`get_file_metadata`] call. The data is borrowed from the underlying buffer,
+        /// metadata call. The data is borrowed from the underlying buffer,
         /// so this struct cannot outlive the buffer.
-        pub struct FileMetadata<'a> {
+        pub struct Metadata<'a> {
             pub(crate) returned: AttributeSet, // What was actually returned by the system
             $(
                 $(#[$field_attr])*
@@ -24,12 +24,12 @@ macro_rules! define_file_metadata {
             )*
         }
 
-        impl<'a> FileMetadata<'a> {
-            /// Creates a new uninitialized [`FileMetadata`] instance.
+        impl<'a> Metadata<'a> {
+            /// Creates a new uninitialized [`Metadata`] instance.
             ///
             /// This is used internally during parsing to create a metadata struct
             /// with all fields uninitialized, which are then filled as they're parsed.
-            pub(crate) fn new_uninit() -> Self {
+            pub(crate) const fn new_uninit() -> Self {
                 Self {
                     returned: AttributeSet::empty(),
                     $(
@@ -51,9 +51,9 @@ macro_rules! define_file_metadata {
             )*
         }
 
-        impl<'a> ::core::fmt::Debug for FileMetadata<'a> {
+        impl<'a> ::core::fmt::Debug for Metadata<'a> {
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                f.debug_struct("FileMetadata")
+                f.debug_struct("Metadata")
                     $(
                         .field(stringify!($field_name), &self.$field_name())
                     )*
@@ -64,7 +64,7 @@ macro_rules! define_file_metadata {
     };
 }
 
-define_file_metadata! {
+define_metadata! {
     name: &'a CStr, common::NAME, "Returns the file name, if requested and available.",
     full_path: &'a CStr, common::FULL_PATH, "Returns the full path, if requested and available.",
     error: u32, common::ERROR, "Returns the error code for this directory entry, if requested and available. Only available when using getattrlistbulk operations.",
@@ -116,7 +116,7 @@ define_file_metadata! {
     clone_ref_count: u32, common::CLONE_REF_COUNT, "Returns the clone reference count, if requested and available (extended common attribute).",
 }
 
-impl<'a> FileMetadata<'a> {
+impl<'a> Metadata<'a> {
     /// Returns which attributes were actually retrieved.
     ///
     /// This tells you which attributes are available and can be safely accessed

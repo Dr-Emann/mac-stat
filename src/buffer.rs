@@ -1,5 +1,5 @@
 use crate::attr::{common, file, AttributeSet};
-use crate::metadata::FileMetadata;
+use crate::metadata::Metadata;
 use crate::sys::{self, metadata_to_attrlist, safe_fgetattrlist, safe_getattrlist};
 use std::ffi::CStr;
 use std::io;
@@ -12,7 +12,7 @@ pub fn get_file_metadata<'a, P: AsRef<Path>>(
     buffer: &'a mut [MaybeUninit<u8>],
     path: P,
     request: AttributeSet,
-) -> io::Result<FileMetadata<'a>> {
+) -> io::Result<Metadata<'a>> {
     let path_cstr = path_to_cstring(path.as_ref())?;
     get_file_metadata_cstr(buffer, &path_cstr, request)
 }
@@ -24,7 +24,7 @@ pub fn get_file_metadata_cstr<'a>(
     buffer: &'a mut [MaybeUninit<u8>],
     path: &CStr,
     request: AttributeSet,
-) -> io::Result<FileMetadata<'a>> {
+) -> io::Result<Metadata<'a>> {
     let aligned_buffer = ensure_alignment(buffer)?;
     let attrlist = metadata_to_attrlist(request);
 
@@ -53,7 +53,7 @@ pub fn get_file_metadata_fd<'a, F: AsFd>(
     buffer: &'a mut [MaybeUninit<u8>],
     fd: F,
     request: AttributeSet,
-) -> io::Result<FileMetadata<'a>> {
+) -> io::Result<Metadata<'a>> {
     let aligned_buffer = ensure_alignment(buffer)?;
     let borrowed_fd: BorrowedFd = fd.as_fd();
     let raw_fd = borrowed_fd.as_raw_fd();
@@ -105,7 +105,7 @@ fn ensure_alignment<'a>(
 /// that should have been filled by the kernel.
 unsafe fn parse_file_metadata(
     mut buf: &[MaybeUninit<u8>],
-) -> Option<(FileMetadata<'_>, &[MaybeUninit<u8>])> {
+) -> Option<(Metadata<'_>, &[MaybeUninit<u8>])> {
     // Read entry length from first 4 bytes
     let length_bytes = buf.split_off(..size_of::<u32>())?;
     let length = usize::try_from(unsafe { read_u32_from_uninit(length_bytes)? }).ok()?;
@@ -133,289 +133,35 @@ unsafe fn split_off_read<T: Copy + 'static>(bytes: &mut &[u8]) -> Option<T> {
 }
 
 /// Parses a single metadata entry from initialized bytes.
-fn parse_single_entry(mut bytes: &[u8]) -> Option<FileMetadata<'_>> {
-    let mut metadata = FileMetadata::new_uninit();
+fn parse_single_entry(mut bytes: &[u8]) -> Option<Metadata<'_>> {
+    let mut metadata = Metadata::new_uninit();
 
     // Always parse ATTR_CMN_RETURNED_ATTRS first to know what's available
     let returned = unsafe { split_off_read::<libc::attribute_set_t>(&mut bytes) }?;
 
-    // Parse ATTR_CMN_ERROR next if present (comes after RETURNED_ATTRS)
+    // Convert libc::attribute_set_t to our AttributeSet to get proper ordering
+    let returned_attrs = convert_returned_attrs(&returned);
+
+    // Handle special case: ATTR_CMN_ERROR comes immediately after RETURNED_ATTRS if present
     if returned.commonattr & sys::ATTR_CMN_ERROR != 0 {
         let error_code = unsafe { split_off_read::<u32>(&mut bytes) }?;
         metadata.error.write(error_code);
     }
 
-    // Parse attributes in the exact order defined by the man page
-    if returned.commonattr & libc::ATTR_CMN_NAME != 0 {
-        let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(&mut bytes) }?;
-        let name = resolve_attrref_to_cstr(attr_ref, bytes)?;
-        metadata.name.write(name);
+    // Parse attributes in enum order using the AttributeSet iterator
+    // This ensures attributes are processed in the correct order as they appear in the buffer
+    for attr in returned_attrs {
+        // Skip ERROR since we handled it specially above
+        if returned_attrs.contains(common::ERROR) && attr == common::ERROR {
+            continue;
+        }
+
+        // Use the AttributeKind's parse_from_buffer method to handle this attribute
+        attr.parse_from_buffer(&mut bytes, &mut metadata)?;
     }
 
-    if returned.commonattr & libc::ATTR_CMN_DEVID != 0 {
-        metadata
-            .device_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_FSID != 0 {
-        metadata
-            .filesystem_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_OBJTYPE != 0 {
-        metadata
-            .object_type
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_OBJTAG != 0 {
-        metadata
-            .object_tag
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_OBJPERMANENTID != 0 {
-        metadata
-            .object_permanent_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_PAROBJID != 0 {
-        metadata
-            .object_parent_object_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_SCRIPT != 0 {
-        metadata
-            .script
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_CRTIME != 0 {
-        let timespec = unsafe { split_off_read::<libc::timespec>(&mut bytes)? };
-        metadata.creation_time.write(timespec.into());
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_MODTIME != 0 {
-        let timespec = unsafe { split_off_read::<libc::timespec>(&mut bytes)? };
-        metadata.modification_time.write(timespec.into());
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_CHGTIME != 0 {
-        let timespec = unsafe { split_off_read::<libc::timespec>(&mut bytes)? };
-        metadata.change_time.write(timespec.into());
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_ACCTIME != 0 {
-        let timespec = unsafe { split_off_read::<libc::timespec>(&mut bytes)? };
-        metadata.access_time.write(timespec.into());
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_BKUPTIME != 0 {
-        let timespec = unsafe { split_off_read::<libc::timespec>(&mut bytes)? };
-        metadata.backup_time.write(timespec.into());
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_FNDRINFO != 0 {
-        metadata
-            .finder_info
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_OWNERID != 0 {
-        metadata
-            .owner_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_GRPID != 0 {
-        metadata
-            .group_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_ACCESSMASK != 0 {
-        metadata
-            .permissions
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_FLAGS != 0 {
-        metadata.flags.write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_GEN_COUNT != 0 {
-        metadata
-            .generation_count
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_DOCUMENT_ID != 0 {
-        metadata
-            .document_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_USERACCESS != 0 {
-        metadata
-            .user_access
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_EXTENDED_SECURITY != 0 {
-        todo!();
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_UUID != 0 {
-        metadata.uuid.write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_GRPUUID != 0 {
-        metadata
-            .group_uuid
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_FILEID != 0 {
-        metadata
-            .file_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_PARENTID != 0 {
-        metadata
-            .parent_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_FULLPATH != 0 {
-        let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(&mut bytes) }?;
-        let full_path = resolve_attrref_to_cstr(attr_ref, bytes)?;
-        metadata.full_path.write(full_path);
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_ADDEDTIME != 0 {
-        let timespec = unsafe { split_off_read::<libc::timespec>(&mut bytes)? };
-        metadata.added_time.write(timespec.into());
-    }
-
-    if returned.commonattr & libc::ATTR_CMN_DATA_PROTECT_FLAGS != 0 {
-        metadata
-            .data_protect_flags
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    // File-specific attributes
-    if returned.fileattr & libc::ATTR_FILE_TOTALSIZE != 0 {
-        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
-        metadata.total_size.write(size as _);
-    }
-
-    if returned.fileattr & libc::ATTR_FILE_DATALENGTH != 0 {
-        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
-        metadata.data_length.write(size as _);
-    }
-
-    if returned.fileattr & libc::ATTR_FILE_ALLOCSIZE != 0 {
-        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
-        metadata.allocation_size.write(size as _);
-    }
-
-    if returned.fileattr & libc::ATTR_FILE_IOBLOCKSIZE != 0 {
-        metadata
-            .optimal_block_size
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.fileattr & sys::ATTR_FILE_CLUMPSIZE != 0 {
-        metadata
-            .clump_size
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.fileattr & libc::ATTR_FILE_DEVTYPE != 0 {
-        metadata
-            .device_type
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.fileattr & libc::ATTR_FILE_DATAALLOCSIZE != 0 {
-        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
-        metadata.data_allocation_size.write(size as _);
-    }
-
-    if returned.fileattr & libc::ATTR_FILE_RSRCLENGTH != 0 {
-        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
-        metadata.resource_length.write(size as _);
-    }
-
-    if returned.fileattr & libc::ATTR_FILE_RSRCALLOCSIZE != 0 {
-        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
-        metadata.resource_allocation_size.write(size as _);
-    }
-
-    if returned.forkattr & libc::ATTR_CMNEXT_RELPATH != 0 {
-        let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(&mut bytes) }?;
-        let path = resolve_attrref_to_cstr(attr_ref, bytes)?;
-        metadata.rel_path.write(path);
-    }
-
-    if returned.forkattr & libc::ATTR_CMNEXT_PRIVATESIZE != 0 {
-        let size = unsafe { split_off_read::<libc::off_t>(&mut bytes)? };
-        metadata.private_size.write(size as _);
-    }
-
-    if returned.forkattr & libc::ATTR_CMNEXT_LINKID != 0 {
-        metadata
-            .link_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.forkattr & libc::ATTR_CMNEXT_NOFIRMLINKPATH != 0 {
-        let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(&mut bytes) }?;
-        let path = resolve_attrref_to_cstr(attr_ref, bytes)?;
-        metadata.no_firmlink_path.write(path);
-    }
-
-    if returned.forkattr & libc::ATTR_CMNEXT_REALDEVID != 0 {
-        metadata
-            .real_dev_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.forkattr & libc::ATTR_CMNEXT_REALFSID != 0 {
-        metadata
-            .real_fs_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.forkattr & libc::ATTR_CMNEXT_CLONEID != 0 {
-        metadata
-            .clone_id
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.forkattr & libc::ATTR_CMNEXT_EXT_FLAGS != 0 {
-        // TODO: define a bitflags with the values specified in the man page.
-        metadata
-            .ext_flags
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    if returned.forkattr & libc::ATTR_CMNEXT_RECURSIVE_GENCOUNT != 0 {
-        metadata
-            .recursive_gen_count
-            .write(unsafe { split_off_read(&mut bytes)? });
-    }
-
-    // TODO: ATTR_CMNEXT_ATTRIBUTION_TAG
-    // TODO: ATTR_CMNEXT_CLONE_REFCNT
-
-    // Convert libc::attribute_set_t to our Metadata flags
-    metadata.returned = convert_returned_attrs(&returned);
+    // Set what was actually returned
+    metadata.returned = returned_attrs;
     Some(metadata)
 }
 
