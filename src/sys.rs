@@ -201,6 +201,31 @@ pub(crate) fn safe_getattrlistbulk(
     }
 }
 
+/// Converts system's attribute_set_t to our AttributeSet by starting with all attributes
+/// and unsetting bits that weren't returned.
+pub(crate) fn convert_returned_attrs(returned: &libc::attribute_set_t) -> AttributeSet {
+    use crate::attr::AttrGroup;
+
+    let mut result = AttributeSet::empty();
+
+    // For each possible attribute, check if it was returned by the system
+    for attr in AttributeSet::all() {
+        let should_include = match attr.get_attr_info() {
+            AttrGroup::Common(flag) => returned.commonattr & flag != 0,
+            AttrGroup::Directory(flag) => returned.dirattr & flag != 0,
+            AttrGroup::File(flag) => returned.fileattr & flag != 0,
+            AttrGroup::ExtendedCommon(flag) => returned.forkattr & flag != 0,
+            AttrGroup::Volume(flag) => returned.volattr & flag != 0,
+        };
+
+        if should_include {
+            result |= attr;
+        }
+    }
+
+    result
+}
+
 mod raw {
     #[allow(non_camel_case_types)]
     pub type fsobj_type_t = u32;

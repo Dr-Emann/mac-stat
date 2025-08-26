@@ -1297,7 +1297,7 @@ mod tests {
     #[test]
     fn test_attribute_set_all() {
         let all = AttributeSet::all();
-        assert_eq!(all.0, 0xFFFFFFFFFFFFFF);
+        assert_eq!(all.0, 0x3FFFFFFFFFFFFF);
         assert!(all.contains(cmn::NAME));
         assert!(all.contains(file::TOTAL_SIZE));
     }

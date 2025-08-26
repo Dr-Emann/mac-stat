@@ -1,6 +1,8 @@
-use crate::attr::{cmn, file, AttributeSet};
+use crate::attr::{cmn, AttributeSet};
 use crate::metadata::Metadata;
-use crate::sys::{self, metadata_to_attrlist, safe_fgetattrlist, safe_getattrlist};
+use crate::sys::{
+    self, convert_returned_attrs, metadata_to_attrlist, safe_fgetattrlist, safe_getattrlist,
+};
 use std::ffi::CStr;
 use std::io;
 use std::mem::{size_of, MaybeUninit};
@@ -179,130 +181,6 @@ unsafe fn read_u32_from_uninit(slice: &[MaybeUninit<u8>]) -> Option<u32> {
         ]
     };
     Some(u32::from_ne_bytes(bytes))
-}
-
-fn convert_returned_attrs(returned: &libc::attribute_set_t) -> AttributeSet {
-    let mut metadata = AttributeSet::empty();
-
-    // Common attributes
-    if returned.commonattr & libc::ATTR_CMN_NAME != 0 {
-        metadata |= cmn::NAME;
-    }
-    if returned.commonattr & sys::ATTR_CMN_ERROR != 0 {
-        metadata |= cmn::ERROR;
-    }
-    if returned.commonattr & libc::ATTR_CMN_DEVID != 0 {
-        metadata |= cmn::DEVICE_ID;
-    }
-    if returned.commonattr & libc::ATTR_CMN_FSID != 0 {
-        metadata |= cmn::FILESYSTEM_ID;
-    }
-    if returned.commonattr & libc::ATTR_CMN_OBJTYPE != 0 {
-        metadata |= cmn::OBJECT_TYPE;
-    }
-    if returned.commonattr & libc::ATTR_CMN_OBJTAG != 0 {
-        metadata |= cmn::OBJECT_TAG;
-    }
-    if returned.commonattr & libc::ATTR_CMN_OBJPERMANENTID != 0 {
-        metadata |= cmn::PERMANENT_OBJECT_ID;
-    }
-    if returned.commonattr & libc::ATTR_CMN_PAROBJID != 0 {
-        metadata |= cmn::PARENT_OBJECT_ID;
-    }
-    if returned.commonattr & libc::ATTR_CMN_SCRIPT != 0 {
-        metadata |= cmn::SCRIPT;
-    }
-    if returned.commonattr & libc::ATTR_CMN_CRTIME != 0 {
-        metadata |= cmn::CREATION_TIME;
-    }
-    if returned.commonattr & libc::ATTR_CMN_MODTIME != 0 {
-        metadata |= cmn::MODIFICATION_TIME;
-    }
-    if returned.commonattr & libc::ATTR_CMN_CHGTIME != 0 {
-        metadata |= cmn::CHANGE_TIME;
-    }
-    if returned.commonattr & libc::ATTR_CMN_ACCTIME != 0 {
-        metadata |= cmn::ACCESS_TIME;
-    }
-    if returned.commonattr & libc::ATTR_CMN_BKUPTIME != 0 {
-        metadata |= cmn::BACKUP_TIME;
-    }
-    if returned.commonattr & libc::ATTR_CMN_FNDRINFO != 0 {
-        metadata |= cmn::FINDER_INFO;
-    }
-    if returned.commonattr & libc::ATTR_CMN_OWNERID != 0 {
-        metadata |= cmn::OWNER_ID;
-    }
-    if returned.commonattr & libc::ATTR_CMN_GRPID != 0 {
-        metadata |= cmn::GROUP_ID;
-    }
-    if returned.commonattr & libc::ATTR_CMN_ACCESSMASK != 0 {
-        metadata |= cmn::PERMISSIONS;
-    }
-    if returned.commonattr & libc::ATTR_CMN_FLAGS != 0 {
-        metadata |= cmn::FLAGS;
-    }
-    if returned.commonattr & libc::ATTR_CMN_GEN_COUNT != 0 {
-        metadata |= cmn::GENERATION_COUNT;
-    }
-    if returned.commonattr & libc::ATTR_CMN_DOCUMENT_ID != 0 {
-        metadata |= cmn::DOCUMENT_ID;
-    }
-    if returned.commonattr & libc::ATTR_CMN_USERACCESS != 0 {
-        metadata |= cmn::USER_ACCESS;
-    }
-    if returned.commonattr & libc::ATTR_CMN_UUID != 0 {
-        metadata |= cmn::UUID;
-    }
-    if returned.commonattr & libc::ATTR_CMN_GRPUUID != 0 {
-        metadata |= cmn::GROUP_UUID;
-    }
-    if returned.commonattr & libc::ATTR_CMN_FILEID != 0 {
-        metadata |= cmn::FILE_ID;
-    }
-    if returned.commonattr & libc::ATTR_CMN_PARENTID != 0 {
-        metadata |= cmn::PARENT_ID;
-    }
-    if returned.commonattr & libc::ATTR_CMN_FULLPATH != 0 {
-        metadata |= cmn::FULL_PATH;
-    }
-    if returned.commonattr & libc::ATTR_CMN_ADDEDTIME != 0 {
-        metadata |= cmn::ADDED_TIME;
-    }
-    if returned.commonattr & libc::ATTR_CMN_DATA_PROTECT_FLAGS != 0 {
-        metadata |= cmn::DATA_PROTECT_FLAGS;
-    }
-
-    // File attributes
-    if returned.fileattr & libc::ATTR_FILE_TOTALSIZE != 0 {
-        metadata |= file::TOTAL_SIZE;
-    }
-    if returned.fileattr & libc::ATTR_FILE_ALLOCSIZE != 0 {
-        metadata |= file::ALLOCATION_SIZE;
-    }
-    if returned.fileattr & libc::ATTR_FILE_IOBLOCKSIZE != 0 {
-        metadata |= file::OPTIMAL_BLOCK_SIZE;
-    }
-    if returned.fileattr & sys::ATTR_FILE_CLUMPSIZE != 0 {
-        metadata |= file::CLUMP_SIZE;
-    }
-    if returned.fileattr & libc::ATTR_FILE_DEVTYPE != 0 {
-        metadata |= file::DEVICE_TYPE;
-    }
-    if returned.fileattr & libc::ATTR_FILE_DATALENGTH != 0 {
-        metadata |= file::DATA_LENGTH;
-    }
-    if returned.fileattr & libc::ATTR_FILE_DATAALLOCSIZE != 0 {
-        metadata |= file::DATA_ALLOCATION_SIZE;
-    }
-    if returned.fileattr & libc::ATTR_FILE_RSRCLENGTH != 0 {
-        metadata |= file::RESOURCE_LENGTH;
-    }
-    if returned.fileattr & libc::ATTR_FILE_RSRCALLOCSIZE != 0 {
-        metadata |= file::RESOURCE_ALLOCATION_SIZE;
-    }
-
-    metadata
 }
 
 /// Converts a [`Path`] to a [`CString`], handling the conversion safely.
