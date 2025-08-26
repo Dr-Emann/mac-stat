@@ -15,13 +15,13 @@ fn main() -> std::io::Result<()> {
     let mut buffer = Box::new([MaybeUninit::<u8>::uninit(); 409600]);
 
     // Define what attributes we want to retrieve
-    let request = attr::common::NAME
+    let request = attr::cmn::NAME
         | attr::file::TOTAL_SIZE
-        | attr::common::MODIFICATION_TIME
-        | attr::common::CREATION_TIME
-        | attr::common::PERMISSIONS
-        | attr::common::OWNER_ID
-        | attr::common::GROUP_ID;
+        | attr::cmn::MODIFICATION_TIME
+        | attr::cmn::CREATION_TIME
+        | attr::cmn::PERMISSIONS
+        | attr::cmn::OWNER_ID
+        | attr::cmn::GROUP_ID;
 
     // Get the file metadata
     let metadata = get_metadata(&mut buffer[..], file_path, request)?;

@@ -4,8 +4,8 @@
 //! filesystem objects. When requested for directories, they will be silently ignored
 //! and not included in the returned metadata.
 //!
-//! These attributes can be freely mixed with [`common`](crate::attr::common) and
-//! [`directory`](crate::attr::directory) attributes in the same request.
+//! These attributes can be freely mixed with [`common`](crate::attr::cmn) and
+//! [`directory`](crate::attr::dir) attributes in the same request.
 
 use super::{AttributeKind, AttributeKindInner};
 

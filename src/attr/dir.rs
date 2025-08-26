@@ -4,7 +4,7 @@
 //! non-directory objects, they will be silently ignored and not included in the
 //! returned metadata.
 //!
-//! These attributes can be freely mixed with [`common`](crate::attr::common) and
+//! These attributes can be freely mixed with [`common`](crate::attr::cmn) and
 //! [`file`](crate::attr::file) attributes in the same request.
 
 use super::{AttributeKind, AttributeKindInner};

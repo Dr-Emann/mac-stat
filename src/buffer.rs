@@ -1,4 +1,4 @@
-use crate::attr::{common, file, AttributeSet};
+use crate::attr::{cmn, file, AttributeSet};
 use crate::metadata::Metadata;
 use crate::sys::{self, metadata_to_attrlist, safe_fgetattrlist, safe_getattrlist};
 use std::ffi::CStr;
@@ -152,7 +152,7 @@ fn parse_single_entry(mut bytes: &[u8]) -> Option<Metadata<'_>> {
     // This ensures attributes are processed in the correct order as they appear in the buffer
     for attr in returned_attrs {
         // Skip ERROR since we handled it specially above
-        if returned_attrs.contains(common::ERROR) && attr == common::ERROR {
+        if returned_attrs.contains(cmn::ERROR) && attr == cmn::ERROR {
             continue;
         }
 
@@ -186,91 +186,91 @@ fn convert_returned_attrs(returned: &libc::attribute_set_t) -> AttributeSet {
 
     // Common attributes
     if returned.commonattr & libc::ATTR_CMN_NAME != 0 {
-        metadata |= common::NAME;
+        metadata |= cmn::NAME;
     }
     if returned.commonattr & sys::ATTR_CMN_ERROR != 0 {
-        metadata |= common::ERROR;
+        metadata |= cmn::ERROR;
     }
     if returned.commonattr & libc::ATTR_CMN_DEVID != 0 {
-        metadata |= common::DEVICE_ID;
+        metadata |= cmn::DEVICE_ID;
     }
     if returned.commonattr & libc::ATTR_CMN_FSID != 0 {
-        metadata |= common::FILESYSTEM_ID;
+        metadata |= cmn::FILESYSTEM_ID;
     }
     if returned.commonattr & libc::ATTR_CMN_OBJTYPE != 0 {
-        metadata |= common::OBJECT_TYPE;
+        metadata |= cmn::OBJECT_TYPE;
     }
     if returned.commonattr & libc::ATTR_CMN_OBJTAG != 0 {
-        metadata |= common::OBJECT_TAG;
+        metadata |= cmn::OBJECT_TAG;
     }
     if returned.commonattr & libc::ATTR_CMN_OBJPERMANENTID != 0 {
-        metadata |= common::PERMANENT_OBJECT_ID;
+        metadata |= cmn::PERMANENT_OBJECT_ID;
     }
     if returned.commonattr & libc::ATTR_CMN_PAROBJID != 0 {
-        metadata |= common::PARENT_OBJECT_ID;
+        metadata |= cmn::PARENT_OBJECT_ID;
     }
     if returned.commonattr & libc::ATTR_CMN_SCRIPT != 0 {
-        metadata |= common::SCRIPT;
+        metadata |= cmn::SCRIPT;
     }
     if returned.commonattr & libc::ATTR_CMN_CRTIME != 0 {
-        metadata |= common::CREATION_TIME;
+        metadata |= cmn::CREATION_TIME;
     }
     if returned.commonattr & libc::ATTR_CMN_MODTIME != 0 {
-        metadata |= common::MODIFICATION_TIME;
+        metadata |= cmn::MODIFICATION_TIME;
     }
     if returned.commonattr & libc::ATTR_CMN_CHGTIME != 0 {
-        metadata |= common::CHANGE_TIME;
+        metadata |= cmn::CHANGE_TIME;
     }
     if returned.commonattr & libc::ATTR_CMN_ACCTIME != 0 {
-        metadata |= common::ACCESS_TIME;
+        metadata |= cmn::ACCESS_TIME;
     }
     if returned.commonattr & libc::ATTR_CMN_BKUPTIME != 0 {
-        metadata |= common::BACKUP_TIME;
+        metadata |= cmn::BACKUP_TIME;
     }
     if returned.commonattr & libc::ATTR_CMN_FNDRINFO != 0 {
-        metadata |= common::FINDER_INFO;
+        metadata |= cmn::FINDER_INFO;
     }
     if returned.commonattr & libc::ATTR_CMN_OWNERID != 0 {
-        metadata |= common::OWNER_ID;
+        metadata |= cmn::OWNER_ID;
     }
     if returned.commonattr & libc::ATTR_CMN_GRPID != 0 {
-        metadata |= common::GROUP_ID;
+        metadata |= cmn::GROUP_ID;
     }
     if returned.commonattr & libc::ATTR_CMN_ACCESSMASK != 0 {
-        metadata |= common::PERMISSIONS;
+        metadata |= cmn::PERMISSIONS;
     }
     if returned.commonattr & libc::ATTR_CMN_FLAGS != 0 {
-        metadata |= common::FLAGS;
+        metadata |= cmn::FLAGS;
     }
     if returned.commonattr & libc::ATTR_CMN_GEN_COUNT != 0 {
-        metadata |= common::GENERATION_COUNT;
+        metadata |= cmn::GENERATION_COUNT;
     }
     if returned.commonattr & libc::ATTR_CMN_DOCUMENT_ID != 0 {
-        metadata |= common::DOCUMENT_ID;
+        metadata |= cmn::DOCUMENT_ID;
     }
     if returned.commonattr & libc::ATTR_CMN_USERACCESS != 0 {
-        metadata |= common::USER_ACCESS;
+        metadata |= cmn::USER_ACCESS;
     }
     if returned.commonattr & libc::ATTR_CMN_UUID != 0 {
-        metadata |= common::UUID;
+        metadata |= cmn::UUID;
     }
     if returned.commonattr & libc::ATTR_CMN_GRPUUID != 0 {
-        metadata |= common::GROUP_UUID;
+        metadata |= cmn::GROUP_UUID;
     }
     if returned.commonattr & libc::ATTR_CMN_FILEID != 0 {
-        metadata |= common::FILE_ID;
+        metadata |= cmn::FILE_ID;
     }
     if returned.commonattr & libc::ATTR_CMN_PARENTID != 0 {
-        metadata |= common::PARENT_ID;
+        metadata |= cmn::PARENT_ID;
     }
     if returned.commonattr & libc::ATTR_CMN_FULLPATH != 0 {
-        metadata |= common::FULL_PATH;
+        metadata |= cmn::FULL_PATH;
     }
     if returned.commonattr & libc::ATTR_CMN_ADDEDTIME != 0 {
-        metadata |= common::ADDED_TIME;
+        metadata |= cmn::ADDED_TIME;
     }
     if returned.commonattr & libc::ATTR_CMN_DATA_PROTECT_FLAGS != 0 {
-        metadata |= common::DATA_PROTECT_FLAGS;
+        metadata |= cmn::DATA_PROTECT_FLAGS;
     }
 
     // File attributes

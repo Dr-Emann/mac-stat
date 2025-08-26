@@ -2,7 +2,7 @@
 //!
 //! These attributes work for files, directories, symlinks, and other filesystem objects.
 //! They can be freely mixed with [`file`](crate::attr::file) and
-//! [`directory`](crate::attr::directory) attributes in the same request.
+//! [`directory`](crate::attr::dir) attributes in the same request.
 
 use super::{AttributeKind, AttributeKindInner};
 
