@@ -8,19 +8,19 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::path::Path;
 
 /// Gets metadata for a single file using a path.
-pub fn get_file_metadata<'a, P: AsRef<Path>>(
-    buffer: &'a mut [MaybeUninit<u8>],
+pub fn get_metadata<P: AsRef<Path>>(
+    buffer: &mut [MaybeUninit<u8>],
     path: P,
     request: AttributeSet,
-) -> io::Result<Metadata<'a>> {
+) -> io::Result<Metadata<'_>> {
     let path_cstr = path_to_cstring(path.as_ref())?;
-    get_file_metadata_cstr(buffer, &path_cstr, request)
+    get_metadata_cstr(buffer, &path_cstr, request)
 }
 
 /// Gets metadata for a single file using a [`CStr`] path.
 ///
 /// This is more efficient if you already have a [`CStr`].
-pub fn get_file_metadata_cstr<'a>(
+pub fn get_metadata_cstr<'a>(
     buffer: &'a mut [MaybeUninit<u8>],
     path: &CStr,
     request: AttributeSet,
@@ -49,11 +49,11 @@ pub fn get_file_metadata_cstr<'a>(
 }
 
 /// Gets metadata for a single file using a file descriptor.
-pub fn get_file_metadata_fd<'a, F: AsFd>(
-    buffer: &'a mut [MaybeUninit<u8>],
+pub fn get_metadata_fd<F: AsFd>(
+    buffer: &mut [MaybeUninit<u8>],
     fd: F,
     request: AttributeSet,
-) -> io::Result<Metadata<'a>> {
+) -> io::Result<Metadata<'_>> {
     let aligned_buffer = ensure_alignment(buffer)?;
     let borrowed_fd: BorrowedFd = fd.as_fd();
     let raw_fd = borrowed_fd.as_raw_fd();
@@ -179,30 +179,6 @@ unsafe fn read_u32_from_uninit(slice: &[MaybeUninit<u8>]) -> Option<u32> {
         ]
     };
     Some(u32::from_ne_bytes(bytes))
-}
-
-fn resolve_attrref_to_cstr(
-    attr_ref: libc::attrreference_t,
-    data_after_ref: &[u8],
-) -> Option<&CStr> {
-    let offset = usize::try_from(attr_ref.attr_dataoffset).ok()?;
-    // The offset is from the start of the attr_ref, but we only have the data after it
-    let offset = offset.checked_sub(size_of::<libc::attrreference_t>())?;
-    let size = usize::try_from(attr_ref.attr_length).ok()?;
-
-    let str_including_nul = data_after_ref.get(offset..)?.get(..size)?;
-    CStr::from_bytes_with_nul(str_including_nul).ok()
-}
-
-fn resolve_attrref_to_bytes(
-    attr_ref: libc::attrreference_t,
-    data_after_ref: &[u8],
-) -> Option<&[u8]> {
-    let offset = usize::try_from(attr_ref.attr_dataoffset).ok()?;
-    // The offset is from the start of the attr_ref, but we only have the data after it
-    let offset = offset.checked_sub(size_of::<libc::attrreference_t>())?;
-    let size = usize::try_from(attr_ref.attr_length).ok()?;
-    data_after_ref.get(offset..)?.get(..size)
 }
 
 fn convert_returned_attrs(returned: &libc::attribute_set_t) -> AttributeSet {
@@ -334,6 +310,5 @@ fn path_to_cstring(path: &Path) -> io::Result<std::ffi::CString> {
     use std::os::unix::ffi::OsStrExt;
 
     let bytes = path.as_os_str().as_bytes();
-    std::ffi::CString::new(bytes)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path contains null bytes"))
+    std::ffi::CString::new(bytes).map_err(Into::into)
 }

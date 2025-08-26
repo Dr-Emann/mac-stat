@@ -1,4 +1,4 @@
-use mac_stat::{attr, get_file_metadata};
+use mac_stat::{attr, get_metadata};
 use std::env;
 use std::mem::MaybeUninit;
 
@@ -24,7 +24,7 @@ fn main() -> std::io::Result<()> {
         | attr::common::GROUP_ID;
 
     // Get the file metadata
-    let metadata = get_file_metadata(&mut buffer[..], file_path, request)?;
+    let metadata = get_metadata(&mut buffer[..], file_path, request)?;
 
     // Display the information
     println!("File information for: {}", file_path);

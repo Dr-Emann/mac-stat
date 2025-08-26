@@ -1,4 +1,4 @@
-use mac_stat::{attr, get_file_metadata};
+use mac_stat::{attr, get_metadata};
 use std::env;
 use std::mem::MaybeUninit;
 use std::time::Instant;
@@ -25,7 +25,7 @@ fn main() -> std::io::Result<()> {
 
     let start = Instant::now();
     for i in 0..1000 {
-        let _metadata = get_file_metadata(&mut buffer, file_path, request)?;
+        let _metadata = get_metadata(&mut buffer, file_path, request)?;
         if i % 100 == 0 {
             print!(".");
         }
@@ -38,7 +38,7 @@ fn main() -> std::io::Result<()> {
     let start = Instant::now();
     for i in 0..1000 {
         let mut new_buffer = [MaybeUninit::<u8>::uninit(); 4096];
-        let _metadata = get_file_metadata(&mut new_buffer, file_path, request)?;
+        let _metadata = get_metadata(&mut new_buffer, file_path, request)?;
         if i % 100 == 0 {
             print!(".");
         }

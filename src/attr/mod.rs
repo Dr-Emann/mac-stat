@@ -52,9 +52,18 @@ pub mod file;
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AttributeKind(AttributeKindInner);
 
-/// Internal attribute enum - not part of the public API.
+// Internal AttributeKind representation.
+// *NOTE*: It is extremely important that the order of the variants in this enum match the order of
+// attributes described in the `getattrlist` man page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum AttributeKindInner {
+    /// Error code for directory entry processing.
+    ///
+    /// When used with getattrlistbulk, this provides error information for individual
+    /// directory entries. If non-zero, indicates an error occurred while processing
+    /// this particular entry. Only available with getattrlistbulk operations.
+    Error,
+
     // Common attributes (work for files and directories)
     /// The name of the file system object.
     ///
@@ -73,34 +82,42 @@ pub(crate) enum AttributeKindInner {
     /// Equivalent to the f_fsid field of the statfs structure returned by statfs(2).
     FilesystemId,
 
-    /// Identifies the type of file system object. The values are taken from enum vtype
-    /// in <sys/vnode.h>.
+    /// Identifies the type of file system object.
+    ///
+    /// The values are taken from enum vtype in <sys/vnode.h>.
     ObjectType,
 
-    /// Identifies the type of file system containing the object. The values are taken
-    /// from enum vtagtype in <sys/vnode.h>.
+    /// Identifies the type of file system containing the object.
+    ///
+    /// The values are taken from enum vtagtype in <sys/vnode.h>.
     ObjectTag,
 
+    // ATTR_CMN_OBJID is deprecated starting with macOS 10.13. Use LinkId instead.
+    // ObjectId,
     /// A structure that uniquely and persistently identifies the file system object
-    /// within its volume; persistence implies that this attribute is unaffected by
-    /// mount/unmount operations on the volume.
+    /// within its volume.
+    ///
+    /// Persistence implies that this attribute is unaffected by mount/unmount
+    /// operations on the volume.
     PermanentObjectId,
 
     /// A structure that uniquely identifies the parent directory of the file system
-    /// object within a mounted volume, for the duration of the volume mount. If a file
-    /// system object is hard linked from multiple directories, the parent directory
+    /// object within a mounted volume, for the duration of the volume mount.
+    ///
+    /// If a file system object is hard linked from multiple directories, the parent directory
     /// returned for this attribute is non-deterministic.
     ParentObjectId,
 
-    /// (read/write) A text encoding hint for the file system object's name. It is
-    /// included to facilitate the lossless round trip conversion of names between
+    /// A text encoding hint for the file system object's name.
+    ///
+    /// It is included to facilitate the lossless round trip conversion of names between
     /// Unicode and traditional Mac OS script encodings.
     Script,
 
-    /// (read/write) The time that the file system object was created.
+    /// The time that the file system object was created.
     CreationTime,
 
-    /// (read/write) The time that the file system object was last modified.
+    /// The time that the file system object was last modified.
     ///
     /// Equivalent to the st_mtimespec field of the stat structure returned by stat(2).
     ModificationTime,
@@ -110,45 +127,61 @@ pub(crate) enum AttributeKindInner {
     /// Equivalent to the st_ctimespec field of the stat structure returned by stat(2).
     ChangeTime,
 
-    /// (read/write) The time that the file system object was last accessed.
+    /// The time that the file system object was last accessed.
     ///
     /// Equivalent to the st_atimespec field of the stat structure returned by stat(2).
     AccessTime,
 
-    /// (read/write) The time that the file system object was last backed up.
+    /// The time that the file system object was last backed up.
     ///
     /// This value is for use by backup utilities. The file system stores but does not
     /// interpret the value.
     BackupTime,
 
-    /// (read/write) 32 bytes of data for use by the Finder.
+    /// 32 bytes of data for use by the Finder.
     ///
     /// Equivalent to the concatenation of a FileInfo structure and an ExtendedFileInfo
     /// structure (or, for directories, a FolderInfo structure and an ExtendedFolderInfo
     /// structure). This attribute is not byte swapped by the file system.
     FinderInfo,
 
-    /// (read/write) The owner of the file system object.
+    /// The owner of the file system object.
     ///
     /// Equivalent to the st_uid field of the stat structure returned by stat(2).
     OwnerId,
 
-    /// (read/write) The group of the file system object.
+    /// The group of the file system object.
     ///
     /// Equivalent to the st_gid field of the stat structure returned by stat(2).
     GroupId,
 
-    /// (read/write) The access permissions of the file system object.
+    /// The access permissions of the file system object.
     ///
     /// Equivalent to the st_mode field of the stat structure returned by stat(2).
     /// Only the permission bits of st_mode are valid; other bits should be ignored.
     Permissions,
 
-    /// (read/write) File flags.
+    /// File flags.
     ///
     /// Equivalent to the st_flags field of the stat structure returned by stat(2).
     /// For more information about these flags, see chflags(2).
     Flags,
+
+    /// A non-zero monotonically increasing generation count for this file system object.
+    ///
+    /// The generation count tracks the number of times the data in a file system object has
+    /// been modified. No meaning can be implied from its value. A generation count value of
+    /// 0 is invalid and cannot be used to determine data change. The generation count is
+    /// invalid while a file is mmap'ed.
+    GenerationCount,
+
+    /// The document id.
+    ///
+    /// The document id is a value assigned by the kernel to a document
+    /// (which can be a file or directory) and is used to track the data regardless of
+    /// where it gets moved. The document id survives safe saves; i.e it is sticky to the
+    /// path it was assigned to. A document id of 0 is invalid.
+    DocumentId,
 
     /// The effective permissions of the current user for this file system object.
     ///
@@ -156,20 +189,16 @@ pub(crate) enum AttributeKindInner {
     /// write, and execute permission using R_OK, W_OK, and X_OK, respectively.
     UserAccess,
 
-    /// Error code for directory entry processing.
-    ///
-    /// When used with getattrlistbulk, this provides error information for individual
-    /// directory entries. If non-zero, indicates an error occurred while processing
-    /// this particular entry. Only available with getattrlistbulk operations.
-    Error,
-
+    // TODO:
+    // ExtendedSecurity,
     /// A GUID of the owner of the file system object. Analogous to [`OwnerId`].
-    Uuid,
+    OwnerUuid,
 
     /// A GUID of the group to which the file system object belongs. Analogous to [`GroupId`].
     GroupUuid,
 
     /// A unique identifier for the file system object within its mounted volume.
+    ///
     /// Equivalent to st_ino field of the stat structure returned by stat(2).
     FileId,
 
@@ -188,56 +217,6 @@ pub(crate) enum AttributeKindInner {
 
     /// The file or directory's data protection class.
     DataProtectFlags,
-
-    // Extended common attributes (enabled by FSOPT_ATTR_CMN_EXTENDED)
-    /// A non-zero monotonically increasing generation count for this file system object.
-    /// The generation count tracks the number of times the data in a file system object has
-    /// been modified. No meaning can be implied from its value. A generation count value of
-    /// 0 is invalid and cannot be used to determine data change. The generation count is
-    /// invalid while a file is mmap'ed.
-    GenerationCount,
-
-    /// The document id. The document id is a value assigned by the kernel to a document
-    /// (which can be a file or directory) and is used to track the data regardless of
-    /// where it gets moved. The document id survives safe saves; i.e it is sticky to the
-    /// path it was assigned to. A document id of 0 is invalid.
-    DocumentId,
-
-    // File-specific attributes
-    /// The number of hard links to this file. Equivalent to the st_nlink field
-    /// of the stat structure returned by stat(2).
-    LinkCount,
-
-    /// The total number of bytes in all forks of the file (the logical size).
-    TotalSize,
-
-    /// A count of the bytes on disk used by all of the file's forks (the physical size).
-    AllocationSize,
-
-    /// The optimal block size when reading or writing this file's data.
-    OptimalBlockSize,
-
-    /// The allocation clump size for this file, in bytes.
-    ///
-    /// As the file is extended, the file system will attempt to allocate this much
-    /// space each time in order to reduce fragmentation. This value applies to the data fork.
-    ClumpSize,
-
-    /// (read/write) The device type for a special device file. Equivalent to the st_rdev
-    /// field of the stat structure returned by stat(2).
-    DeviceType,
-
-    /// The length of the data fork in bytes (the logical size).
-    DataLength,
-
-    /// A count of the bytes on disk used by the data fork (the physical size).
-    DataAllocationSize,
-
-    /// The length of the resource fork in bytes (the logical size).
-    ResourceLength,
-
-    /// A count of the bytes on disk used by the resource fork (the physical size).
-    ResourceAllocationSize,
 
     // Directory-specific attributes
     /// The number of hard links to the directory; this does not include the historical
@@ -262,6 +241,56 @@ pub(crate) enum AttributeKindInner {
 
     /// The length of the directory in bytes (the logical size).
     DirDataLength,
+
+    // File-specific attributes
+    /// The number of hard links to this file. Equivalent to the st_nlink field
+    /// of the stat structure returned by stat(2).
+    FileLinkCount,
+
+    /// The total number of bytes in all forks of the file (the logical size).
+    FileTotalSize,
+
+    /// A count of the bytes on disk used by all of the file's forks (the physical size).
+    FileAllocationSize,
+
+    /// The optimal block size when reading or writing this file's data.
+    FileIoBlockSize,
+
+    /// The allocation clump size for this file, in bytes.
+    ///
+    /// As the file is extended, the file system will attempt to allocate this much
+    /// space each time in order to reduce fragmentation. This value applies to the data fork.
+    FileClumpSize,
+
+    /// (read/write) The device type for a special device file. Equivalent to the st_rdev
+    /// field of the stat structure returned by stat(2).
+    FileDevType,
+
+    // Clients should ignore this value, new volume format implementation should not support this attribute"
+    // FileFileType
+
+    // No built-in file systems on Mac OS X
+    // currently support forks other than the data and resource fork.
+    // FileForkCount,
+    // FileForkList,
+    /// The length of the data fork in bytes (the logical size).
+    FileDataLength,
+
+    /// A count of the bytes on disk used by the data fork (the physical size).
+    FileDataAllocationSize,
+
+    // This attributes exists for compatibility reasons.
+    // New clients should not use this attribute
+    // ATTR_FILE_DATAEXTENTS
+    /// The length of the resource fork in bytes (the logical size).
+    FileResourceLength,
+
+    /// A count of the bytes on disk used by the resource fork (the physical size).
+    ResourceAllocationSize,
+
+    // This attributes exists for compatibility reasons.
+    // New clients should not use this attribute
+    // ATTR_FILE_RSRCEXTENTS
 
     // Extended Common Attributes
     /// Mount-relative path of the file system object.
@@ -449,7 +478,7 @@ impl AttributeKind {
                 let error = split_off_read::<u32>(buf)?;
                 dst.error.write(error);
             }
-            AttributeKindInner::Uuid => {
+            AttributeKindInner::OwnerUuid => {
                 let uuid = split_off_read::<u128>(buf)?;
                 dst.uuid.write(uuid);
             }
@@ -486,40 +515,40 @@ impl AttributeKind {
                 let doc_id = split_off_read::<u32>(buf)?;
                 dst.document_id.write(doc_id);
             }
-            AttributeKindInner::LinkCount => {
+            AttributeKindInner::FileLinkCount => {
                 // LinkCount is not currently included in Metadata
                 // TODO: Add link_count field to Metadata for file hard link count
                 split_off_read::<u32>(buf)?; // Consume the data to keep parsing aligned
             }
-            AttributeKindInner::TotalSize => {
+            AttributeKindInner::FileTotalSize => {
                 let size = split_off_read::<libc::off_t>(buf)?;
                 dst.total_size.write(size as u64);
             }
-            AttributeKindInner::AllocationSize => {
+            AttributeKindInner::FileAllocationSize => {
                 let size = split_off_read::<libc::off_t>(buf)?;
                 dst.allocation_size.write(size as u64);
             }
-            AttributeKindInner::OptimalBlockSize => {
+            AttributeKindInner::FileIoBlockSize => {
                 let block_size = split_off_read::<u32>(buf)?;
                 dst.optimal_block_size.write(block_size);
             }
-            AttributeKindInner::ClumpSize => {
+            AttributeKindInner::FileClumpSize => {
                 let clump_size = split_off_read::<u32>(buf)?;
                 dst.clump_size.write(clump_size);
             }
-            AttributeKindInner::DeviceType => {
+            AttributeKindInner::FileDevType => {
                 let dev_type = split_off_read::<u32>(buf)?;
                 dst.device_type.write(dev_type);
             }
-            AttributeKindInner::DataLength => {
+            AttributeKindInner::FileDataLength => {
                 let length = split_off_read::<libc::off_t>(buf)?;
                 dst.data_length.write(length as u64);
             }
-            AttributeKindInner::DataAllocationSize => {
+            AttributeKindInner::FileDataAllocationSize => {
                 let size = split_off_read::<libc::off_t>(buf)?;
                 dst.data_allocation_size.write(size as u64);
             }
-            AttributeKindInner::ResourceLength => {
+            AttributeKindInner::FileResourceLength => {
                 let length = split_off_read::<libc::off_t>(buf)?;
                 dst.resource_length.write(length as u64);
             }
@@ -1510,7 +1539,7 @@ mod tests {
         let set = common::CHANGE_TIME | common::NAME | file::TOTAL_SIZE;
         let debug_str = format!("{:?}", set);
         // Should be sorted by enum discriminant value (Name=0, ChangeTime=10, TotalSize=30)
-        assert_eq!(debug_str, "Name | ChangeTime | TotalSize");
+        assert_eq!(debug_str, "Name | ChangeTime | FileTotalSize");
     }
 
     #[test]

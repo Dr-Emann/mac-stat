@@ -1,4 +1,4 @@
-use mac_stat::{attr, get_file_metadata_cstr};
+use mac_stat::{attr, get_metadata_cstr};
 use std::env;
 use std::ffi::CString;
 use std::mem::MaybeUninit;
@@ -23,7 +23,7 @@ fn main() -> std::io::Result<()> {
         | attr::common::FILE_ID;
 
     // Use the CStr version for maximum performance
-    let metadata = get_file_metadata_cstr(&mut buffer, &path_cstr, request)?;
+    let metadata = get_metadata_cstr(&mut buffer, &path_cstr, request)?;
 
     println!("Using CStr interface for maximum performance:");
     println!("─────────────────────────────────────────────");

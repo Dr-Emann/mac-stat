@@ -69,7 +69,7 @@ pub const USER_ACCESS: AttributeKind = AttributeKind::new(AttributeKindInner::Us
 pub const ERROR: AttributeKind = AttributeKind::new(AttributeKindInner::Error);
 
 /// A GUID of the owner of the file system object.
-pub const UUID: AttributeKind = AttributeKind::new(AttributeKindInner::Uuid);
+pub const UUID: AttributeKind = AttributeKind::new(AttributeKindInner::OwnerUuid);
 
 /// A GUID of the group to which the file system object belongs.
 pub const GROUP_UUID: AttributeKind = AttributeKind::new(AttributeKindInner::GroupUuid);
