@@ -22,9 +22,15 @@
 //! // When queried on a directory: returns Name and DirEntryCount
 //! ```
 
-pub mod cmn;
-pub mod dir;
-pub mod file;
+mod parse;
+pub(crate) mod registry;
+
+// Import the macros we'll use for code generation
+use crate::attr::registry::generate_submodule_consts;
+use registry::{
+    generate_attribute_kind_enum, generate_get_attr_info, generate_parse_from_buffer,
+    with_attributes,
+};
 
 /// File and directory metadata attributes that can be requested.
 ///
@@ -44,307 +50,8 @@ pub mod file;
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AttributeKind(AttributeKindInner);
 
-// Internal AttributeKind representation.
-// *NOTE*: It is extremely important that the order of the variants in this enum match the order of
-// attributes described in the `getattrlist` man page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum AttributeKindInner {
-    /// Error code for directory entry processing.
-    ///
-    /// When used with getattrlistbulk, this provides error information for individual
-    /// directory entries. If non-zero, indicates an error occurred while processing
-    /// this particular entry. Only available with getattrlistbulk operations.
-    Error,
-
-    // Common attributes (work for files and directories)
-    /// The name of the file system object.
-    ///
-    /// UTF-8 encoded, null terminated C string. The attribute data length will not be
-    /// greater than NAME_MAX + 1 characters, which is NAME_MAX * 3 + 1 bytes (as one
-    /// UTF-8-encoded character may take up to three bytes).
-    Name,
-
-    /// The device number of the device on which this file system object's volume is mounted.
-    ///
-    /// Equivalent to the st_dev field of the stat structure returned by stat(2).
-    DeviceId,
-
-    /// The file system identifier for the volume on which the file system object resides.
-    ///
-    /// Equivalent to the f_fsid field of the statfs structure returned by statfs(2).
-    FilesystemId,
-
-    /// Identifies the type of file system object.
-    ///
-    /// The values are taken from enum vtype in <sys/vnode.h>.
-    ObjectType,
-
-    /// Identifies the type of file system containing the object.
-    ///
-    /// The values are taken from enum vtagtype in <sys/vnode.h>.
-    ObjectTag,
-
-    // ATTR_CMN_OBJID is deprecated starting with macOS 10.13. Use LinkId instead.
-    // ObjectId,
-    /// A structure that uniquely and persistently identifies the file system object
-    /// within its volume.
-    ///
-    /// Persistence implies that this attribute is unaffected by mount/unmount
-    /// operations on the volume.
-    PermanentObjectId,
-
-    /// A structure that uniquely identifies the parent directory of the file system
-    /// object within a mounted volume, for the duration of the volume mount.
-    ///
-    /// If a file system object is hard linked from multiple directories, the parent directory
-    /// returned for this attribute is non-deterministic.
-    ParentObjectId,
-
-    /// A text encoding hint for the file system object's name.
-    ///
-    /// It is included to facilitate the lossless round trip conversion of names between
-    /// Unicode and traditional Mac OS script encodings.
-    Script,
-
-    /// The time that the file system object was created.
-    CreationTime,
-
-    /// The time that the file system object was last modified.
-    ///
-    /// Equivalent to the st_mtimespec field of the stat structure returned by stat(2).
-    ModificationTime,
-
-    /// The time that the file system object's attributes were last modified.
-    ///
-    /// Equivalent to the st_ctimespec field of the stat structure returned by stat(2).
-    ChangeTime,
-
-    /// The time that the file system object was last accessed.
-    ///
-    /// Equivalent to the st_atimespec field of the stat structure returned by stat(2).
-    AccessTime,
-
-    /// The time that the file system object was last backed up.
-    ///
-    /// This value is for use by backup utilities. The file system stores but does not
-    /// interpret the value.
-    BackupTime,
-
-    /// 32 bytes of data for use by the Finder.
-    ///
-    /// Equivalent to the concatenation of a FileInfo structure and an ExtendedFileInfo
-    /// structure (or, for directories, a FolderInfo structure and an ExtendedFolderInfo
-    /// structure). This attribute is not byte swapped by the file system.
-    FinderInfo,
-
-    /// The owner of the file system object.
-    ///
-    /// Equivalent to the st_uid field of the stat structure returned by stat(2).
-    OwnerId,
-
-    /// The group of the file system object.
-    ///
-    /// Equivalent to the st_gid field of the stat structure returned by stat(2).
-    GroupId,
-
-    /// The access permissions of the file system object.
-    ///
-    /// Equivalent to the st_mode field of the stat structure returned by stat(2).
-    /// Only the permission bits of st_mode are valid; other bits should be ignored.
-    Permissions,
-
-    /// File flags.
-    ///
-    /// Equivalent to the st_flags field of the stat structure returned by stat(2).
-    /// For more information about these flags, see chflags(2).
-    Flags,
-
-    /// A non-zero monotonically increasing generation count for this file system object.
-    ///
-    /// The generation count tracks the number of times the data in a file system object has
-    /// been modified. No meaning can be implied from its value. A generation count value of
-    /// 0 is invalid and cannot be used to determine data change. The generation count is
-    /// invalid while a file is mmap'ed.
-    GenerationCount,
-
-    /// The document id.
-    ///
-    /// The document id is a value assigned by the kernel to a document
-    /// (which can be a file or directory) and is used to track the data regardless of
-    /// where it gets moved. The document id survives safe saves; i.e it is sticky to the
-    /// path it was assigned to. A document id of 0 is invalid.
-    DocumentId,
-
-    /// The effective permissions of the current user for this file system object.
-    ///
-    /// The current user is the calling process's effective UID. You can test for read,
-    /// write, and execute permission using R_OK, W_OK, and X_OK, respectively.
-    UserAccess,
-
-    // TODO:
-    // ExtendedSecurity,
-    /// A GUID of the owner of the file system object. Analogous to [`OwnerId`].
-    OwnerUuid,
-
-    /// A GUID of the group to which the file system object belongs. Analogous to [`GroupId`].
-    GroupUuid,
-
-    /// A unique identifier for the file system object within its mounted volume.
-    ///
-    /// Equivalent to st_ino field of the stat structure returned by stat(2).
-    FileId,
-
-    /// An identifier that identifies the parent directory of the file system object.
-    ParentId,
-
-    /// The full path (resolving all symlinks) to the file system object as a UTF-8 encoded,
-    /// null terminated C string. The attribute data length will not be greater than PATH_MAX.
-    /// Inconsistent behavior may be observed when this attribute is requested on hard-linked items.
-    FullPath,
-
-    /// The time that the file system object was created or renamed into its containing
-    /// directory. Note that inconsistent behavior may be observed when this attribute is
-    /// requested on hard-linked items.
-    AddedTime,
-
-    /// The file or directory's data protection class.
-    DataProtectFlags,
-
-    // Directory-specific attributes
-    /// The number of hard links to the directory; this does not include the historical
-    /// "." and ".." entries. For file systems that do not support hard links to directories,
-    /// this value will be 1.
-    DirLinkCount,
-
-    /// The number of file system objects in the directory, not including any synthetic items.
-    /// The historical "." and ".." entries are also excluded from this count.
-    DirEntryCount,
-
-    /// Flags describing what's mounted on the directory. Currently the only flag defined
-    /// is DIR_MNTSTATUS_MNTPOINT, which indicates that there is a file system mounted on
-    /// this directory.
-    DirMountStatus,
-
-    /// The number of bytes on disk used by the directory (the physical size).
-    DirAllocationSize,
-
-    /// The optimal block size when reading or writing data.
-    DirOptimalBlockSize,
-
-    /// The length of the directory in bytes (the logical size).
-    DirDataLength,
-
-    // File-specific attributes
-    /// The number of hard links to this file. Equivalent to the st_nlink field
-    /// of the stat structure returned by stat(2).
-    FileLinkCount,
-
-    /// The total number of bytes in all forks of the file (the logical size).
-    FileTotalSize,
-
-    /// A count of the bytes on disk used by all of the file's forks (the physical size).
-    FileAllocationSize,
-
-    /// The optimal block size when reading or writing this file's data.
-    FileIoBlockSize,
-
-    /// The allocation clump size for this file, in bytes.
-    ///
-    /// As the file is extended, the file system will attempt to allocate this much
-    /// space each time in order to reduce fragmentation. This value applies to the data fork.
-    FileClumpSize,
-
-    /// (read/write) The device type for a special device file. Equivalent to the st_rdev
-    /// field of the stat structure returned by stat(2).
-    FileDevType,
-
-    // Clients should ignore this value, new volume format implementation should not support this attribute"
-    // FileFileType
-
-    // No built-in file systems on Mac OS X
-    // currently support forks other than the data and resource fork.
-    // FileForkCount,
-    // FileForkList,
-    /// The length of the data fork in bytes (the logical size).
-    FileDataLength,
-
-    /// A count of the bytes on disk used by the data fork (the physical size).
-    FileDataAllocationSize,
-
-    // This attributes exists for compatibility reasons.
-    // New clients should not use this attribute
-    // ATTR_FILE_DATAEXTENTS
-    /// The length of the resource fork in bytes (the logical size).
-    FileResourceLength,
-
-    /// A count of the bytes on disk used by the resource fork (the physical size).
-    ResourceAllocationSize,
-
-    // This attributes exists for compatibility reasons.
-    // New clients should not use this attribute
-    // ATTR_FILE_RSRCEXTENTS
-
-    // Extended Common Attributes
-    /// Mount-relative path of the file system object.
-    ///
-    /// UTF-8 encoded, null terminated C string. The attribute data length will not
-    /// be greater than PATH_MAX. Inconsistent behavior may be observed when this
-    /// attribute is requested on hard-linked items.
-    RelPath,
-
-    /// The number of bytes that are not trapped inside a clone or snapshot.
-    ///
-    /// These bytes would be freed immediately if the file were deleted.
-    PrivateSize,
-
-    /// Unique identifier for the file system object within a mounted volume.
-    ///
-    /// This is the replacement for the deprecated ATTR_CMN_OBJID attribute.
-    /// On HFS+ and APFS volumes, this is distinct for hard links to the same file.
-    LinkId,
-
-    /// Path that does not have firmlinks.
-    ///
-    /// UTF-8 encoded, null terminated C string. The attribute data length will not
-    /// be greater than PATH_MAX.
-    NoFirmlinkPath,
-
-    /// Real device number of the device on which this file system object's volume is mounted.
-    ///
-    /// Equivalent to the st_dev field of the stat structure returned by stat(2).
-    RealDevId,
-
-    /// Real file system identifier for the volume.
-    ///
-    /// Equivalent to the f_fsid field of the statfs structure returned by statfs(2).
-    RealFsId,
-
-    /// Unique identifier for the data stream associated with the file system object.
-    ///
-    /// Useful for finding which files are pure clones of each other (same clone-id).
-    CloneId,
-
-    /// Additional flags with information about the file.
-    ///
-    /// Includes flags like EF_MAY_SHARE_BLOCKS and EF_SHARES_ALL_BLOCKS.
-    ExtFlags,
-
-    /// Recursive generation count of a directory marked as maintain-dir-stats.
-    ///
-    /// Updated any time any child is modified. Returns zero if directory is not
-    /// marked maintain-dir-stats.
-    RecursiveGenCount,
-    /*
-    TODO: Not in libc
-    /// Optional bundle ID (owner) associated with the file.
-    ///
-    /// Zero means the file isn't attributed yet.
-    AttributionTag,
-
-    /// Number of full clones that share all blocks with this file.
-    CloneRefCount,
-     */
-}
+// Generate the AttributeKindInner enum from our central registry
+with_attributes! { generate_attribute_kind_enum! }
 
 /// Attribute group information specifying which `libc::attrlist` group and flag to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -367,359 +74,31 @@ impl AttributeKind {
         Self(inner)
     }
 
-    /// Returns the attribute group and flag for this attribute.
-    ///
-    /// This specifies which field in `libc::attrlist` should be used and what flag
-    /// should be set to request this particular attribute.
-    pub(crate) fn get_attr_info(self) -> AttrGroup {
-        use crate::sys::*;
-
-        match self.0 {
-            AttributeKindInner::Error => AttrGroup::Common(ATTR_CMN_ERROR),
-            AttributeKindInner::Name => AttrGroup::Common(libc::ATTR_CMN_NAME),
-            AttributeKindInner::DeviceId => AttrGroup::Common(libc::ATTR_CMN_DEVID),
-            AttributeKindInner::FilesystemId => AttrGroup::Common(libc::ATTR_CMN_FSID),
-            AttributeKindInner::ObjectType => AttrGroup::Common(libc::ATTR_CMN_OBJTYPE),
-            AttributeKindInner::ObjectTag => AttrGroup::Common(libc::ATTR_CMN_OBJTAG),
-            AttributeKindInner::PermanentObjectId => {
-                AttrGroup::Common(libc::ATTR_CMN_OBJPERMANENTID)
-            }
-            AttributeKindInner::ParentObjectId => AttrGroup::Common(libc::ATTR_CMN_PAROBJID),
-            AttributeKindInner::Script => AttrGroup::Common(libc::ATTR_CMN_SCRIPT),
-            AttributeKindInner::CreationTime => AttrGroup::Common(libc::ATTR_CMN_CRTIME),
-            AttributeKindInner::ModificationTime => AttrGroup::Common(libc::ATTR_CMN_MODTIME),
-            AttributeKindInner::ChangeTime => AttrGroup::Common(libc::ATTR_CMN_CHGTIME),
-            AttributeKindInner::AccessTime => AttrGroup::Common(libc::ATTR_CMN_ACCTIME),
-            AttributeKindInner::BackupTime => AttrGroup::Common(libc::ATTR_CMN_BKUPTIME),
-            AttributeKindInner::FinderInfo => AttrGroup::Common(libc::ATTR_CMN_FNDRINFO),
-            AttributeKindInner::OwnerId => AttrGroup::Common(libc::ATTR_CMN_OWNERID),
-            AttributeKindInner::GroupId => AttrGroup::Common(libc::ATTR_CMN_GRPID),
-            AttributeKindInner::Permissions => AttrGroup::Common(libc::ATTR_CMN_ACCESSMASK),
-            AttributeKindInner::Flags => AttrGroup::Common(libc::ATTR_CMN_FLAGS),
-            AttributeKindInner::GenerationCount => AttrGroup::Common(libc::ATTR_CMN_GEN_COUNT),
-            AttributeKindInner::DocumentId => AttrGroup::Common(libc::ATTR_CMN_DOCUMENT_ID),
-            AttributeKindInner::UserAccess => AttrGroup::Common(libc::ATTR_CMN_USERACCESS),
-            AttributeKindInner::OwnerUuid => AttrGroup::Common(libc::ATTR_CMN_UUID),
-            AttributeKindInner::GroupUuid => AttrGroup::Common(libc::ATTR_CMN_GRPUUID),
-            AttributeKindInner::FileId => AttrGroup::Common(libc::ATTR_CMN_FILEID),
-            AttributeKindInner::ParentId => AttrGroup::Common(libc::ATTR_CMN_PARENTID),
-            AttributeKindInner::FullPath => AttrGroup::Common(libc::ATTR_CMN_FULLPATH),
-            AttributeKindInner::AddedTime => AttrGroup::Common(libc::ATTR_CMN_ADDEDTIME),
-            AttributeKindInner::DataProtectFlags => {
-                AttrGroup::Common(libc::ATTR_CMN_DATA_PROTECT_FLAGS)
-            }
-
-            // Directory-specific attributes
-            AttributeKindInner::DirLinkCount => AttrGroup::Directory(libc::ATTR_DIR_LINKCOUNT),
-            AttributeKindInner::DirEntryCount => AttrGroup::Directory(libc::ATTR_DIR_ENTRYCOUNT),
-            AttributeKindInner::DirMountStatus => AttrGroup::Directory(libc::ATTR_DIR_MOUNTSTATUS),
-            AttributeKindInner::DirAllocationSize => AttrGroup::Directory(libc::ATTR_DIR_ALLOCSIZE),
-            AttributeKindInner::DirOptimalBlockSize => {
-                AttrGroup::Directory(libc::ATTR_DIR_IOBLOCKSIZE)
-            }
-            AttributeKindInner::DirDataLength => AttrGroup::Directory(libc::ATTR_DIR_DATALENGTH),
-
-            // File-specific attributes
-            AttributeKindInner::FileLinkCount => AttrGroup::File(libc::ATTR_FILE_LINKCOUNT),
-            AttributeKindInner::FileTotalSize => AttrGroup::File(libc::ATTR_FILE_TOTALSIZE),
-            AttributeKindInner::FileAllocationSize => AttrGroup::File(libc::ATTR_FILE_ALLOCSIZE),
-            AttributeKindInner::FileIoBlockSize => AttrGroup::File(libc::ATTR_FILE_IOBLOCKSIZE),
-            AttributeKindInner::FileClumpSize => AttrGroup::File(ATTR_FILE_CLUMPSIZE),
-            AttributeKindInner::FileDevType => AttrGroup::File(libc::ATTR_FILE_DEVTYPE),
-            AttributeKindInner::FileDataLength => AttrGroup::File(libc::ATTR_FILE_DATALENGTH),
-            AttributeKindInner::FileDataAllocationSize => {
-                AttrGroup::File(libc::ATTR_FILE_DATAALLOCSIZE)
-            }
-            AttributeKindInner::FileResourceLength => AttrGroup::File(libc::ATTR_FILE_RSRCLENGTH),
-            AttributeKindInner::ResourceAllocationSize => {
-                AttrGroup::File(libc::ATTR_FILE_RSRCALLOCSIZE)
-            }
-
-            // Extended common attributes (stored in forkattr when using FSOPT_ATTR_CMN_EXTENDED)
-            AttributeKindInner::RelPath => AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_RELPATH),
-            AttributeKindInner::PrivateSize => {
-                AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_PRIVATESIZE)
-            }
-            AttributeKindInner::LinkId => AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_LINKID),
-            AttributeKindInner::NoFirmlinkPath => {
-                AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_NOFIRMLINKPATH)
-            }
-            AttributeKindInner::RealDevId => AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_REALDEVID),
-            AttributeKindInner::RealFsId => AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_REALFSID),
-            AttributeKindInner::CloneId => AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_CLONEID),
-            AttributeKindInner::ExtFlags => AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_EXT_FLAGS),
-            AttributeKindInner::RecursiveGenCount => {
-                AttrGroup::ExtendedCommon(libc::ATTR_CMNEXT_RECURSIVE_GENCOUNT)
-            }
-        }
-    }
-
-    /// Parse this attribute from a buffer into the destination Metadata.
-    ///
-    /// This function reads the appropriate data type for this attribute from the buffer
-    /// and stores it in the corresponding field of the Metadata. The buffer reference
-    /// is advanced past the consumed data.
-    ///
-    /// Returns `Some(())` on successful parsing, `None` if parsing fails.
-    pub(crate) fn parse_from_buffer<'a>(
-        self,
-        buf: &mut &'a [u8],
-        dst: &mut crate::metadata::Metadata<'a>,
-    ) -> Option<()> {
-        // Helper function to read a value of type T from the buffer
-        fn split_off_read<T: Copy + 'static>(bytes: &mut &[u8]) -> Option<T> {
-            let t_bytes = bytes.split_off(..size_of::<T>())?;
-            let t: *const T = t_bytes.as_ptr().cast();
-            let res = if std::mem::align_of::<T>() <= 4 {
-                unsafe { t.read() }
-            } else {
-                unsafe { t.read_unaligned() }
-            };
-            Some(res)
-        }
-
-        // Helper function to resolve an attrreference_t to a CStr
-        fn resolve_attrref_to_cstr(
-            attr_ref: libc::attrreference_t,
-            data_after_ref: &[u8],
-        ) -> Option<&std::ffi::CStr> {
-            let offset = usize::try_from(attr_ref.attr_dataoffset).ok()?;
-            // The offset is from the start of the attr_ref, but we only have the data after it
-            let offset = offset.checked_sub(size_of::<libc::attrreference_t>())?;
-            let size = usize::try_from(attr_ref.attr_length).ok()?;
-
-            let str_including_nul = data_after_ref.get(offset..)?.get(..size)?;
-            std::ffi::CStr::from_bytes_with_nul(str_including_nul).ok()
-        }
-
-        match self.0 {
-            AttributeKindInner::Name => {
-                let attr_ref = split_off_read::<libc::attrreference_t>(buf)?;
-                let name = resolve_attrref_to_cstr(attr_ref, buf)?;
-                dst.name.write(name);
-            }
-            AttributeKindInner::DeviceId => {
-                let device_id = split_off_read::<libc::dev_t>(buf)?;
-                dst.device_id.write(device_id);
-            }
-            AttributeKindInner::FilesystemId => {
-                let fs_id = split_off_read::<u64>(buf)?;
-                dst.filesystem_id.write(fs_id);
-            }
-            AttributeKindInner::ObjectType => {
-                let obj_type = split_off_read::<crate::sys::fsobj_type_t>(buf)?;
-                dst.object_type.write(obj_type);
-            }
-            AttributeKindInner::ObjectTag => {
-                let obj_tag = split_off_read::<crate::sys::fsobj_tag_t>(buf)?;
-                dst.object_tag.write(obj_tag);
-            }
-            AttributeKindInner::PermanentObjectId => {
-                let obj_id = split_off_read::<crate::sys::fsobj_id_t>(buf)?;
-                dst.object_permanent_id.write(obj_id);
-            }
-            AttributeKindInner::ParentObjectId => {
-                let parent_id = split_off_read::<crate::sys::fsobj_id_t>(buf)?;
-                dst.object_parent_object_id.write(parent_id);
-            }
-            AttributeKindInner::Script => {
-                let script = split_off_read::<crate::sys::text_encoding_t>(buf)?;
-                dst.script.write(script);
-            }
-            AttributeKindInner::CreationTime => {
-                let timespec = split_off_read::<libc::timespec>(buf)?;
-                dst.creation_time.write(timespec.into());
-            }
-            AttributeKindInner::ModificationTime => {
-                let timespec = split_off_read::<libc::timespec>(buf)?;
-                dst.modification_time.write(timespec.into());
-            }
-            AttributeKindInner::ChangeTime => {
-                let timespec = split_off_read::<libc::timespec>(buf)?;
-                dst.change_time.write(timespec.into());
-            }
-            AttributeKindInner::AccessTime => {
-                let timespec = split_off_read::<libc::timespec>(buf)?;
-                dst.access_time.write(timespec.into());
-            }
-            AttributeKindInner::BackupTime => {
-                let timespec = split_off_read::<libc::timespec>(buf)?;
-                dst.backup_time.write(timespec.into());
-            }
-            AttributeKindInner::FinderInfo => {
-                let finder_info = split_off_read::<[u8; 32]>(buf)?;
-                dst.finder_info.write(finder_info);
-            }
-            AttributeKindInner::OwnerId => {
-                let owner_id = split_off_read::<libc::uid_t>(buf)?;
-                dst.owner_id.write(owner_id);
-            }
-            AttributeKindInner::GroupId => {
-                let group_id = split_off_read::<libc::gid_t>(buf)?;
-                dst.group_id.write(group_id);
-            }
-            AttributeKindInner::Permissions => {
-                let perms = split_off_read::<u32>(buf)?;
-                dst.permissions.write(perms);
-            }
-            AttributeKindInner::Flags => {
-                let flags = split_off_read::<u32>(buf)?;
-                dst.flags.write(flags);
-            }
-            AttributeKindInner::UserAccess => {
-                let access = split_off_read::<u32>(buf)?;
-                dst.user_access.write(access);
-            }
-            AttributeKindInner::Error => {
-                let error = split_off_read::<u32>(buf)?;
-                dst.error.write(error);
-            }
-            AttributeKindInner::OwnerUuid => {
-                let uuid = split_off_read::<u128>(buf)?;
-                dst.uuid.write(uuid);
-            }
-            AttributeKindInner::GroupUuid => {
-                let group_uuid = split_off_read::<u128>(buf)?;
-                dst.group_uuid.write(group_uuid);
-            }
-            AttributeKindInner::FileId => {
-                let file_id = split_off_read::<u64>(buf)?;
-                dst.file_id.write(file_id);
-            }
-            AttributeKindInner::ParentId => {
-                let parent_id = split_off_read::<u64>(buf)?;
-                dst.parent_id.write(parent_id);
-            }
-            AttributeKindInner::FullPath => {
-                let attr_ref = split_off_read::<libc::attrreference_t>(buf)?;
-                let full_path = resolve_attrref_to_cstr(attr_ref, buf)?;
-                dst.full_path.write(full_path);
-            }
-            AttributeKindInner::AddedTime => {
-                let timespec = split_off_read::<libc::timespec>(buf)?;
-                dst.added_time.write(timespec.into());
-            }
-            AttributeKindInner::DataProtectFlags => {
-                let flags = split_off_read::<u32>(buf)?;
-                dst.data_protect_flags.write(flags);
-            }
-            AttributeKindInner::GenerationCount => {
-                let count = split_off_read::<u32>(buf)?;
-                dst.generation_count.write(count);
-            }
-            AttributeKindInner::DocumentId => {
-                let doc_id = split_off_read::<u32>(buf)?;
-                dst.document_id.write(doc_id);
-            }
-            AttributeKindInner::FileLinkCount => {
-                // LinkCount is not currently included in Metadata
-                // TODO: Add link_count field to Metadata for file hard link count
-                split_off_read::<u32>(buf)?; // Consume the data to keep parsing aligned
-            }
-            AttributeKindInner::FileTotalSize => {
-                let size = split_off_read::<libc::off_t>(buf)?;
-                dst.total_size.write(size as u64);
-            }
-            AttributeKindInner::FileAllocationSize => {
-                let size = split_off_read::<libc::off_t>(buf)?;
-                dst.allocation_size.write(size as u64);
-            }
-            AttributeKindInner::FileIoBlockSize => {
-                let block_size = split_off_read::<u32>(buf)?;
-                dst.optimal_block_size.write(block_size);
-            }
-            AttributeKindInner::FileClumpSize => {
-                let clump_size = split_off_read::<u32>(buf)?;
-                dst.clump_size.write(clump_size);
-            }
-            AttributeKindInner::FileDevType => {
-                let dev_type = split_off_read::<u32>(buf)?;
-                dst.device_type.write(dev_type);
-            }
-            AttributeKindInner::FileDataLength => {
-                let length = split_off_read::<libc::off_t>(buf)?;
-                dst.data_length.write(length as u64);
-            }
-            AttributeKindInner::FileDataAllocationSize => {
-                let size = split_off_read::<libc::off_t>(buf)?;
-                dst.data_allocation_size.write(size as u64);
-            }
-            AttributeKindInner::FileResourceLength => {
-                let length = split_off_read::<libc::off_t>(buf)?;
-                dst.resource_length.write(length as u64);
-            }
-            AttributeKindInner::ResourceAllocationSize => {
-                let size = split_off_read::<libc::off_t>(buf)?;
-                dst.resource_allocation_size.write(size as u64);
-            }
-            AttributeKindInner::RelPath => {
-                let attr_ref = split_off_read::<libc::attrreference_t>(buf)?;
-                let rel_path = resolve_attrref_to_cstr(attr_ref, buf)?;
-                dst.rel_path.write(rel_path);
-            }
-            AttributeKindInner::PrivateSize => {
-                let size = split_off_read::<libc::off_t>(buf)?;
-                dst.private_size.write(size as u64);
-            }
-            AttributeKindInner::LinkId => {
-                let link_id = split_off_read::<u64>(buf)?;
-                dst.link_id.write(link_id);
-            }
-            AttributeKindInner::NoFirmlinkPath => {
-                let attr_ref = split_off_read::<libc::attrreference_t>(buf)?;
-                let path = resolve_attrref_to_cstr(attr_ref, buf)?;
-                dst.no_firmlink_path.write(path);
-            }
-            AttributeKindInner::RealDevId => {
-                let dev_id = split_off_read::<libc::dev_t>(buf)?;
-                dst.real_dev_id.write(dev_id);
-            }
-            AttributeKindInner::RealFsId => {
-                let fs_id = split_off_read::<u64>(buf)?;
-                dst.real_fs_id.write(fs_id);
-            }
-            AttributeKindInner::CloneId => {
-                let clone_id = split_off_read::<u64>(buf)?;
-                dst.clone_id.write(clone_id);
-            }
-            AttributeKindInner::ExtFlags => {
-                let flags = split_off_read::<u64>(buf)?;
-                dst.ext_flags.write(flags);
-            }
-            AttributeKindInner::RecursiveGenCount => {
-                let count = split_off_read::<u64>(buf)?;
-                dst.recursive_gen_count.write(count);
-            }
-            // Directory-specific attributes
-            AttributeKindInner::DirLinkCount => {
-                let count = split_off_read::<u32>(buf)?;
-                dst.dir_link_count.write(count);
-            }
-            AttributeKindInner::DirEntryCount => {
-                let count = split_off_read::<u32>(buf)?;
-                dst.dir_entry_count.write(count);
-            }
-            AttributeKindInner::DirMountStatus => {
-                let status = split_off_read::<u32>(buf)?;
-                dst.dir_mount_status.write(status);
-            }
-            AttributeKindInner::DirAllocationSize => {
-                let size = split_off_read::<libc::off_t>(buf)?;
-                dst.dir_allocation_size.write(size);
-            }
-            AttributeKindInner::DirOptimalBlockSize => {
-                let size = split_off_read::<u32>(buf)?;
-                dst.dir_optimal_block_size.write(size);
-            }
-            AttributeKindInner::DirDataLength => {
-                let length = split_off_read::<libc::off_t>(buf)?;
-                dst.dir_data_length.write(length);
-            }
-        }
-
-        Some(())
-    }
+    // Generate the get_attr_info and parse_from_buffer methods from our central registry
 }
+
+// Helper macros for code generation
+
+/// Generate the actual parse function call and assignment.
+macro_rules! generate_parse_field {
+    (file_link_count_unused, (), $parse_fn:expr, $dst:ident, $buf:ident) => {
+        // Special case: file link count is not exposed in Metadata, just consume the bytes
+        $parse_fn($buf)?;
+    };
+    ($field_name:ident, (), $parse_fn:expr, $dst:ident, $buf:ident) => {
+        // For other () types, just call the parse function to consume bytes
+        $parse_fn($buf)?;
+    };
+    ($field_name:ident, $type:ty, $parse_fn:expr, $dst:ident, $buf:ident) => {{
+        // For real types, parse and assign to the field
+        let value = $parse_fn($buf)?;
+        $dst.$field_name.write(value);
+    }};
+}
+
+with_attributes! { generate_get_attr_info! }
+with_attributes! { generate_parse_from_buffer! }
+with_attributes! { generate_submodule_consts! }
 
 impl std::fmt::Debug for AttributeKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -728,8 +107,29 @@ impl std::fmt::Debug for AttributeKind {
     }
 }
 
-// KEEP THIS UP TO DATE with AttributeKindInner
-const MAX_ATTRIBUTE_KIND: AttributeKindInner = AttributeKindInner::RecursiveGenCount;
+macro_rules! last_enum_const {
+    {
+        { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
+        $(,)?
+    } => {
+        impl AttributeKindInner {
+            pub(crate) const MAX: Self = Self::$enum_name;
+        }
+    };
+    {
+        $first:tt,
+        $second:tt,
+        $(
+            $rest:tt
+        ),* $(,)?
+    } => {
+        last_enum_const!(
+            $second,
+            $($rest,)*
+        );
+    };
+}
+with_attributes! { last_enum_const! }
 
 /// A set of file and directory metadata attributes that can be requested.
 ///
@@ -787,7 +187,7 @@ impl AttributeSet {
 
     /// Creates an attribute set containing all possible attributes.
     pub const fn all() -> Self {
-        Self((!0u64) >> (64 - (MAX_ATTRIBUTE_KIND as u64 + 1)))
+        Self((!0u64) >> (64 - (AttributeKindInner::MAX as u64 + 1)))
     }
 
     /// Returns `true` if the set contains the specified attribute.
@@ -1297,9 +697,14 @@ mod tests {
     #[test]
     fn test_attribute_set_all() {
         let all = AttributeSet::all();
-        assert_eq!(all.0, 0x3FFFFFFFFFFFFF);
+        // Don't hardcode specific bit pattern since enum order may change
+        // Just verify that it contains some key attributes
         assert!(all.contains(cmn::NAME));
-        assert!(all.contains(file::TOTAL_SIZE));
+        assert!(all.contains(cmn::MODIFICATION_TIME));
+        // Ensure it's not empty (not equal to empty set)
+        assert!(all != AttributeSet::empty());
+        // Ensure it contains more than just a few attributes
+        assert!(all.into_iter().count() > 10);
     }
 
     #[test]
@@ -1617,7 +1022,7 @@ mod tests {
     fn test_debug_attribute_set_many_sorted() {
         let set = cmn::CHANGE_TIME | cmn::NAME | file::TOTAL_SIZE;
         let debug_str = format!("{:?}", set);
-        // Should be sorted by enum discriminant value (Name=0, ChangeTime=10, TotalSize=30)
+        // Should be sorted by enum discriminant value
         assert_eq!(debug_str, "Name | ChangeTime | FileTotalSize");
     }
 

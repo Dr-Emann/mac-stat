@@ -10,21 +10,21 @@
 use super::{AttributeKind, AttributeKindInner};
 
 /// The number of hard links to the directory.
-pub const LINK_COUNT: AttributeKind = AttributeKind::new(AttributeKindInner::DirLinkCount);
+pub const LINK_COUNT: AttributeKind = AttributeKind::new(AttributeKindInner::DIR_LINK_COUNT);
 
 /// The number of file system objects in the directory.
-pub const ENTRY_COUNT: AttributeKind = AttributeKind::new(AttributeKindInner::DirEntryCount);
+pub const ENTRY_COUNT: AttributeKind = AttributeKind::new(AttributeKindInner::DIR_ENTRY_COUNT);
 
 /// Flags describing what's mounted on the directory.
-pub const MOUNT_STATUS: AttributeKind = AttributeKind::new(AttributeKindInner::DirMountStatus);
+pub const MOUNT_STATUS: AttributeKind = AttributeKind::new(AttributeKindInner::DIR_MOUNT_STATUS);
 
 /// The number of bytes on disk used by the directory (the physical size).
 pub const ALLOCATION_SIZE: AttributeKind =
-    AttributeKind::new(AttributeKindInner::DirAllocationSize);
+    AttributeKind::new(AttributeKindInner::DIR_ALLOCATION_SIZE);
 
 /// The optimal block size when reading or writing data.
 pub const OPTIMAL_BLOCK_SIZE: AttributeKind =
-    AttributeKind::new(AttributeKindInner::DirOptimalBlockSize);
+    AttributeKind::new(AttributeKindInner::DIR_OPTIMAL_BLOCK_SIZE);
 
 /// The length of the directory in bytes (the logical size).
-pub const DATA_LENGTH: AttributeKind = AttributeKind::new(AttributeKindInner::DirDataLength);
+pub const DATA_LENGTH: AttributeKind = AttributeKind::new(AttributeKindInner::DIR_DATA_LENGTH);
