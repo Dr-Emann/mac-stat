@@ -378,6 +378,17 @@ impl AttributeSet {
         Self(1 << attr.0 as u8)
     }
 
+    /// Creates an attribute set containing a single attribute.
+    pub const fn from_attrs(attr: &[AttributeKind]) -> Self {
+        let mut set = Self::empty();
+        let mut i = 0;
+        while i < attr.len() {
+            set.insert(attr[i]);
+            i += 1;
+        }
+        set
+    }
+
     /// Creates an empty attribute set.
     pub const fn empty() -> Self {
         Self(0)
@@ -415,43 +426,28 @@ impl AttributeSet {
         AttributeSetIter { bits: self.0 }
     }
 
-    /// Returns the underlying bit representation.
-    ///
-    /// This is used internally for system calls and should generally not be needed in user code.
-    pub const fn bits(self) -> u64 {
-        self.0
-    }
-
     // Convenience constructors for common combinations
 
     /// Basic file information: name, size, and object type.
     pub const fn basic() -> Self {
-        Self(
-            (1 << AttributeKindInner::Name as u8)
-                | (1 << AttributeKindInner::TotalSize as u8)
-                | (1 << AttributeKindInner::ObjectType as u8),
-        )
+        Self::from_attrs(&[common::NAME, file::TOTAL_SIZE, common::OBJECT_TYPE])
     }
 
     /// Time-related attributes: creation, modification, change, access, backup, and added times.
     pub const fn times() -> Self {
-        Self(
-            (1 << AttributeKindInner::CreationTime as u8)
-                | (1 << AttributeKindInner::ModificationTime as u8)
-                | (1 << AttributeKindInner::ChangeTime as u8)
-                | (1 << AttributeKindInner::AccessTime as u8)
-                | (1 << AttributeKindInner::BackupTime as u8)
-                | (1 << AttributeKindInner::AddedTime as u8),
-        )
+        Self::from_attrs(&[
+            common::CREATION_TIME,
+            common::MODIFICATION_TIME,
+            common::CHANGE_TIME,
+            common::ACCESS_TIME,
+            common::BACKUP_TIME,
+            common::ADDED_TIME,
+        ])
     }
 
     /// Ownership and permissions: owner ID, group ID, and permission bits.
     pub const fn ownership() -> Self {
-        Self(
-            (1 << AttributeKindInner::OwnerId as u8)
-                | (1 << AttributeKindInner::GroupId as u8)
-                | (1 << AttributeKindInner::Permissions as u8),
-        )
+        Self::from_attrs(&[common::OWNER_ID, common::GROUP_ID, common::PERMISSIONS])
     }
 
     /// Const helper to combine two AttributeSets.
@@ -548,6 +544,31 @@ impl From<AttributeKind> for AttributeSet {
         Self(1 << attr.0 as u8)
     }
 }
+
+impl FromIterator<AttributeKind> for AttributeSet {
+    fn from_iter<T: IntoIterator<Item = AttributeKind>>(iter: T) -> Self {
+        let mut set = Self::empty();
+        for attr in iter {
+            set |= attr;
+        }
+        set
+    }
+}
+
+impl Extend<AttributeKind> for AttributeSet {
+    fn extend<T: IntoIterator<Item = AttributeKind>>(&mut self, iter: T) {
+        for attr in iter {
+            self.insert(attr);
+        }
+    }
+}
+
+impl<const N: usize> From<[AttributeKind; N]> for AttributeSet {
+    fn from(attrs: [AttributeKind; N]) -> Self {
+        Self::from_attrs(&attrs)
+    }
+}
+
 /// Volume metadata attributes that can be requested.
 ///
 /// Individual attributes can be combined into a [`VolumeAttributeSet`] using the `|` operator.
@@ -727,15 +748,6 @@ impl VolumeAttributeSet {
         VolumeAttributeSetIter { bits: self.0 }
     }
 
-    /// Returns the underlying bit representation.
-    ///
-    /// This is used internally for system calls and should generally not be needed in user code.
-    pub const fn bits(self) -> u32 {
-        self.0
-    }
-
-    // Convenience constructors for common combinations
-
     /// Basic volume information: name, total size, and free space.
     pub const fn basic() -> Self {
         Self(
@@ -890,7 +902,7 @@ mod tests {
     #[test]
     fn test_attribute_set_empty() {
         let empty = AttributeSet::empty();
-        assert_eq!(empty.bits(), 0);
+        assert_eq!(empty.0, 0);
         assert!(!empty.contains(common::NAME));
 
         let mut iter = empty.iter();
@@ -900,7 +912,7 @@ mod tests {
     #[test]
     fn test_attribute_set_all() {
         let all = AttributeSet::all();
-        assert_eq!(all.bits(), 0xFFFFFFFFFFFFFF);
+        assert_eq!(all.0, 0xFFFFFFFFFFFFFF);
         assert!(all.contains(common::NAME));
         assert!(all.contains(file::TOTAL_SIZE));
     }
@@ -1051,7 +1063,7 @@ mod tests {
     #[test]
     fn test_volume_attribute_set_empty() {
         let empty = VolumeAttributeSet::empty();
-        assert_eq!(empty.bits(), 0);
+        assert_eq!(empty.0, 0);
         assert!(!empty.contains(VolumeAttributeKind::Name));
 
         let mut iter = empty.iter();
@@ -1061,7 +1073,7 @@ mod tests {
     #[test]
     fn test_volume_attribute_set_all() {
         let all = VolumeAttributeSet::all();
-        assert_eq!(all.bits(), u32::MAX);
+        assert_eq!(all.0, u32::MAX);
         assert!(all.contains(VolumeAttributeKind::Name));
         assert!(all.contains(VolumeAttributeKind::Size));
     }
@@ -1071,7 +1083,7 @@ mod tests {
         let set = VolumeAttributeSet::from(VolumeAttributeKind::Name);
         assert!(set.contains(VolumeAttributeKind::Name));
         assert!(!set.contains(VolumeAttributeKind::Size));
-        assert_eq!(set.bits(), 1 << VolumeAttributeKind::Name as u8);
+        assert_eq!(set.0, 1 << VolumeAttributeKind::Name as u8);
     }
 
     #[test]
