@@ -105,22 +105,22 @@ pub(crate) fn metadata_to_attrlist(metadata: AttributeSet) -> libc::attrlist {
     }
 
     // Directory-specific attributes
-    if metadata.contains(directory::DIR_LINK_COUNT) {
+    if metadata.contains(directory::LINK_COUNT) {
         attrlist.dirattr |= libc::ATTR_DIR_LINKCOUNT;
     }
-    if metadata.contains(directory::DIR_ENTRY_COUNT) {
+    if metadata.contains(directory::ENTRY_COUNT) {
         attrlist.dirattr |= libc::ATTR_DIR_ENTRYCOUNT;
     }
-    if metadata.contains(directory::DIR_MOUNT_STATUS) {
+    if metadata.contains(directory::MOUNT_STATUS) {
         attrlist.dirattr |= libc::ATTR_DIR_MOUNTSTATUS;
     }
-    if metadata.contains(directory::DIR_ALLOCATION_SIZE) {
+    if metadata.contains(directory::ALLOCATION_SIZE) {
         attrlist.dirattr |= libc::ATTR_DIR_ALLOCSIZE;
     }
-    if metadata.contains(directory::DIR_OPTIMAL_BLOCK_SIZE) {
+    if metadata.contains(directory::OPTIMAL_BLOCK_SIZE) {
         attrlist.dirattr |= libc::ATTR_DIR_IOBLOCKSIZE;
     }
-    if metadata.contains(directory::DIR_DATA_LENGTH) {
+    if metadata.contains(directory::DATA_LENGTH) {
         attrlist.dirattr |= libc::ATTR_DIR_DATALENGTH;
     }
 

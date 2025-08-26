@@ -16,7 +16,7 @@
 //! use mac_stat::attr;
 //!
 //! // This is perfectly valid - mix any attributes you might need
-//! let attrs = attr::common::NAME | attr::file::TOTAL_SIZE | attr::directory::DIR_ENTRY_COUNT;
+//! let attrs = attr::common::NAME | attr::file::TOTAL_SIZE | attr::directory::ENTRY_COUNT;
 //!
 //! // When queried on a file: returns Name and TotalSize
 //! // When queried on a directory: returns Name and DirEntryCount
@@ -665,7 +665,7 @@ const MAX_ATTRIBUTE_KIND: AttributeKindInner = AttributeKindInner::CloneRefCount
 /// ```rust
 /// # use mac_stat::{attr, AttributeSet};
 /// // Mix attributes from different categories - this is perfectly valid
-/// let attrs = attr::common::NAME | attr::file::TOTAL_SIZE | attr::directory::DIR_ENTRY_COUNT;
+/// let attrs = attr::common::NAME | attr::file::TOTAL_SIZE | attr::directory::ENTRY_COUNT;
 ///
 /// // When used on a file: returns Name and TotalSize (DirEntryCount ignored)
 /// // When used on a directory: returns Name and DirEntryCount (TotalSize ignored)
