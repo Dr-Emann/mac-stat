@@ -1,4 +1,4 @@
-use crate::attr::{AttributeKind, AttributeSet, VolumeAttributeKind, VolumeAttributeSet};
+use crate::attr::{common, directory, file, AttributeSet, VolumeAttributeKind, VolumeAttributeSet};
 use std::io;
 
 /// Converts our `AttributeSet` to the system's `attrlist` structure.
@@ -14,172 +14,172 @@ pub(crate) fn metadata_to_attrlist(metadata: AttributeSet) -> libc::attrlist {
     };
 
     // Map our AttributeSet to the system's attribute constants
-    if metadata.contains(AttributeKind::Name) {
+    if metadata.contains(common::NAME) {
         attrlist.commonattr |= libc::ATTR_CMN_NAME;
     }
-    if metadata.contains(AttributeKind::Error) {
+    if metadata.contains(common::ERROR) {
         attrlist.commonattr |= ATTR_CMN_ERROR;
     }
-    if metadata.contains(AttributeKind::DeviceId) {
+    if metadata.contains(common::DEVICE_ID) {
         attrlist.commonattr |= libc::ATTR_CMN_DEVID;
     }
-    if metadata.contains(AttributeKind::FilesystemId) {
+    if metadata.contains(common::FILESYSTEM_ID) {
         attrlist.commonattr |= libc::ATTR_CMN_FSID;
     }
-    if metadata.contains(AttributeKind::ObjectType) {
+    if metadata.contains(common::OBJECT_TYPE) {
         attrlist.commonattr |= libc::ATTR_CMN_OBJTYPE;
     }
-    if metadata.contains(AttributeKind::ObjectTag) {
+    if metadata.contains(common::OBJECT_TAG) {
         attrlist.commonattr |= libc::ATTR_CMN_OBJTAG;
     }
-    if metadata.contains(AttributeKind::PermanentObjectId) {
+    if metadata.contains(common::PERMANENT_OBJECT_ID) {
         attrlist.commonattr |= libc::ATTR_CMN_OBJPERMANENTID;
     }
-    if metadata.contains(AttributeKind::ParentObjectId) {
+    if metadata.contains(common::PARENT_OBJECT_ID) {
         attrlist.commonattr |= libc::ATTR_CMN_PAROBJID;
     }
-    if metadata.contains(AttributeKind::Script) {
+    if metadata.contains(common::SCRIPT) {
         attrlist.commonattr |= libc::ATTR_CMN_SCRIPT;
     }
-    if metadata.contains(AttributeKind::CreationTime) {
+    if metadata.contains(common::CREATION_TIME) {
         attrlist.commonattr |= libc::ATTR_CMN_CRTIME;
     }
-    if metadata.contains(AttributeKind::ModificationTime) {
+    if metadata.contains(common::MODIFICATION_TIME) {
         attrlist.commonattr |= libc::ATTR_CMN_MODTIME;
     }
-    if metadata.contains(AttributeKind::ChangeTime) {
+    if metadata.contains(common::CHANGE_TIME) {
         attrlist.commonattr |= libc::ATTR_CMN_CHGTIME;
     }
-    if metadata.contains(AttributeKind::AccessTime) {
+    if metadata.contains(common::ACCESS_TIME) {
         attrlist.commonattr |= libc::ATTR_CMN_ACCTIME;
     }
-    if metadata.contains(AttributeKind::BackupTime) {
+    if metadata.contains(common::BACKUP_TIME) {
         attrlist.commonattr |= libc::ATTR_CMN_BKUPTIME;
     }
-    if metadata.contains(AttributeKind::FinderInfo) {
+    if metadata.contains(common::FINDER_INFO) {
         attrlist.commonattr |= libc::ATTR_CMN_FNDRINFO;
     }
-    if metadata.contains(AttributeKind::OwnerId) {
+    if metadata.contains(common::OWNER_ID) {
         attrlist.commonattr |= libc::ATTR_CMN_OWNERID;
     }
-    if metadata.contains(AttributeKind::GroupId) {
+    if metadata.contains(common::GROUP_ID) {
         attrlist.commonattr |= libc::ATTR_CMN_GRPID;
     }
-    if metadata.contains(AttributeKind::Permissions) {
+    if metadata.contains(common::PERMISSIONS) {
         attrlist.commonattr |= libc::ATTR_CMN_ACCESSMASK;
     }
-    if metadata.contains(AttributeKind::Flags) {
+    if metadata.contains(common::FLAGS) {
         attrlist.commonattr |= libc::ATTR_CMN_FLAGS;
     }
-    if metadata.contains(AttributeKind::UserAccess) {
+    if metadata.contains(common::USER_ACCESS) {
         attrlist.commonattr |= libc::ATTR_CMN_USERACCESS;
     }
-    if metadata.contains(AttributeKind::Uuid) {
+    if metadata.contains(common::UUID) {
         attrlist.commonattr |= libc::ATTR_CMN_UUID;
     }
-    if metadata.contains(AttributeKind::GroupUuid) {
+    if metadata.contains(common::GROUP_UUID) {
         attrlist.commonattr |= libc::ATTR_CMN_GRPUUID;
     }
-    if metadata.contains(AttributeKind::FileId) {
+    if metadata.contains(common::FILE_ID) {
         attrlist.commonattr |= libc::ATTR_CMN_FILEID;
     }
-    if metadata.contains(AttributeKind::ParentId) {
+    if metadata.contains(common::PARENT_ID) {
         attrlist.commonattr |= libc::ATTR_CMN_PARENTID;
     }
-    if metadata.contains(AttributeKind::FullPath) {
+    if metadata.contains(common::FULL_PATH) {
         attrlist.commonattr |= libc::ATTR_CMN_FULLPATH;
     }
-    if metadata.contains(AttributeKind::AddedTime) {
+    if metadata.contains(common::ADDED_TIME) {
         attrlist.commonattr |= libc::ATTR_CMN_ADDEDTIME;
     }
-    if metadata.contains(AttributeKind::DataProtectFlags) {
+    if metadata.contains(common::DATA_PROTECT_FLAGS) {
         attrlist.commonattr |= libc::ATTR_CMN_DATA_PROTECT_FLAGS;
     }
 
     // Common attributes that require FSOPT_ATTR_CMN_EXTENDED flag
-    if metadata.contains(AttributeKind::GenerationCount) {
+    if metadata.contains(common::GENERATION_COUNT) {
         attrlist.commonattr |= libc::ATTR_CMN_GEN_COUNT;
     }
-    if metadata.contains(AttributeKind::DocumentId) {
+    if metadata.contains(common::DOCUMENT_ID) {
         attrlist.commonattr |= libc::ATTR_CMN_DOCUMENT_ID;
     }
 
     // Directory-specific attributes
-    if metadata.contains(AttributeKind::DirLinkCount) {
+    if metadata.contains(directory::DIR_LINK_COUNT) {
         attrlist.dirattr |= libc::ATTR_DIR_LINKCOUNT;
     }
-    if metadata.contains(AttributeKind::DirEntryCount) {
+    if metadata.contains(directory::DIR_ENTRY_COUNT) {
         attrlist.dirattr |= libc::ATTR_DIR_ENTRYCOUNT;
     }
-    if metadata.contains(AttributeKind::DirMountStatus) {
+    if metadata.contains(directory::DIR_MOUNT_STATUS) {
         attrlist.dirattr |= libc::ATTR_DIR_MOUNTSTATUS;
     }
-    if metadata.contains(AttributeKind::DirAllocationSize) {
+    if metadata.contains(directory::DIR_ALLOCATION_SIZE) {
         attrlist.dirattr |= libc::ATTR_DIR_ALLOCSIZE;
     }
-    if metadata.contains(AttributeKind::DirOptimalBlockSize) {
+    if metadata.contains(directory::DIR_OPTIMAL_BLOCK_SIZE) {
         attrlist.dirattr |= libc::ATTR_DIR_IOBLOCKSIZE;
     }
-    if metadata.contains(AttributeKind::DirDataLength) {
+    if metadata.contains(directory::DIR_DATA_LENGTH) {
         attrlist.dirattr |= libc::ATTR_DIR_DATALENGTH;
     }
 
     // File-specific attributes
-    if metadata.contains(AttributeKind::LinkCount) {
+    if metadata.contains(file::LINK_COUNT) {
         attrlist.fileattr |= libc::ATTR_FILE_LINKCOUNT;
     }
-    if metadata.contains(AttributeKind::TotalSize) {
+    if metadata.contains(file::TOTAL_SIZE) {
         attrlist.fileattr |= libc::ATTR_FILE_TOTALSIZE;
     }
-    if metadata.contains(AttributeKind::AllocationSize) {
+    if metadata.contains(file::ALLOCATION_SIZE) {
         attrlist.fileattr |= libc::ATTR_FILE_ALLOCSIZE;
     }
-    if metadata.contains(AttributeKind::OptimalBlockSize) {
+    if metadata.contains(file::OPTIMAL_BLOCK_SIZE) {
         attrlist.fileattr |= libc::ATTR_FILE_IOBLOCKSIZE;
     }
-    if metadata.contains(AttributeKind::ClumpSize) {
+    if metadata.contains(file::CLUMP_SIZE) {
         attrlist.fileattr |= ATTR_FILE_CLUMPSIZE;
     }
-    if metadata.contains(AttributeKind::DeviceType) {
+    if metadata.contains(file::DEVICE_TYPE) {
         attrlist.fileattr |= libc::ATTR_FILE_DEVTYPE;
     }
-    if metadata.contains(AttributeKind::DataLength) {
+    if metadata.contains(file::DATA_LENGTH) {
         attrlist.fileattr |= libc::ATTR_FILE_DATALENGTH;
     }
-    if metadata.contains(AttributeKind::DataAllocationSize) {
+    if metadata.contains(file::DATA_ALLOCATION_SIZE) {
         attrlist.fileattr |= libc::ATTR_FILE_DATAALLOCSIZE;
     }
-    if metadata.contains(AttributeKind::ResourceLength) {
+    if metadata.contains(file::RESOURCE_LENGTH) {
         attrlist.fileattr |= libc::ATTR_FILE_RSRCLENGTH;
     }
-    if metadata.contains(AttributeKind::ResourceAllocationSize) {
+    if metadata.contains(file::RESOURCE_ALLOCATION_SIZE) {
         attrlist.fileattr |= libc::ATTR_FILE_RSRCALLOCSIZE;
     }
-    if metadata.contains(AttributeKind::RelPath) {
+    if metadata.contains(common::REL_PATH) {
         attrlist.forkattr |= libc::ATTR_CMNEXT_RELPATH;
     }
-    if metadata.contains(AttributeKind::PrivateSize) {
+    if metadata.contains(common::PRIVATE_SIZE) {
         attrlist.forkattr |= libc::ATTR_CMNEXT_PRIVATESIZE;
     }
-    if metadata.contains(AttributeKind::LinkId) {
+    if metadata.contains(common::LINK_ID) {
         attrlist.forkattr |= libc::ATTR_CMNEXT_LINKID;
     }
-    if metadata.contains(AttributeKind::NoFirmlinkPath) {
+    if metadata.contains(common::NO_FIRMLINK_PATH) {
         attrlist.forkattr |= libc::ATTR_CMNEXT_NOFIRMLINKPATH;
     }
-    if metadata.contains(AttributeKind::RealDevId) {
+    if metadata.contains(common::REAL_DEV_ID) {
         attrlist.forkattr |= libc::ATTR_CMNEXT_REALDEVID;
     }
-    if metadata.contains(AttributeKind::RealFsId) {
+    if metadata.contains(common::REAL_FS_ID) {
         attrlist.forkattr |= libc::ATTR_CMNEXT_REALFSID;
     }
-    if metadata.contains(AttributeKind::CloneId) {
+    if metadata.contains(common::CLONE_ID) {
         attrlist.forkattr |= libc::ATTR_CMNEXT_CLONEID;
     }
-    if metadata.contains(AttributeKind::ExtFlags) {
+    if metadata.contains(common::EXT_FLAGS) {
         attrlist.forkattr |= libc::ATTR_CMNEXT_EXT_FLAGS;
     }
-    if metadata.contains(AttributeKind::RecursiveGenCount) {
+    if metadata.contains(common::RECURSIVE_GEN_COUNT) {
         attrlist.forkattr |= libc::ATTR_CMNEXT_RECURSIVE_GENCOUNT;
     }
     // TODO: ATTR_CMNEXT_ATTRIBUTION_TAG, ATTR_CMNEXT_CLONE_REFCNT
