@@ -594,37 +594,30 @@ impl AttributeKind {
                 let count = split_off_read::<u32>(buf)?;
                 dst.clone_ref_count.write(count);
             }
-            // Directory-specific attributes - these are not currently included in Metadata
-            // TODO: Add directory-specific fields to Metadata since it's used for both files and directories
-            AttributeKindInner::DirLinkCount
-            | AttributeKindInner::DirEntryCount
-            | AttributeKindInner::DirMountStatus
-            | AttributeKindInner::DirAllocationSize
-            | AttributeKindInner::DirOptimalBlockSize
-            | AttributeKindInner::DirDataLength => {
-                // Skip directory-specific attributes for now as they're not in Metadata
-                // We need to consume the data from the buffer to keep parsing aligned
-                match self.0 {
-                    AttributeKindInner::DirLinkCount => {
-                        split_off_read::<u32>(buf)?;
-                    }
-                    AttributeKindInner::DirEntryCount => {
-                        split_off_read::<u32>(buf)?;
-                    }
-                    AttributeKindInner::DirMountStatus => {
-                        split_off_read::<u32>(buf)?;
-                    }
-                    AttributeKindInner::DirAllocationSize => {
-                        split_off_read::<libc::off_t>(buf)?;
-                    }
-                    AttributeKindInner::DirOptimalBlockSize => {
-                        split_off_read::<u32>(buf)?;
-                    }
-                    AttributeKindInner::DirDataLength => {
-                        split_off_read::<libc::off_t>(buf)?;
-                    }
-                    _ => unreachable!(),
-                }
+            // Directory-specific attributes
+            AttributeKindInner::DirLinkCount => {
+                let count = split_off_read::<u32>(buf)?;
+                dst.dir_link_count.write(count);
+            }
+            AttributeKindInner::DirEntryCount => {
+                let count = split_off_read::<u32>(buf)?;
+                dst.dir_entry_count.write(count);
+            }
+            AttributeKindInner::DirMountStatus => {
+                let status = split_off_read::<u32>(buf)?;
+                dst.dir_mount_status.write(status);
+            }
+            AttributeKindInner::DirAllocationSize => {
+                let size = split_off_read::<libc::off_t>(buf)?;
+                dst.dir_allocation_size.write(size);
+            }
+            AttributeKindInner::DirOptimalBlockSize => {
+                let size = split_off_read::<u32>(buf)?;
+                dst.dir_optimal_block_size.write(size);
+            }
+            AttributeKindInner::DirDataLength => {
+                let length = split_off_read::<libc::off_t>(buf)?;
+                dst.dir_data_length.write(length);
             }
         }
 

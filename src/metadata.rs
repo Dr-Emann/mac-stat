@@ -1,4 +1,4 @@
-use crate::attr::{cmn, file, AttributeSet};
+use crate::attr::{cmn, dir, file, AttributeSet};
 use crate::sys;
 use crate::time::FileTime;
 use std::ffi::CStr;
@@ -114,6 +114,12 @@ define_metadata! {
     recursive_gen_count: u64, cmn::RECURSIVE_GEN_COUNT, "Returns the recursive generation count, if requested and available (extended common attribute).",
     attribution_tag: u64, cmn::ATTRIBUTION_TAG, "Returns the attribution tag, if requested and available (extended common attribute).",
     clone_ref_count: u32, cmn::CLONE_REF_COUNT, "Returns the clone reference count, if requested and available (extended common attribute).",
+    dir_link_count: u32, dir::LINK_COUNT, "Returns the number of hard links to the directory, if requested and available (directory attribute).",
+    dir_entry_count: u32, dir::ENTRY_COUNT, "Returns the number of file system objects in the directory, if requested and available (directory attribute).",
+    dir_mount_status: u32, dir::MOUNT_STATUS, "Returns flags describing what's mounted on the directory, if requested and available (directory attribute).",
+    dir_allocation_size: libc::off_t, dir::ALLOCATION_SIZE, "Returns the number of bytes on disk used by the directory, if requested and available (directory attribute).",
+    dir_optimal_block_size: u32, dir::OPTIMAL_BLOCK_SIZE, "Returns the optimal block size when reading or writing directory data, if requested and available (directory attribute).",
+    dir_data_length: libc::off_t, dir::DATA_LENGTH, "Returns the length of the directory in bytes, if requested and available (directory attribute).",
 }
 
 impl<'a> Metadata<'a> {
