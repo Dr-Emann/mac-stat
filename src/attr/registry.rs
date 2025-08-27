@@ -206,74 +206,6 @@ macro_rules! generate_submodule_consts {
     };
 }
 
-/// generate the metadata struct definition from the attribute registry.
-///
-/// this creates the call to define_metadata! with all the fields.
-/// we need to filter out () types which are not exposed in the metadata struct.
-macro_rules! generate_metadata_struct {
-    (
-        $(
-            { kind: $kind:ident, name: $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
-        ),* $(,)?
-    ) => {
-        // first pass: collect all non-() fields with proper const paths
-        generate_metadata_struct_inner! {
-            fields: [],
-            remaining: [ $( { kind: $kind, name: $const_name | $field_name, type: $type, flag: $flag, doc: $doc }, )* ]
-        }
-    };
-}
-
-/// inner macro to recursively process fields and build up the final list.
-macro_rules! generate_metadata_struct_inner {
-    // base case: no more fields to process, generate the struct
-    (fields: [ $( $field_name:ident: $field_type:ty, $flag:expr, $doc:literal, )* ], remaining: []) => {
-        crate::metadata::define_metadata! {
-            $( $field_name: $field_type, $flag, $doc, )*
-        }
-    };
-
-    // skip () types and _file_link_count
-    (fields: [ $( $existing_field:tt )* ], remaining: [ { kind: $kind:ident, name: $const_name:ident | _file_link_count, type: (), flag: $flag:expr, doc: $doc:literal }, $( $rest:tt )* ]) => {
-        generate_metadata_struct_inner! {
-            fields: [ $( $existing_field )* ],
-            remaining: [ $( $rest )* ]
-        }
-    };
-
-    // skip other () types
-    (fields: [ $( $existing_field:tt )* ], remaining: [ { kind: $kind:ident, name: $const_name:ident | $field_name:ident, type: (), flag: $flag:expr, doc: $doc:literal }, $( $rest:tt )* ]) => {
-        generate_metadata_struct_inner! {
-            fields: [ $( $existing_field )* ],
-            remaining: [ $( $rest )* ]
-        }
-    };
-
-    // process cmn fields
-    (fields: [ $( $existing_field:tt )* ], remaining: [ { kind: cmn, name: $const_name:ident | $field_name:ident, type: $field_type:ty, flag: $flag:expr, doc: $doc:literal }, $( $rest:tt )* ]) => {
-        generate_metadata_struct_inner! {
-            fields: [ $( $existing_field )* $field_name: $field_type, crate::attr::cmn::$const_name, $doc, ],
-            remaining: [ $( $rest )* ]
-        }
-    };
-
-    // process file fields
-    (fields: [ $( $existing_field:tt )* ], remaining: [ { kind: file, name: $const_name:ident | $field_name:ident, type: $field_type:ty, flag: $flag:expr, doc: $doc:literal }, $( $rest:tt )* ]) => {
-        generate_metadata_struct_inner! {
-            fields: [ $( $existing_field )* $field_name: $field_type, crate::attr::file::$const_name, $doc, ],
-            remaining: [ $( $rest )* ]
-        }
-    };
-
-    // process dir fields
-    (fields: [ $( $existing_field:tt )* ], remaining: [ { kind: dir, name: $const_name:ident | $field_name:ident, type: $field_type:ty, flag: $flag:expr, doc: $doc:literal }, $( $rest:tt )* ]) => {
-        generate_metadata_struct_inner! {
-            fields: [ $( $existing_field )* $field_name: $field_type, crate::attr::dir::$const_name, $doc, ],
-            remaining: [ $( $rest )* ]
-        }
-    };
-}
-
 /// generate a const definition for a specific submodule.
 macro_rules! generate_submodule_const {
     (cmn, cmn, $enum_name:ident, $const_name:ident, $doc:literal) => {
@@ -294,7 +226,6 @@ macro_rules! generate_submodule_const {
 }
 
 pub(crate) use generate_get_attr_info;
-pub(crate) use generate_metadata_struct;
 pub(crate) use generate_parse_from_buffer;
 pub(crate) use generate_submodule_const;
 pub(crate) use generate_submodule_consts;
