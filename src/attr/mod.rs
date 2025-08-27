@@ -26,8 +26,7 @@ mod parse;
 pub(crate) mod registry;
 
 // Import the macros we'll use for code generation
-use crate::attr::registry::generate_submodule_consts;
-use registry::{generate_get_attr_info, generate_parse_from_buffer, with_attributes};
+use registry::with_attributes;
 
 /// File and directory metadata attributes that can be requested.
 ///
@@ -95,6 +94,129 @@ impl AttributeKind {
 }
 
 // Helper macros for code generation
+
+/// generate the get_attr_info method from the attribute registry.
+///
+/// this creates the match arms that map each attribute to its AttrGroup and flag.
+macro_rules! generate_get_attr_info {
+    {
+        $(
+            { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
+        ),* $(,)?
+    } => {
+        impl AttributeKind {
+            /// returns the attribute group and flag for this attribute.
+            ///
+            /// this specifies which field in `libc::attrlist` should be used and what flag
+            /// should be set to request this particular attribute.
+            pub(crate) fn get_attr_info(self) -> AttrGroup {
+                use crate::attr::AttrGroup;
+
+                match self.0 {
+                    $(
+                        AttributeKindInner::$enum_name => AttrGroup::$attr_group($flag),
+                    )*
+                }
+            }
+        }
+    };
+}
+
+/// generate the parse_from_buffer method from the attribute registry.
+///
+/// this creates the match arms that parse each attribute using its specified parse function.
+macro_rules! generate_parse_from_buffer {
+    {
+        $(
+            { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
+        ),* $(,)?
+    } => {
+        impl AttributeKind {
+            /// parse this attribute from a buffer into the destination metadata.
+            ///
+            /// this function reads the appropriate data type for this attribute from the buffer
+            /// and stores it in the corresponding field of the metadata. the buffer reference
+            /// is advanced past the consumed data.
+            ///
+            /// returns `some(())` on successful parsing, `none` if parsing fails.
+            pub(crate) fn parse_from_buffer<'a>(
+                self,
+                buf: &mut &'a [u8],
+                dst: &mut crate::metadata::Metadata<'a>,
+            ) -> Option<()> {
+                use crate::attr::parse::*;
+
+                match self.0 {
+                    $(
+                        AttributeKindInner::$enum_name => {
+                            generate_parse_field!($field_name, $type, $parse_fn, dst, buf)
+                        }
+                    )*
+                }
+                Some(())
+            }
+        }
+    };
+}
+
+/// generate const exports for each submodule from the attribute registry.
+///
+/// this creates the const definitions that are exported in cmn.rs, file.rs, and dir.rs.
+macro_rules! generate_submodule_consts {
+    (
+        $(
+            { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
+        ),* $(,)?
+    ) => {
+        // generate consts for common attributes
+        pub mod cmn{
+           //! Common attributes for all filesystem objects.
+           //!
+           //! These attributes work for files, directories, symlinks, and other filesystem objects.
+           //! They can be freely mixed with [`file`](crate::attr::file) and
+           //! [`directory`](crate::attr::dir) attributes in the same request.
+
+            use $crate::attr::{AttributeKind, AttributeKindInner};
+            $(
+                $crate::attr::registry::generate_submodule_const!(cmn, $kind, $enum_name, $const_name, $doc);
+            )*
+        }
+
+        // generate consts for file attributes
+        pub mod file {
+            //! Attributes for files and other non-directory objects.
+            //!
+            //! These attributes apply to files, symlinks, device nodes, and other non-directory
+            //! filesystem objects. When requested for directories, they will be silently ignored
+            //! and not included in the returned metadata.
+            //!
+            //! These attributes can be freely mixed with [`common`](crate::attr::cmn) and
+            //! [`directory`](crate::attr::dir) attributes in the same request.
+
+            use $crate::attr::{AttributeKind, AttributeKindInner};
+            $(
+                $crate::attr::registry::generate_submodule_const!(file, $kind, $enum_name, $const_name, $doc);
+            )*
+        }
+
+        // generate consts for directory attributes
+        pub mod dir {
+            //! Directory-specific attributes.
+            //!
+            //! These attributes apply only to directories. When requested for files or other
+            //! non-directory objects, they will be silently ignored and not included in the
+            //! returned metadata.
+            //!
+            //! These attributes can be freely mixed with [`common`](crate::attr::cmn) and
+            //! [`file`](crate::attr::file) attributes in the same request.
+
+            use $crate::attr::{AttributeKind, AttributeKindInner};
+            $(
+                $crate::attr::registry::generate_submodule_const!(dir, $kind, $enum_name, $const_name, $doc);
+            )*
+        }
+    };
+}
 
 /// Generate the actual parse function call and assignment.
 macro_rules! generate_parse_field {
