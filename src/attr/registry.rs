@@ -83,27 +83,6 @@ macro_rules! with_attributes {
     };
 }
 
-/// Generate the AttributeKindInner enum from the attribute registry.
-///
-/// This creates the enum with all variants in the exact order they appear
-/// in the registry, which is critical for the unsafe transmute in iterators.
-macro_rules! generate_attribute_kind_enum {
-    {
-        $(
-            { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
-        ),* $(,)?
-    } => {
-        #[allow(non_camel_case_types)]
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-        pub(crate) enum AttributeKindInner {
-            $(
-                #[doc = $doc]
-                $enum_name,
-            )*
-        }
-    };
-}
-
 /// generate the get_attr_info method from the attribute registry.
 ///
 /// this creates the match arms that map each attribute to its AttrGroup and flag.
@@ -314,7 +293,6 @@ macro_rules! generate_submodule_const {
     };
 }
 
-pub(crate) use generate_attribute_kind_enum;
 pub(crate) use generate_get_attr_info;
 pub(crate) use generate_metadata_struct;
 pub(crate) use generate_parse_from_buffer;

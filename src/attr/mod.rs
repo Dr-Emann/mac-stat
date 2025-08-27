@@ -27,10 +27,7 @@ pub(crate) mod registry;
 
 // Import the macros we'll use for code generation
 use crate::attr::registry::generate_submodule_consts;
-use registry::{
-    generate_attribute_kind_enum, generate_get_attr_info, generate_parse_from_buffer,
-    with_attributes,
-};
+use registry::{generate_get_attr_info, generate_parse_from_buffer, with_attributes};
 
 /// File and directory metadata attributes that can be requested.
 ///
@@ -50,6 +47,26 @@ use registry::{
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AttributeKind(AttributeKindInner);
 
+/// Generate the AttributeKindInner enum from the attribute registry.
+///
+/// This creates the enum with all variants in the exact order they appear
+/// in the registry, which is critical for the unsafe transmute in iterators.
+macro_rules! generate_attribute_kind_enum {
+    {
+        $(
+            { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
+        ),* $(,)?
+    } => {
+        #[allow(non_camel_case_types)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub(crate) enum AttributeKindInner {
+            $(
+                #[doc = $doc]
+                $enum_name,
+            )*
+        }
+    };
+}
 // Generate the AttributeKindInner enum from our central registry
 with_attributes! { generate_attribute_kind_enum! }
 
