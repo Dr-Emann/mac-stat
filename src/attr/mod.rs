@@ -28,24 +28,6 @@ pub(crate) mod registry;
 // Import the macros we'll use for code generation
 use registry::with_attributes;
 
-/// File and directory metadata attributes that can be requested.
-///
-/// This is an opaque wrapper around the internal attribute representation. Individual attributes
-/// can be freely combined into an [`AttributeSet`] using the `|` operator, regardless of the
-/// filesystem object type they're intended for. The system will return only the attributes that
-/// are applicable to the specific object being queried.
-///
-/// Attributes are accessed through organized namespaces:
-/// - [`cmn`] - Attributes for all filesystem objects
-/// - [`mod@file`] - Attributes for files and non-directory objects  
-/// - [`dir`] - Attributes for directories only
-///
-/// For example: `attr::common::NAME | attr::file::TOTAL_SIZE | attr::directory::DIR_ENTRY_COUNT`
-/// can be used on both files and directories - files will get NAME and TOTAL_SIZE, while
-/// directories will get NAME and DIR_ENTRY_COUNT.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AttributeKind(AttributeKindInner);
-
 /// Generate the AttributeKindInner enum from the attribute registry.
 ///
 /// This creates the enum with all variants in the exact order they appear
@@ -64,10 +46,81 @@ macro_rules! generate_attribute_kind_enum {
                 $enum_name,
             )*
         }
+
+        impl AttributeKindInner {
+            /// returns the attribute group and flag for this attribute.
+            ///
+            /// this specifies which field in `libc::attrlist` should be used and what flag
+            /// should be set to request this particular attribute.
+            pub(crate) const fn get_attr_info(self) -> AttrGroup {
+                use crate::attr::AttrGroup;
+
+                match self {
+                    $(
+                        Self::$enum_name => AttrGroup::$attr_group($flag),
+                    )*
+                }
+            }
+        }
+
     };
 }
 // Generate the AttributeKindInner enum from our central registry
 with_attributes! { generate_attribute_kind_enum! }
+
+macro_rules! last_enum_const {
+    {
+        { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
+        $(,)?
+    } => {
+        impl AttributeKindInner {
+            pub(crate) const MAX: Self = Self::$enum_name;
+        }
+    };
+    {
+        $first:tt,
+        $second:tt,
+        $(
+            $rest:tt
+        ),* $(,)?
+    } => {
+        last_enum_const!(
+            $second,
+            $($rest,)*
+        );
+    };
+}
+with_attributes! { last_enum_const! }
+
+impl AttributeKindInner {
+    pub(crate) const ZERO: Self = unsafe { std::mem::transmute(0u8) };
+
+    pub(crate) const fn next(self) -> Option<Self> {
+        if matches!(self, Self::MAX) {
+            None
+        } else {
+            Some(unsafe { std::mem::transmute(self as u8 + 1) })
+        }
+    }
+}
+
+/// File and directory metadata attributes that can be requested.
+///
+/// This is an opaque wrapper around the internal attribute representation. Individual attributes
+/// can be freely combined into an [`AttributeSet`] using the `|` operator, regardless of the
+/// filesystem object type they're intended for. The system will return only the attributes that
+/// are applicable to the specific object being queried.
+///
+/// Attributes are accessed through organized namespaces:
+/// - [`cmn`] - Attributes for all filesystem objects
+/// - [`mod@file`] - Attributes for files and non-directory objects
+/// - [`dir`] - Attributes for directories only
+///
+/// For example: `attr::common::NAME | attr::file::TOTAL_SIZE | attr::directory::DIR_ENTRY_COUNT`
+/// can be used on both files and directories - files will get NAME and TOTAL_SIZE, while
+/// directories will get NAME and DIR_ENTRY_COUNT.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AttributeKind(pub(crate) AttributeKindInner);
 
 /// Attribute group information specifying which `libc::attrlist` group and flag to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,44 +135,6 @@ pub(crate) enum AttrGroup {
     File(libc::attrgroup_t),
     /// Extended common attributes (stored in forkattr field when using extended mode).
     ExtendedCommon(libc::attrgroup_t),
-}
-
-impl AttributeKind {
-    /// Create an AttributeKind from the internal enum (for internal use).
-    pub(crate) const fn new(inner: AttributeKindInner) -> Self {
-        Self(inner)
-    }
-
-    // Generate the get_attr_info and parse_from_buffer methods from our central registry
-}
-
-// Helper macros for code generation
-
-/// generate the get_attr_info method from the attribute registry.
-///
-/// this creates the match arms that map each attribute to its AttrGroup and flag.
-macro_rules! generate_get_attr_info {
-    {
-        $(
-            { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
-        ),* $(,)?
-    } => {
-        impl AttributeKind {
-            /// returns the attribute group and flag for this attribute.
-            ///
-            /// this specifies which field in `libc::attrlist` should be used and what flag
-            /// should be set to request this particular attribute.
-            pub(crate) fn get_attr_info(self) -> AttrGroup {
-                use crate::attr::AttrGroup;
-
-                match self.0 {
-                    $(
-                        AttributeKindInner::$enum_name => AttrGroup::$attr_group($flag),
-                    )*
-                }
-            }
-        }
-    };
 }
 
 /// generate the parse_from_buffer method from the attribute registry.
@@ -159,6 +174,24 @@ macro_rules! generate_parse_from_buffer {
     };
 }
 
+macro_rules! generate_submodule_const {
+    (cmn, cmn, $enum_name:ident, $const_name:ident, $doc:literal) => {
+        #[doc = $doc]
+        pub const $const_name: AttributeKind = AttributeKind(AttributeKindInner::$enum_name);
+    };
+    (file, file, $enum_name:ident, $const_name:ident, $doc:literal) => {
+        #[doc = $doc]
+        pub const $const_name: AttributeKind = AttributeKind(AttributeKindInner::$enum_name);
+    };
+    (dir, dir, $enum_name:ident, $const_name:ident, $doc:literal) => {
+        #[doc = $doc]
+        pub const $const_name: AttributeKind = AttributeKind(AttributeKindInner::$enum_name);
+    };
+    ($target:ident, $other:ident, $enum_name:ident, $const_name:ident, $doc:literal) => {
+        // don't generate anything if kinds don't match
+    };
+}
+
 /// generate const exports for each submodule from the attribute registry.
 ///
 /// this creates the const definitions that are exported in cmn.rs, file.rs, and dir.rs.
@@ -178,7 +211,7 @@ macro_rules! generate_submodule_consts {
 
             use $crate::attr::{AttributeKind, AttributeKindInner};
             $(
-                $crate::attr::registry::generate_submodule_const!(cmn, $kind, $enum_name, $const_name, $doc);
+                generate_submodule_const!(cmn, $kind, $enum_name, $const_name, $doc);
             )*
         }
 
@@ -195,7 +228,7 @@ macro_rules! generate_submodule_consts {
 
             use $crate::attr::{AttributeKind, AttributeKindInner};
             $(
-                $crate::attr::registry::generate_submodule_const!(file, $kind, $enum_name, $const_name, $doc);
+                generate_submodule_const!(file, $kind, $enum_name, $const_name, $doc);
             )*
         }
 
@@ -212,7 +245,7 @@ macro_rules! generate_submodule_consts {
 
             use $crate::attr::{AttributeKind, AttributeKindInner};
             $(
-                $crate::attr::registry::generate_submodule_const!(dir, $kind, $enum_name, $const_name, $doc);
+                generate_submodule_const!(dir, $kind, $enum_name, $const_name, $doc);
             )*
         }
     };
@@ -243,7 +276,6 @@ macro_rules! generate_parse_assign {
     };
 }
 
-with_attributes! { generate_get_attr_info! }
 with_attributes! { generate_parse_from_buffer! }
 with_attributes! { generate_submodule_consts! }
 
@@ -253,30 +285,6 @@ impl std::fmt::Debug for AttributeKind {
         write!(f, "{:?}", self.0)
     }
 }
-
-macro_rules! last_enum_const {
-    {
-        { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
-        $(,)?
-    } => {
-        impl AttributeKindInner {
-            pub(crate) const MAX: Self = Self::$enum_name;
-        }
-    };
-    {
-        $first:tt,
-        $second:tt,
-        $(
-            $rest:tt
-        ),* $(,)?
-    } => {
-        last_enum_const!(
-            $second,
-            $($rest,)*
-        );
-    };
-}
-with_attributes! { last_enum_const! }
 
 /// A set of file and directory metadata attributes that can be requested.
 ///

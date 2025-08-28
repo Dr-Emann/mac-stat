@@ -15,7 +15,7 @@ pub(crate) fn metadata_to_attrlist(metadata: AttributeSet) -> libc::attrlist {
 
     // Iterate over all attributes in the set and apply their flags to the appropriate group
     for attr in metadata {
-        match attr.get_attr_info() {
+        match attr.0.get_attr_info() {
             AttrGroup::Common(flag) => attrlist.commonattr |= flag,
             AttrGroup::Directory(flag) => attrlist.dirattr |= flag,
             AttrGroup::File(flag) => attrlist.fileattr |= flag,
@@ -210,7 +210,7 @@ pub(crate) fn convert_returned_attrs(returned: &libc::attribute_set_t) -> Attrib
 
     // For each possible attribute, check if it was returned by the system
     for attr in AttributeSet::all() {
-        let should_include = match attr.get_attr_info() {
+        let should_include = match attr.0.get_attr_info() {
             AttrGroup::Common(flag) => returned.commonattr & flag != 0,
             AttrGroup::Directory(flag) => returned.dirattr & flag != 0,
             AttrGroup::File(flag) => returned.fileattr & flag != 0,

@@ -1,7 +1,7 @@
-use crate::attr::{cmn, AttributeSet};
+use crate::attr::AttributeSet;
 use crate::metadata::Metadata;
 use crate::sys::{
-    self, convert_returned_attrs, metadata_to_attrlist, safe_fgetattrlist, safe_getattrlist,
+    convert_returned_attrs, metadata_to_attrlist, safe_fgetattrlist, safe_getattrlist,
 };
 use std::ffi::CStr;
 use std::io;

@@ -83,24 +83,4 @@ macro_rules! with_attributes {
     };
 }
 
-/// generate a const definition for a specific submodule.
-macro_rules! generate_submodule_const {
-    (cmn, cmn, $enum_name:ident, $const_name:ident, $doc:literal) => {
-        #[doc = $doc]
-        pub const $const_name: AttributeKind = AttributeKind::new(AttributeKindInner::$enum_name);
-    };
-    (file, file, $enum_name:ident, $const_name:ident, $doc:literal) => {
-        #[doc = $doc]
-        pub const $const_name: AttributeKind = AttributeKind::new(AttributeKindInner::$enum_name);
-    };
-    (dir, dir, $enum_name:ident, $const_name:ident, $doc:literal) => {
-        #[doc = $doc]
-        pub const $const_name: AttributeKind = AttributeKind::new(AttributeKindInner::$enum_name);
-    };
-    ($target:ident, $other:ident, $enum_name:ident, $const_name:ident, $doc:literal) => {
-        // don't generate anything if kinds don't match
-    };
-}
-
-pub(crate) use generate_submodule_const;
 pub(crate) use with_attributes;
