@@ -66,16 +66,6 @@ pub(super) fn parse_timespec_to_filetime(buf: &mut &[u8]) -> Option<FileTime> {
     Some(timespec.into())
 }
 
-/// Parse and consume data from the buffer without storing it.
-///
-/// This is used for attributes that the system returns but we don't currently
-/// expose in our Metadata struct (like FileLinkCount). We still need to consume
-/// the bytes to keep buffer parsing aligned.
-pub(super) fn parse_consume<T: Copy + 'static>(buf: &mut &[u8]) -> Option<()> {
-    split_off_read::<T>(buf)?;
-    Some(())
-}
-
 /// Parse an off_t and convert it to u64.
 ///
 /// Special helper for converting libc::off_t (which is i64) to u64.

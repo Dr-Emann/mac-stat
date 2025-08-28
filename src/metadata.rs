@@ -182,20 +182,6 @@ macro_rules! generate_metadata_process {
         }
     };
 
-    // skip () types
-    (
-        common: [$( $cmn_acc:tt )*],
-        file: [$( $file_acc:tt )*],
-        dir: [$( $dir_acc:tt )*],
-        remaining: [{ kind: $kind:ident, name: $const_name:ident | $field_name:ident, type: (), doc: $doc:literal }, $( $rest:tt )*]
-    ) => {
-        generate_metadata_process! {
-            common: [$( $cmn_acc )*],
-            file: [$( $file_acc )*],
-            dir: [$( $dir_acc )*],
-            remaining: [$( $rest )*]
-        }
-    };
 
     // handle cmn fields
     (

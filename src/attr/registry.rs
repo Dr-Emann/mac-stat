@@ -58,7 +58,7 @@ macro_rules! with_attributes {
             { kind: dir, name: DirDataLength | DATA_LENGTH | dir_data_length, type: libc::off_t, attr_group: Directory, attr_group_flag: libc::ATTR_DIR_DATALENGTH, parse: parse_direct::<libc::off_t>, doc: "The length of the directory in bytes (the logical size)." },
 
             // File-specific attributes
-            { kind: file, name: FileLinkCount | LINK_COUNT | _file_link_count, type: (), attr_group: File, attr_group_flag: libc::ATTR_FILE_LINKCOUNT, parse: parse_consume::<u32>, doc: "The number of hard links to this file (not currently exposed in Metadata)." },
+            { kind: file, name: FileLinkCount | LINK_COUNT | file_link_count, type: u32, attr_group: File, attr_group_flag: libc::ATTR_FILE_LINKCOUNT, parse: parse_direct::<u32>, doc: "The number of hard links to this file." },
             { kind: file, name: FileTotalSize | TOTAL_SIZE | total_size, type: u64, attr_group: File, attr_group_flag: libc::ATTR_FILE_TOTALSIZE, parse: parse_off_t_as_u64, doc: "The total number of bytes in all forks of the file (the logical size)." },
             { kind: file, name: FileAllocationSize | ALLOCATION_SIZE | allocation_size, type: u64, attr_group: File, attr_group_flag: libc::ATTR_FILE_ALLOCSIZE, parse: parse_off_t_as_u64, doc: "A count of the bytes on disk used by all of the file's forks (the physical size)." },
             { kind: file, name: FileOptimalBlockSize | OPTIMAL_BLOCK_SIZE | optimal_block_size, type: u32, attr_group: File, attr_group_flag: libc::ATTR_FILE_IOBLOCKSIZE, parse: parse_direct::<u32>, doc: "The optimal block size when reading or writing this file's data." },

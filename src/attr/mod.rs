@@ -220,16 +220,7 @@ macro_rules! generate_submodule_consts {
 
 /// Generate the actual parse function call and assignment.
 macro_rules! generate_parse_field {
-    // Special case for fields that need to be consumed but not stored
-    ($kind:ident, _file_link_count, (), $parse_fn:expr, $dst:ident, $buf:ident) => {
-        // File link count is not exposed in Metadata, just consume the bytes
-        $parse_fn($buf)?;
-    };
-    // For other () types, just call the parse function to consume bytes
-    ($kind:ident, $field_name:ident, (), $parse_fn:expr, $dst:ident, $buf:ident) => {
-        $parse_fn($buf)?;
-    };
-    // For real types, need to determine the target based on the kind parameter
+    // For all types, parse the value and assign it based on the kind parameter
     ($kind:ident, $field_name:ident, $type:ty, $parse_fn:expr, $dst:ident, $buf:ident) => {{
         let value = $parse_fn($buf)?;
         generate_parse_assign!($kind, $field_name, value, $dst);
@@ -238,11 +229,6 @@ macro_rules! generate_parse_field {
 
 /// Generate the assignment to the correct field location (common vs union variants)
 macro_rules! generate_parse_assign {
-    // Special case: _file_link_count is not stored, skip assignment
-    ($kind:ident, _file_link_count, $value:expr, $dst:ident) => {
-        // This field is consumed but not stored
-        let _ = $value; // Suppress unused variable warning
-    };
     // Directory fields - use the kind parameter to determine assignment
     (dir, $field_name:ident, $value:expr, $dst:ident) => {
         unsafe { $dst.specific_data.dir_data.$field_name.write($value) };
