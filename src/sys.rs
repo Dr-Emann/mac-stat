@@ -302,26 +302,60 @@ const COMMON_EXT_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
     result
 };
 
-/// Converts system's attribute_set_t to our AttributeSet by starting with all attributes
-/// and unsetting bits that weren't returned.
-pub(crate) fn convert_returned_attrs(returned: libc::attribute_set_t) -> AttributeSet {
-    use crate::attr::AttrGroup;
-
+/// Converts system's attribute_set_t to our AttributeSet by iterating over set bits
+/// in each attribute group using the mapping constants.
+#[inline(never)]
+pub(crate) fn convert_returned_attrs(returned: &libc::attribute_set_t) -> AttributeSet {
     let mut result = AttributeSet::empty();
 
-    // For each possible attribute, check if it was returned by the system
-    for attr in AttributeSet::all() {
-        let should_include = match attr.0.get_attr_info() {
-            AttrGroup::Common(flag) => returned.commonattr & flag != 0,
-            AttrGroup::Directory(flag) => returned.dirattr & flag != 0,
-            AttrGroup::File(flag) => returned.fileattr & flag != 0,
-            AttrGroup::ExtendedCommon(flag) => returned.forkattr & flag != 0,
-            AttrGroup::Volume(flag) => returned.volattr & flag != 0,
-        };
-
-        if should_include {
+    // Process common attributes
+    let mut common_bits = returned.commonattr;
+    while common_bits != 0 {
+        let bit = common_bits.trailing_zeros() as usize;
+        if let Some(attr) = COMMON_ATTR_BIT_TO_ATTR[bit] {
             result |= attr;
         }
+        common_bits &= common_bits - 1; // Clear the lowest set bit
+    }
+
+    // Process file attributes
+    let mut file_bits = returned.fileattr;
+    while file_bits != 0 {
+        let bit = file_bits.trailing_zeros() as usize;
+        if let Some(attr) = FILE_ATTR_BIT_TO_ATTR[bit] {
+            result |= attr;
+        }
+        file_bits &= file_bits - 1; // Clear the lowest set bit
+    }
+
+    // Process directory attributes
+    let mut dir_bits = returned.dirattr;
+    while dir_bits != 0 {
+        let bit = dir_bits.trailing_zeros() as usize;
+        if let Some(attr) = DIR_ATTR_BIT_TO_ATTR[bit] {
+            result |= attr;
+        }
+        dir_bits &= dir_bits - 1; // Clear the lowest set bit
+    }
+
+    // Process extended common attributes (stored in forkattr)
+    let mut ext_bits = returned.forkattr;
+    while ext_bits != 0 {
+        let bit = ext_bits.trailing_zeros() as usize;
+        if let Some(attr) = COMMON_EXT_ATTR_BIT_TO_ATTR[bit] {
+            result |= attr;
+        }
+        ext_bits &= ext_bits - 1; // Clear the lowest set bit
+    }
+
+    // Process volume attributes
+    let mut vol_bits = returned.volattr;
+    while vol_bits != 0 {
+        let bit = vol_bits.trailing_zeros() as usize;
+        if let Some(attr) = VOLUME_ATTR_BIT_TO_ATTR[bit] {
+            result |= attr;
+        }
+        vol_bits &= vol_bits - 1; // Clear the lowest set bit
     }
 
     result
