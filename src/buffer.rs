@@ -188,7 +188,7 @@ unsafe fn read_u32_from_uninit(slice: &[MaybeUninit<u8>]) -> Option<u32> {
     Some(u32::from_ne_bytes(bytes))
 }
 
-/// Converts a [`Path`] to a [`CString`], handling the conversion safely.
+/// Converts a [`Path`] to a [`std::ffi::CString`], handling the conversion safely.
 fn path_to_cstring(path: &Path) -> io::Result<std::ffi::CString> {
     use std::os::unix::ffi::OsStrExt;
 

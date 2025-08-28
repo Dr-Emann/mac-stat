@@ -60,7 +60,7 @@ macro_rules! define_metadata {
     ) => {
         /// File-specific metadata fields.
         #[derive(Clone, Copy)]
-        pub struct FileMetadata {
+        pub(crate) struct FileMetadata {
             $(
                 pub(crate) $file_field_name: MaybeUninit<$file_field_type>,
             )*
@@ -68,7 +68,7 @@ macro_rules! define_metadata {
 
         /// Directory-specific metadata fields.
         #[derive(Clone, Copy)]
-        pub struct DirMetadata {
+        pub(crate) struct DirMetadata {
             $(
                 pub(crate) $dir_field_name: MaybeUninit<$dir_field_type>,
             )*
@@ -76,7 +76,8 @@ macro_rules! define_metadata {
 
         /// Union of object-specific metadata.
         #[derive(Clone, Copy)]
-        pub union ObjectSpecificData {
+        pub(crate) union ObjectSpecificData {
+            pub(crate) empty: (),
             pub(crate) file_data: FileMetadata,
             pub(crate) dir_data: DirMetadata,
         }
@@ -96,26 +97,6 @@ macro_rules! define_metadata {
             pub(crate) specific_data: ObjectSpecificData,
         }
 
-        impl FileMetadata {
-            pub(crate) const fn new_uninit() -> Self {
-                Self {
-                    $(
-                        $file_field_name: MaybeUninit::uninit(),
-                    )*
-                }
-            }
-        }
-
-        impl DirMetadata {
-            pub(crate) const fn new_uninit() -> Self {
-                Self {
-                    $(
-                        $dir_field_name: MaybeUninit::uninit(),
-                    )*
-                }
-            }
-        }
-
         impl<'a> Metadata<'a> {
             /// Creates a new uninitialized [`Metadata`] instance.
             ///
@@ -127,9 +108,7 @@ macro_rules! define_metadata {
                     $(
                         $cmn_field_name: MaybeUninit::uninit(),
                     )*
-                    specific_data: ObjectSpecificData {
-                        file_data: FileMetadata::new_uninit(),
-                    },
+                    specific_data: ObjectSpecificData { empty: () },
                 }
             }
 

@@ -149,7 +149,7 @@ macro_rules! generate_parse_from_buffer {
                 match self.0 {
                     $(
                         AttributeKindInner::$enum_name => {
-                            generate_parse_field!($field_name, $type, $parse_fn, dst, buf)
+                            generate_parse_field!($kind, $field_name, $type, $parse_fn, dst, buf)
                         }
                     )*
                 }
@@ -221,104 +221,38 @@ macro_rules! generate_submodule_consts {
 /// Generate the actual parse function call and assignment.
 macro_rules! generate_parse_field {
     // Special case for fields that need to be consumed but not stored
-    (_file_link_count, (), $parse_fn:expr, $dst:ident, $buf:ident) => {
+    ($kind:ident, _file_link_count, (), $parse_fn:expr, $dst:ident, $buf:ident) => {
         // File link count is not exposed in Metadata, just consume the bytes
         $parse_fn($buf)?;
     };
     // For other () types, just call the parse function to consume bytes
-    ($field_name:ident, (), $parse_fn:expr, $dst:ident, $buf:ident) => {
+    ($kind:ident, $field_name:ident, (), $parse_fn:expr, $dst:ident, $buf:ident) => {
         $parse_fn($buf)?;
     };
-    // For real types, need to determine the target based on field name pattern
-    ($field_name:ident, $type:ty, $parse_fn:expr, $dst:ident, $buf:ident) => {{
+    // For real types, need to determine the target based on the kind parameter
+    ($kind:ident, $field_name:ident, $type:ty, $parse_fn:expr, $dst:ident, $buf:ident) => {{
         let value = $parse_fn($buf)?;
-        generate_parse_assign!($field_name, value, $dst);
+        generate_parse_assign!($kind, $field_name, value, $dst);
     }};
 }
 
 /// Generate the assignment to the correct field location (common vs union variants)
 macro_rules! generate_parse_assign {
     // Special case: _file_link_count is not stored, skip assignment
-    (_file_link_count, $value:expr, $dst:ident) => {
+    ($kind:ident, _file_link_count, $value:expr, $dst:ident) => {
         // This field is consumed but not stored
         let _ = $value; // Suppress unused variable warning
     };
-    // Directory fields (prefixed with dir_)
-    (dir_link_count, $value:expr, $dst:ident) => {
-        unsafe { $dst.specific_data.dir_data.dir_link_count.write($value) };
+    // Directory fields - use the kind parameter to determine assignment
+    (dir, $field_name:ident, $value:expr, $dst:ident) => {
+        unsafe { $dst.specific_data.dir_data.$field_name.write($value) };
     };
-    (dir_entry_count, $value:expr, $dst:ident) => {
-        unsafe { $dst.specific_data.dir_data.dir_entry_count.write($value) };
+    // File fields - use the kind parameter to determine assignment
+    (file, $field_name:ident, $value:expr, $dst:ident) => {
+        unsafe { $dst.specific_data.file_data.$field_name.write($value) };
     };
-    (dir_mount_status, $value:expr, $dst:ident) => {
-        unsafe { $dst.specific_data.dir_data.dir_mount_status.write($value) };
-    };
-    (dir_allocation_size, $value:expr, $dst:ident) => {
-        unsafe {
-            $dst.specific_data
-                .dir_data
-                .dir_allocation_size
-                .write($value)
-        };
-    };
-    (dir_optimal_block_size, $value:expr, $dst:ident) => {
-        unsafe {
-            $dst.specific_data
-                .dir_data
-                .dir_optimal_block_size
-                .write($value)
-        };
-    };
-    (dir_data_length, $value:expr, $dst:ident) => {
-        unsafe { $dst.specific_data.dir_data.dir_data_length.write($value) };
-    };
-
-    // File fields - non-prefixed or explicitly file-prefixed fields
-    (total_size, $value:expr, $dst:ident) => {
-        unsafe { $dst.specific_data.file_data.total_size.write($value) };
-    };
-    (allocation_size, $value:expr, $dst:ident) => {
-        unsafe { $dst.specific_data.file_data.allocation_size.write($value) };
-    };
-    (optimal_block_size, $value:expr, $dst:ident) => {
-        unsafe {
-            $dst.specific_data
-                .file_data
-                .optimal_block_size
-                .write($value)
-        };
-    };
-    (clump_size, $value:expr, $dst:ident) => {
-        unsafe { $dst.specific_data.file_data.clump_size.write($value) };
-    };
-    (device_type, $value:expr, $dst:ident) => {
-        unsafe { $dst.specific_data.file_data.device_type.write($value) };
-    };
-    (data_length, $value:expr, $dst:ident) => {
-        unsafe { $dst.specific_data.file_data.data_length.write($value) };
-    };
-    (data_allocation_size, $value:expr, $dst:ident) => {
-        unsafe {
-            $dst.specific_data
-                .file_data
-                .data_allocation_size
-                .write($value)
-        };
-    };
-    (resource_length, $value:expr, $dst:ident) => {
-        unsafe { $dst.specific_data.file_data.resource_length.write($value) };
-    };
-    (resource_allocation_size, $value:expr, $dst:ident) => {
-        unsafe {
-            $dst.specific_data
-                .file_data
-                .resource_allocation_size
-                .write($value)
-        };
-    };
-
     // Common fields - all other fields go directly to the main struct
-    ($field_name:ident, $value:expr, $dst:ident) => {
+    (cmn, $field_name:ident, $value:expr, $dst:ident) => {
         $dst.$field_name.write($value);
     };
 }
