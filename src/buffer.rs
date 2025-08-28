@@ -149,20 +149,9 @@ fn parse_single_entry(mut bytes: &[u8]) -> Option<Metadata<'_>> {
     // Convert libc::attribute_set_t to our AttributeSet to get proper ordering
     let returned_attrs = convert_returned_attrs(&returned);
 
-    // Handle special case: ATTR_CMN_ERROR comes immediately after RETURNED_ATTRS if present
-    if returned.commonattr & sys::ATTR_CMN_ERROR != 0 {
-        let error_code = unsafe { split_off_read::<u32>(&mut bytes) }?;
-        metadata.error.write(error_code);
-    }
-
     // Parse attributes in enum order using the AttributeSet iterator
     // This ensures attributes are processed in the correct order as they appear in the buffer
     for attr in returned_attrs {
-        // Skip ERROR since we handled it specially above
-        if returned_attrs.contains(cmn::ERROR) && attr == cmn::ERROR {
-            continue;
-        }
-
         // Use the AttributeKind's parse_from_buffer method to handle this attribute
         attr.parse_from_buffer(&mut bytes, &mut metadata)?;
     }
