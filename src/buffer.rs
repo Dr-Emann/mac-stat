@@ -141,6 +141,11 @@ fn parse_single_entry(mut bytes: &[u8]) -> Option<Metadata<'_>> {
     // Always parse ATTR_CMN_RETURNED_ATTRS first to know what's available
     let returned = unsafe { split_off_read::<libc::attribute_set_t>(&mut bytes) }?;
 
+    if returned.fileattr != 0 && returned.dirattr != 0 {
+        // getattrlist should never return both file and directory attributes
+        return None;
+    }
+
     // Convert libc::attribute_set_t to our AttributeSet to get proper ordering
     let returned_attrs = convert_returned_attrs(&returned);
 
