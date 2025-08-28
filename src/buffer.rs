@@ -147,7 +147,7 @@ fn parse_single_entry(mut bytes: &[u8]) -> Option<Metadata<'_>> {
     }
 
     // Convert libc::attribute_set_t to our AttributeSet to get proper ordering
-    let returned_attrs = convert_returned_attrs(&returned);
+    let returned_attrs = convert_returned_attrs(returned);
 
     // Parse attributes in enum order using the AttributeSet iterator
     // This ensures attributes are processed in the correct order as they appear in the buffer

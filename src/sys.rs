@@ -1,4 +1,6 @@
-use crate::attr::{AttrGroup, AttributeSet, VolumeAttributeKind, VolumeAttributeSet};
+use crate::attr::{
+    AttrGroup, AttributeKindInner, AttributeSet, VolumeAttributeKind, VolumeAttributeSet,
+};
 use std::io;
 
 /// Converts our `AttributeSet` to the system's `attrlist` structure.
@@ -201,9 +203,108 @@ pub(crate) fn safe_getattrlistbulk(
     }
 }
 
+const COMMON_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
+    let mut result = [None; 32];
+    let mut attr = AttributeKindInner::ZERO;
+    loop {
+        match attr.get_attr_info() {
+            AttrGroup::Common(flag) => {
+                let bit = flag.trailing_zeros() as usize;
+                result[bit] = Some(AttributeKind(attr));
+            }
+            _ => {}
+        }
+        match attr.next() {
+            Some(next) => attr = next,
+            None => break,
+        }
+    }
+
+    result
+};
+const FILE_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
+    let mut result = [None; 32];
+    let mut attr = AttributeKindInner::ZERO;
+    loop {
+        match attr.get_attr_info() {
+            AttrGroup::File(flag) => {
+                let bit = flag.trailing_zeros() as usize;
+                result[bit] = Some(AttributeKind(attr));
+            }
+            _ => {}
+        }
+        match attr.next() {
+            Some(next) => attr = next,
+            None => break,
+        }
+    }
+
+    result
+};
+
+const DIR_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
+    let mut result = [None; 32];
+    let mut attr = AttributeKindInner::ZERO;
+    loop {
+        match attr.get_attr_info() {
+            AttrGroup::Directory(flag) => {
+                let bit = flag.trailing_zeros() as usize;
+                result[bit] = Some(AttributeKind(attr));
+            }
+            _ => {}
+        }
+        match attr.next() {
+            Some(next) => attr = next,
+            None => break,
+        }
+    }
+
+    result
+};
+
+const VOLUME_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
+    let mut result = [None; 32];
+    let mut attr = AttributeKindInner::ZERO;
+    loop {
+        match attr.get_attr_info() {
+            AttrGroup::Volume(flag) => {
+                let bit = flag.trailing_zeros() as usize;
+                result[bit] = Some(AttributeKind(attr));
+            }
+            _ => {}
+        }
+        match attr.next() {
+            Some(next) => attr = next,
+            None => break,
+        }
+    }
+
+    result
+};
+
+const COMMON_EXT_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
+    let mut result = [None; 32];
+    let mut attr = AttributeKindInner::ZERO;
+    loop {
+        match attr.get_attr_info() {
+            AttrGroup::ExtendedCommon(flag) => {
+                let bit = flag.trailing_zeros() as usize;
+                result[bit] = Some(AttributeKind(attr));
+            }
+            _ => {}
+        }
+        match attr.next() {
+            Some(next) => attr = next,
+            None => break,
+        }
+    }
+
+    result
+};
+
 /// Converts system's attribute_set_t to our AttributeSet by starting with all attributes
 /// and unsetting bits that weren't returned.
-pub(crate) fn convert_returned_attrs(returned: &libc::attribute_set_t) -> AttributeSet {
+pub(crate) fn convert_returned_attrs(returned: libc::attribute_set_t) -> AttributeSet {
     use crate::attr::AttrGroup;
 
     let mut result = AttributeSet::empty();
@@ -290,4 +391,5 @@ mod raw {
         }
     }
 }
+use crate::AttributeKind;
 pub use raw::*;
