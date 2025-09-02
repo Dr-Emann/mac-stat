@@ -69,8 +69,8 @@ pub(super) fn parse_timespec_to_filetime(buf: &mut &[u8]) -> Option<FileTime> {
 /// Parse an off_t and convert it to u64.
 ///
 /// Special helper for converting libc::off_t (which is i64) to u64.
-/// We handle the conversion safely by treating negative values as 0.
 pub(super) fn parse_off_t_as_u64(buf: &mut &[u8]) -> Option<u64> {
     let value = split_off_read::<libc::off_t>(buf)?;
-    Some(if value < 0 { 0 } else { value as u64 })
+    let value = u64::try_from(value).ok()?;
+    Some(value)
 }
