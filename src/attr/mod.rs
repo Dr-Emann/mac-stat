@@ -28,7 +28,7 @@ pub(crate) mod registry;
 // Import the macros we'll use for code generation
 use registry::with_attributes;
 
-/// Generate the AttributeKindInner enum from the attribute registry.
+/// Generate the AttributeInner enum from the attribute registry.
 ///
 /// This creates the enum with all variants in the exact order they appear
 /// in the registry, which is critical for the unsafe transmute in iterators.
@@ -40,14 +40,14 @@ macro_rules! generate_attribute_kind_enum {
     } => {
         #[allow(non_camel_case_types)]
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-        pub(crate) enum AttributeKindInner {
+        pub(crate) enum AttributeInner {
             $(
                 #[doc = $doc]
                 $enum_name,
             )*
         }
 
-        impl AttributeKindInner {
+        impl AttributeInner {
             /// returns the attribute group and flag for this attribute.
             ///
             /// this specifies which field in `libc::attrlist` should be used and what flag
@@ -65,7 +65,7 @@ macro_rules! generate_attribute_kind_enum {
 
     };
 }
-// Generate the AttributeKindInner enum from our central registry
+// Generate the AttributeInner enum from our central registry
 with_attributes! { generate_attribute_kind_enum! }
 
 macro_rules! last_enum_const {
@@ -73,7 +73,7 @@ macro_rules! last_enum_const {
         { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
         $(,)?
     } => {
-        impl AttributeKindInner {
+        impl AttributeInner {
             pub(crate) const MAX: Self = Self::$enum_name;
         }
     };
@@ -92,7 +92,7 @@ macro_rules! last_enum_const {
 }
 with_attributes! { last_enum_const! }
 
-impl AttributeKindInner {
+impl AttributeInner {
     pub(crate) const ZERO: Self = unsafe { std::mem::transmute(0u8) };
 
     pub(crate) const fn next(self) -> Option<Self> {
@@ -120,7 +120,7 @@ impl AttributeKindInner {
 /// can be used on both files and directories - files will get NAME and TOTAL_SIZE, while
 /// directories will get NAME and DIR_ENTRY_COUNT.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AttributeKind(pub(crate) AttributeKindInner);
+pub struct Attribute(pub(crate) AttributeInner);
 
 /// Attribute group information specifying which `libc::attrlist` group and flag to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,7 +146,7 @@ macro_rules! generate_parse_from_buffer {
             { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
         ),* $(,)?
     } => {
-        impl AttributeKind {
+        impl Attribute {
             /// parse this attribute from a buffer into the destination metadata.
             ///
             /// this function reads the appropriate data type for this attribute from the buffer
@@ -163,7 +163,7 @@ macro_rules! generate_parse_from_buffer {
 
                 match self.0 {
                     $(
-                        AttributeKindInner::$enum_name => {
+                        AttributeInner::$enum_name => {
                             generate_parse_field!($kind, $field_name, $type, $parse_fn, dst, buf)
                         }
                     )*
@@ -177,15 +177,15 @@ macro_rules! generate_parse_from_buffer {
 macro_rules! generate_submodule_const {
     (cmn, cmn, $enum_name:ident, $const_name:ident, $doc:literal) => {
         #[doc = $doc]
-        pub const $const_name: AttributeKind = AttributeKind(AttributeKindInner::$enum_name);
+        pub const $const_name: Attribute = Attribute(AttributeInner::$enum_name);
     };
     (file, file, $enum_name:ident, $const_name:ident, $doc:literal) => {
         #[doc = $doc]
-        pub const $const_name: AttributeKind = AttributeKind(AttributeKindInner::$enum_name);
+        pub const $const_name: Attribute = Attribute(AttributeInner::$enum_name);
     };
     (dir, dir, $enum_name:ident, $const_name:ident, $doc:literal) => {
         #[doc = $doc]
-        pub const $const_name: AttributeKind = AttributeKind(AttributeKindInner::$enum_name);
+        pub const $const_name: Attribute = Attribute(AttributeInner::$enum_name);
     };
     ($target:ident, $other:ident, $enum_name:ident, $const_name:ident, $doc:literal) => {
         // don't generate anything if kinds don't match
@@ -209,7 +209,7 @@ macro_rules! generate_submodule_consts {
            //! They can be freely mixed with [`file`](crate::attr::file) and
            //! [`directory`](crate::attr::dir) attributes in the same request.
 
-            use $crate::attr::{AttributeKind, AttributeKindInner};
+            use $crate::attr::{Attribute, AttributeInner};
             $(
                 generate_submodule_const!(cmn, $kind, $enum_name, $const_name, $doc);
             )*
@@ -226,7 +226,7 @@ macro_rules! generate_submodule_consts {
             //! These attributes can be freely mixed with [`common`](crate::attr::cmn) and
             //! [`directory`](crate::attr::dir) attributes in the same request.
 
-            use $crate::attr::{AttributeKind, AttributeKindInner};
+            use $crate::attr::{Attribute, AttributeInner};
             $(
                 generate_submodule_const!(file, $kind, $enum_name, $const_name, $doc);
             )*
@@ -243,7 +243,7 @@ macro_rules! generate_submodule_consts {
             //! These attributes can be freely mixed with [`common`](crate::attr::cmn) and
             //! [`file`](crate::attr::file) attributes in the same request.
 
-            use $crate::attr::{AttributeKind, AttributeKindInner};
+            use $crate::attr::{Attribute, AttributeInner};
             $(
                 generate_submodule_const!(dir, $kind, $enum_name, $const_name, $doc);
             )*
@@ -279,7 +279,7 @@ macro_rules! generate_parse_assign {
 with_attributes! { generate_parse_from_buffer! }
 with_attributes! { generate_submodule_consts! }
 
-impl std::fmt::Debug for AttributeKind {
+impl std::fmt::Debug for Attribute {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // Delegate to the inner enum's Debug implementation to show just the variant name
         write!(f, "{:?}", self.0)
@@ -288,9 +288,9 @@ impl std::fmt::Debug for AttributeKind {
 
 /// A set of file and directory metadata attributes that can be requested.
 ///
-/// This wraps a `u64` where each bit represents whether a specific [`AttributeKind`] is included.
+/// This wraps a `u64` where each bit represents whether a specific [`Attribute`] is included.
 /// Multiple attributes can be combined using the `|` operator or by using the [`insert`](AttributeSet::insert)
-/// method. The set can be iterated over to yield the individual [`AttributeKind`] values it contains.
+/// method. The set can be iterated over to yield the individual [`Attribute`] values it contains.
 ///
 /// **Attributes can be freely mixed from any category** - common, file-specific, and directory-specific
 /// attributes can all be combined in a single set. The system will return only the attributes that
@@ -320,12 +320,12 @@ pub struct AttributeSet(u64);
 
 impl AttributeSet {
     /// Creates an attribute set containing a single attribute.
-    pub const fn from_attr(attr: AttributeKind) -> Self {
+    pub const fn from_attr(attr: Attribute) -> Self {
         Self(1 << attr.0 as u8)
     }
 
     /// Creates an attribute set containing a single attribute.
-    pub const fn from_attrs(attr: &[AttributeKind]) -> Self {
+    pub const fn from_attrs(attr: &[Attribute]) -> Self {
         let mut set = Self::empty();
         let mut i = 0;
         while i < attr.len() {
@@ -342,28 +342,28 @@ impl AttributeSet {
 
     /// Creates an attribute set containing all possible attributes.
     pub const fn all() -> Self {
-        Self((!0u64) >> (64 - (AttributeKindInner::MAX as u64 + 1)))
+        Self((!0u64) >> (64 - (AttributeInner::MAX as u64 + 1)))
     }
 
     /// Returns `true` if the set contains the specified attribute.
-    pub const fn contains(&self, attr: AttributeKind) -> bool {
+    pub const fn contains(&self, attr: Attribute) -> bool {
         self.0 & (1 << attr.0 as u8) != 0
     }
 
     /// Adds an attribute to the set.
-    pub const fn insert(&mut self, attr: AttributeKind) {
+    pub const fn insert(&mut self, attr: Attribute) {
         self.0 |= 1 << attr.0 as u8;
     }
 
     /// Removes an attribute from the set.
-    pub const fn remove(&mut self, attr: AttributeKind) {
+    pub const fn remove(&mut self, attr: Attribute) {
         self.0 &= !(1 << attr.0 as u8);
     }
 
     /// Toggles the presence of an attribute in the set.
     ///
     /// If the attribute is present, it will be removed. If it's not present, it will be added.
-    pub const fn toggle(&mut self, attr: AttributeKind) {
+    pub const fn toggle(&mut self, attr: Attribute) {
         self.0 ^= 1 << attr.0 as u8;
     }
 
@@ -404,7 +404,7 @@ pub struct AttributeSetIter {
 }
 
 impl Iterator for AttributeSetIter {
-    type Item = AttributeKind;
+    type Item = Attribute;
 
     fn next(&mut self) -> Option<Self::Item> {
         if self.bits == 0 {
@@ -415,15 +415,15 @@ impl Iterator for AttributeSetIter {
         self.bits &= self.bits - 1; // Clear the lowest set bit
 
         unsafe {
-            Some(AttributeKind(
-                std::mem::transmute::<u8, AttributeKindInner>(bit_pos),
-            ))
+            Some(Attribute(std::mem::transmute::<u8, AttributeInner>(
+                bit_pos,
+            )))
         }
     }
 }
 
 impl IntoIterator for AttributeSet {
-    type Item = AttributeKind;
+    type Item = Attribute;
     type IntoIter = AttributeSetIter;
 
     fn into_iter(self) -> Self::IntoIter {
@@ -433,17 +433,17 @@ impl IntoIterator for AttributeSet {
 
 // BitOr implementations for ergonomic set building
 
-impl std::ops::BitOr<AttributeKind> for AttributeKind {
+impl std::ops::BitOr<Attribute> for Attribute {
     type Output = AttributeSet;
 
-    fn bitor(self, rhs: AttributeKind) -> AttributeSet {
+    fn bitor(self, rhs: Attribute) -> AttributeSet {
         let mut set = AttributeSet::from(self);
         set |= rhs;
         set
     }
 }
 
-impl std::ops::BitOr<AttributeSet> for AttributeKind {
+impl std::ops::BitOr<AttributeSet> for Attribute {
     type Output = AttributeSet;
 
     fn bitor(self, rhs: AttributeSet) -> AttributeSet {
@@ -451,10 +451,10 @@ impl std::ops::BitOr<AttributeSet> for AttributeKind {
     }
 }
 
-impl std::ops::BitOr<AttributeKind> for AttributeSet {
+impl std::ops::BitOr<Attribute> for AttributeSet {
     type Output = AttributeSet;
 
-    fn bitor(self, rhs: AttributeKind) -> AttributeSet {
+    fn bitor(self, rhs: Attribute) -> AttributeSet {
         self | AttributeSet::from(rhs)
     }
 }
@@ -467,8 +467,8 @@ impl std::ops::BitOr for AttributeSet {
     }
 }
 
-impl std::ops::BitOrAssign<AttributeKind> for AttributeSet {
-    fn bitor_assign(&mut self, rhs: AttributeKind) {
+impl std::ops::BitOrAssign<Attribute> for AttributeSet {
+    fn bitor_assign(&mut self, rhs: Attribute) {
         self.insert(rhs);
     }
 }
@@ -479,14 +479,14 @@ impl std::ops::BitOrAssign for AttributeSet {
     }
 }
 
-impl From<AttributeKind> for AttributeSet {
-    fn from(attr: AttributeKind) -> Self {
+impl From<Attribute> for AttributeSet {
+    fn from(attr: Attribute) -> Self {
         Self(1 << attr.0 as u8)
     }
 }
 
-impl FromIterator<AttributeKind> for AttributeSet {
-    fn from_iter<T: IntoIterator<Item = AttributeKind>>(iter: T) -> Self {
+impl FromIterator<Attribute> for AttributeSet {
+    fn from_iter<T: IntoIterator<Item = Attribute>>(iter: T) -> Self {
         let mut set = Self::empty();
         for attr in iter {
             set |= attr;
@@ -495,16 +495,16 @@ impl FromIterator<AttributeKind> for AttributeSet {
     }
 }
 
-impl Extend<AttributeKind> for AttributeSet {
-    fn extend<T: IntoIterator<Item = AttributeKind>>(&mut self, iter: T) {
+impl Extend<Attribute> for AttributeSet {
+    fn extend<T: IntoIterator<Item = Attribute>>(&mut self, iter: T) {
         for attr in iter {
             self.insert(attr);
         }
     }
 }
 
-impl<const N: usize> From<[AttributeKind; N]> for AttributeSet {
-    fn from(attrs: [AttributeKind; N]) -> Self {
+impl<const N: usize> From<[Attribute; N]> for AttributeSet {
+    fn from(attrs: [Attribute; N]) -> Self {
         Self::from_attrs(&attrs)
     }
 }

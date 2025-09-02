@@ -4,7 +4,7 @@ mod metadata;
 mod sys;
 mod time;
 
-pub use attr::{AttributeKind, AttributeSet, VolumeAttributeKind, VolumeAttributeSet};
+pub use attr::{Attribute, AttributeSet, VolumeAttributeKind, VolumeAttributeSet};
 pub use buffer::{get_metadata, get_metadata_cstr, get_metadata_fd};
 pub use metadata::Metadata;
 pub use time::FileTime;

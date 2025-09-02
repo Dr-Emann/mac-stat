@@ -1,5 +1,5 @@
 use crate::attr::{
-    AttrGroup, AttributeKindInner, AttributeSet, VolumeAttributeKind, VolumeAttributeSet,
+    AttrGroup, AttributeInner, AttributeSet, VolumeAttributeKind, VolumeAttributeSet,
 };
 use std::io;
 
@@ -203,14 +203,14 @@ pub(crate) fn safe_getattrlistbulk(
     }
 }
 
-const COMMON_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
+const COMMON_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
     let mut result = [None; 32];
-    let mut attr = AttributeKindInner::ZERO;
+    let mut attr = AttributeInner::ZERO;
     loop {
         match attr.get_attr_info() {
             AttrGroup::Common(flag) => {
                 let bit = flag.trailing_zeros() as usize;
-                result[bit] = Some(AttributeKind(attr));
+                result[bit] = Some(Attribute(attr));
             }
             _ => {}
         }
@@ -222,14 +222,14 @@ const COMMON_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
 
     result
 };
-const FILE_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
+const FILE_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
     let mut result = [None; 32];
-    let mut attr = AttributeKindInner::ZERO;
+    let mut attr = AttributeInner::ZERO;
     loop {
         match attr.get_attr_info() {
             AttrGroup::File(flag) => {
                 let bit = flag.trailing_zeros() as usize;
-                result[bit] = Some(AttributeKind(attr));
+                result[bit] = Some(Attribute(attr));
             }
             _ => {}
         }
@@ -242,14 +242,14 @@ const FILE_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
     result
 };
 
-const DIR_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
+const DIR_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
     let mut result = [None; 32];
-    let mut attr = AttributeKindInner::ZERO;
+    let mut attr = AttributeInner::ZERO;
     loop {
         match attr.get_attr_info() {
             AttrGroup::Directory(flag) => {
                 let bit = flag.trailing_zeros() as usize;
-                result[bit] = Some(AttributeKind(attr));
+                result[bit] = Some(Attribute(attr));
             }
             _ => {}
         }
@@ -262,14 +262,14 @@ const DIR_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
     result
 };
 
-const VOLUME_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
+const VOLUME_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
     let mut result = [None; 32];
-    let mut attr = AttributeKindInner::ZERO;
+    let mut attr = AttributeInner::ZERO;
     loop {
         match attr.get_attr_info() {
             AttrGroup::Volume(flag) => {
                 let bit = flag.trailing_zeros() as usize;
-                result[bit] = Some(AttributeKind(attr));
+                result[bit] = Some(Attribute(attr));
             }
             _ => {}
         }
@@ -282,14 +282,14 @@ const VOLUME_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
     result
 };
 
-const COMMON_EXT_ATTR_BIT_TO_ATTR: [Option<AttributeKind>; 32] = {
+const COMMON_EXT_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
     let mut result = [None; 32];
-    let mut attr = AttributeKindInner::ZERO;
+    let mut attr = AttributeInner::ZERO;
     loop {
         match attr.get_attr_info() {
             AttrGroup::ExtendedCommon(flag) => {
                 let bit = flag.trailing_zeros() as usize;
-                result[bit] = Some(AttributeKind(attr));
+                result[bit] = Some(Attribute(attr));
             }
             _ => {}
         }
@@ -425,5 +425,5 @@ mod raw {
         }
     }
 }
-use crate::AttributeKind;
+use crate::Attribute;
 pub use raw::*;
