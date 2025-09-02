@@ -47,7 +47,7 @@ impl FileTime {
 impl From<libc::timespec> for FileTime {
     fn from(ts: libc::timespec) -> Self {
         Self {
-            seconds: ts.tv_sec.into(),
+            seconds: ts.tv_sec,
             nanoseconds: ts.tv_nsec.try_into().unwrap(),
         }
     }
@@ -94,15 +94,15 @@ impl From<SystemTime> for FileTime {
 
 impl From<FileTime> for SystemTime {
     fn from(ft: FileTime) -> Self {
-        if ft.seconds < 0 {
+        if let Ok(seconds) = u64::try_from(ft.seconds) {
+            let duration = Duration::new(seconds, ft.nanoseconds);
+            SystemTime::UNIX_EPOCH + duration
+        } else {
             let seconds = ft.seconds.unsigned_abs();
             let negative_seconds = Duration::from_secs(seconds);
             let added_nanos = Duration::from_nanos(ft.nanoseconds.into());
             let negative_total = negative_seconds - added_nanos;
             SystemTime::UNIX_EPOCH - negative_total
-        } else {
-            let duration = Duration::new(ft.seconds.unsigned_abs(), ft.nanoseconds.into());
-            SystemTime::UNIX_EPOCH + duration
         }
     }
 }

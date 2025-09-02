@@ -85,9 +85,7 @@ pub fn get_metadata_fd<F: AsFd>(
 ///
 /// Returns a slice that starts at the first 4-byte aligned address within the buffer.
 /// If the buffer is too small to accommodate alignment, returns an error.
-fn ensure_alignment<'a>(
-    buffer: &'a mut [MaybeUninit<u8>],
-) -> io::Result<&'a mut [MaybeUninit<u8>]> {
+fn ensure_alignment(buffer: &mut [MaybeUninit<u8>]) -> io::Result<&mut [MaybeUninit<u8>]> {
     let add_align = buffer.as_ptr().align_offset(4);
     if buffer.len() < add_align {
         return Err(io::Error::new(

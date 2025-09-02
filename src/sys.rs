@@ -207,12 +207,9 @@ const COMMON_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
     let mut result = [None; 32];
     let mut attr = AttributeInner::ZERO;
     loop {
-        match attr.get_attr_info() {
-            AttrGroup::Common(flag) => {
-                let bit = flag.trailing_zeros() as usize;
-                result[bit] = Some(Attribute(attr));
-            }
-            _ => {}
+        if let AttrGroup::Common(flag) = attr.get_attr_info() {
+            let bit = flag.trailing_zeros() as usize;
+            result[bit] = Some(Attribute(attr));
         }
         match attr.next() {
             Some(next) => attr = next,
@@ -226,12 +223,9 @@ const FILE_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
     let mut result = [None; 32];
     let mut attr = AttributeInner::ZERO;
     loop {
-        match attr.get_attr_info() {
-            AttrGroup::File(flag) => {
-                let bit = flag.trailing_zeros() as usize;
-                result[bit] = Some(Attribute(attr));
-            }
-            _ => {}
+        if let AttrGroup::File(flag) = attr.get_attr_info() {
+            let bit = flag.trailing_zeros() as usize;
+            result[bit] = Some(Attribute(attr));
         }
         match attr.next() {
             Some(next) => attr = next,
@@ -246,12 +240,9 @@ const DIR_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
     let mut result = [None; 32];
     let mut attr = AttributeInner::ZERO;
     loop {
-        match attr.get_attr_info() {
-            AttrGroup::Directory(flag) => {
-                let bit = flag.trailing_zeros() as usize;
-                result[bit] = Some(Attribute(attr));
-            }
-            _ => {}
+        if let AttrGroup::Directory(flag) = attr.get_attr_info() {
+            let bit = flag.trailing_zeros() as usize;
+            result[bit] = Some(Attribute(attr));
         }
         match attr.next() {
             Some(next) => attr = next,
@@ -266,12 +257,9 @@ const VOLUME_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
     let mut result = [None; 32];
     let mut attr = AttributeInner::ZERO;
     loop {
-        match attr.get_attr_info() {
-            AttrGroup::Volume(flag) => {
-                let bit = flag.trailing_zeros() as usize;
-                result[bit] = Some(Attribute(attr));
-            }
-            _ => {}
+        if let AttrGroup::Volume(flag) = attr.get_attr_info() {
+            let bit = flag.trailing_zeros() as usize;
+            result[bit] = Some(Attribute(attr));
         }
         match attr.next() {
             Some(next) => attr = next,
@@ -286,12 +274,9 @@ const COMMON_EXT_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
     let mut result = [None; 32];
     let mut attr = AttributeInner::ZERO;
     loop {
-        match attr.get_attr_info() {
-            AttrGroup::ExtendedCommon(flag) => {
-                let bit = flag.trailing_zeros() as usize;
-                result[bit] = Some(Attribute(attr));
-            }
-            _ => {}
+        if let AttrGroup::ExtendedCommon(flag) = attr.get_attr_info() {
+            let bit = flag.trailing_zeros() as usize;
+            result[bit] = Some(Attribute(attr));
         }
         match attr.next() {
             Some(next) => attr = next,
