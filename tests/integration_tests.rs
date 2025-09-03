@@ -31,7 +31,7 @@ fn test_file_basic_metadata() {
     let obj_type = metadata
         .object_type()
         .expect("Object type should be available");
-    assert_eq!(obj_type, 1u32); // VREG
+    assert_eq!(obj_type, mac_stat::FileObjectType::REGULAR);
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn test_directory_metadata() {
     let obj_type = metadata
         .object_type()
         .expect("Object type should be available");
-    assert_eq!(obj_type, 2u32); // VDIR
+    assert_eq!(obj_type, mac_stat::FileObjectType::DIRECTORY);
 
     // Check entry count includes our files (note: may not include . and .. on all filesystems)
     let entry_count = metadata

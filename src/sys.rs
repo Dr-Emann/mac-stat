@@ -356,18 +356,75 @@ mod raw {
     #[allow(non_camel_case_types)]
     pub type text_encoding_t = u32;
 
-    #[allow(non_camel_case_types)]
+    /// A structure that uniquely identifies a filesystem object within a mounted volume.
+    ///
+    /// This corresponds to the macOS `fsobj_id_t` structure and contains both an object
+    /// number and a generation count to ensure uniqueness even if object numbers are reused.
+    #[doc(alias = "fsobj_id_t")]
     #[repr(C)]
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-    pub struct fsobj_id_t {
-        pub fid_objno: u32,
-        pub fid_generation: u32,
+    pub struct FileSystemObjectId {
+        /// The object number uniquely identifying the filesystem object.
+        #[doc(alias = "fid_objno")]
+        pub object_number: u32,
+        /// The generation count for this object number.
+        #[doc(alias = "fid_generation")]
+        pub generation: u32,
     }
 
-    /// Regular file
-    pub const VREG: fsobj_type_t = 1;
-    /// Directory
-    pub const VDIR: fsobj_type_t = 2;
+    /// Type alias for backwards compatibility.
+    #[allow(non_camel_case_types)]
+    pub type fsobj_id_t = FileSystemObjectId;
+
+    /// A type-safe wrapper for filesystem object types.
+    ///
+    /// This corresponds to the macOS `vtype` enum values and provides named constants
+    /// for different filesystem object types.
+    #[doc(alias = "vtype")]
+    #[repr(transparent)]
+    #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct FileObjectType(pub u32);
+
+    impl FileObjectType {
+        /// Regular file
+        #[doc(alias = "VREG")]
+        pub const REGULAR: FileObjectType = FileObjectType(1);
+        /// Directory
+        #[doc(alias = "VDIR")]
+        pub const DIRECTORY: FileObjectType = FileObjectType(2);
+        /// Block device
+        #[doc(alias = "VBLK")]
+        pub const BLOCK_DEVICE: FileObjectType = FileObjectType(3);
+        /// Character device
+        #[doc(alias = "VCHR")]
+        pub const CHARACTER_DEVICE: FileObjectType = FileObjectType(4);
+        /// Symbolic link
+        #[doc(alias = "VLNK")]
+        pub const SYMBOLIC_LINK: FileObjectType = FileObjectType(5);
+        /// Socket
+        #[doc(alias = "VSOCK")]
+        pub const SOCKET: FileObjectType = FileObjectType(6);
+        /// FIFO (named pipe)
+        #[doc(alias = "VFIFO")]
+        pub const FIFO: FileObjectType = FileObjectType(7);
+    }
+
+    impl std::fmt::Debug for FileObjectType {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            let name = match *self {
+                Self::REGULAR => "REGULAR",
+                Self::DIRECTORY => "DIRECTORY",
+                Self::BLOCK_DEVICE => "BLOCK_DEVICE",
+                Self::CHARACTER_DEVICE => "CHARACTER_DEVICE",
+                Self::SYMBOLIC_LINK => "SYMBOLIC_LINK",
+                Self::SOCKET => "SOCKET",
+                Self::FIFO => "FIFO",
+                _ => return f.debug_tuple("FileObjectType").field(&self.0).finish(),
+            };
+            f.write_str("FileObjectType::")?;
+            f.write_str(name)
+        }
+    }
 
     pub(crate) const ATTR_CMN_ERROR: libc::attrgroup_t = 0x20000000;
 

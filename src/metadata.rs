@@ -3,6 +3,9 @@ use crate::time::FileTime;
 use std::ffi::CStr;
 use std::mem::MaybeUninit;
 
+#[cfg(unix)]
+use std::os::unix::ffi::OsStrExt;
+
 /// Helper macro to conditionally generate getters (skip () types)
 macro_rules! generate_getter_if_not_unit {
     ($field_name:ident, (), $attr_const:expr, $doc:literal, $variant:ident) => {
@@ -98,11 +101,10 @@ macro_rules! define_metadata {
         }
 
         impl<'a> Metadata<'a> {
-            /// Creates a new uninitialized [`Metadata`] instance.
+            /// Creates a new empty instance.
             ///
-            /// This is used internally during parsing to create a metadata struct
-            /// with all fields uninitialized, which are then filled as they're parsed.
-            pub(crate) const fn new_uninit() -> Self {
+            /// All fields will be None on the returned object
+            pub const fn new() -> Self {
                 Self {
                     returned: AttributeSet::empty(),
                     $(
@@ -239,5 +241,57 @@ impl<'a> Metadata<'a> {
     /// some attributes are not supported by the filesystem or file type.
     pub fn available_fields(&self) -> AttributeSet {
         self.returned
+    }
+
+    /// Returns the error as an `io::Error` if an error occurred during processing.
+    ///
+    /// This is built from the raw errno value stored in the raw_error field.
+    /// Only available when using getattrlistbulk operations.
+    pub fn error(&self) -> Option<std::io::Error> {
+        self.raw_error().and_then(|errno| {
+            if errno == 0 {
+                None
+            } else {
+                Some(std::io::Error::from_raw_os_error(errno as _))
+            }
+        })
+    }
+
+    /// Returns the name of the file system object
+    ///
+    /// See also [`Self::name_raw`] which returns a raw [`CStr`] instead.
+    pub fn name(&self) -> Option<&std::path::Path> {
+        self.name_raw()
+            .map(|cstr| std::path::Path::new(std::ffi::OsStr::from_bytes(cstr.to_bytes())))
+    }
+
+    /// Returns the full path (resolving all symlinks) to the file system object as a [`std::path::Path`].
+    ///
+    /// See also [`Self::full_path_raw`]
+    pub fn full_path(&self) -> Option<&std::path::Path> {
+        self.full_path_raw()
+            .map(|cstr| std::path::Path::new(std::ffi::OsStr::from_bytes(cstr.to_bytes())))
+    }
+
+    /// Returns the mount-relative path of the file system object as a [`std::path::Path`].
+    ///
+    /// See also [`Self::rel_path_raw`]
+    pub fn rel_path(&self) -> Option<&std::path::Path> {
+        self.rel_path_raw()
+            .map(|cstr| std::path::Path::new(std::ffi::OsStr::from_bytes(cstr.to_bytes())))
+    }
+
+    /// Returns the path that does not have firmlinks as a [`std::path::Path`].
+    ///
+    /// See also [`Self::no_firmlink_path_raw`]
+    pub fn no_firmlink_path(&self) -> Option<&std::path::Path> {
+        self.no_firmlink_path_raw()
+            .map(|cstr| std::path::Path::new(std::ffi::OsStr::from_bytes(cstr.to_bytes())))
+    }
+}
+
+impl<'a> Default for Metadata<'a> {
+    fn default() -> Self {
+        Self::new()
     }
 }

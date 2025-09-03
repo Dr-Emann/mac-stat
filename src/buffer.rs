@@ -134,7 +134,7 @@ unsafe fn split_off_read<T: Copy + 'static>(bytes: &mut &[u8]) -> Option<T> {
 
 /// Parses a single metadata entry from initialized bytes.
 fn parse_single_entry(mut bytes: &[u8]) -> Option<Metadata<'_>> {
-    let mut metadata = Metadata::new_uninit();
+    let mut metadata = Metadata::new();
 
     // Always parse ATTR_CMN_RETURNED_ATTRS first to know what's available
     let returned = unsafe { split_off_read::<libc::attribute_set_t>(&mut bytes) }?;
