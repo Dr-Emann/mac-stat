@@ -17,10 +17,7 @@ fn main() -> std::io::Result<()> {
 
     let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
 
-    let request = attr::cmn::NAME
-        | attr::file::TOTAL_SIZE
-        | attr::cmn::MODIFICATION_TIME
-        | attr::cmn::FILE_ID;
+    let request = attr::cmn::NAME | attr::file::TOTALSIZE | attr::cmn::MODTIME | attr::cmn::FILEID;
 
     // Use the CStr version for maximum performance
     let metadata = get_metadata_cstr(&mut buffer, &path_cstr, request)?;

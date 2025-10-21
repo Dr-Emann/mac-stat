@@ -14,7 +14,7 @@ fn main() -> std::io::Result<()> {
     // Create a buffer for attribute operations
     let mut buffer = Box::new([MaybeUninit::<u8>::uninit(); 409600]);
 
-    let request = AttributeSet::all();
+    let request = AttributeSet::ALL;
 
     // Get the file metadata
     let metadata = get_metadata(&mut buffer[..], file_path, request)?;
@@ -47,7 +47,7 @@ fn main() -> std::io::Result<()> {
         );
     }
 
-    if let Some(permissions) = metadata.permissions() {
+    if let Some(permissions) = metadata.access_mask() {
         println!("Permissions: {:o}", permissions);
     }
 

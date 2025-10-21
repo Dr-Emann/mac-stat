@@ -1,133 +1,24 @@
-use crate::attr::{
-    AttrGroup, AttributeInner, AttributeSet, VolumeAttributeKind, VolumeAttributeSet,
-};
+use crate::attr::AttributeSet;
 use std::io;
 
 /// Converts our `AttributeSet` to the system's `attrlist` structure.
 pub(crate) fn metadata_to_attrlist(metadata: AttributeSet) -> libc::attrlist {
-    let mut attrlist = libc::attrlist {
+    let AttributeSet(libc::attribute_set_t {
+        commonattr,
+        volattr,
+        dirattr,
+        fileattr,
+        forkattr,
+    }) = metadata;
+    libc::attrlist {
         bitmapcount: libc::ATTR_BIT_MAP_COUNT,
         reserved: 0,
-        commonattr: libc::ATTR_CMN_RETURNED_ATTRS, // Always request this first!
-        volattr: 0,
-        dirattr: 0,
-        fileattr: 0,
-        forkattr: 0, // We always use extended mode, so this becomes extended common attrs
-    };
-
-    // Iterate over all attributes in the set and apply their flags to the appropriate group
-    for attr in metadata {
-        match attr.0.get_attr_info() {
-            AttrGroup::Common(flag) => attrlist.commonattr |= flag,
-            AttrGroup::Directory(flag) => attrlist.dirattr |= flag,
-            AttrGroup::File(flag) => attrlist.fileattr |= flag,
-            AttrGroup::ExtendedCommon(flag) => attrlist.forkattr |= flag,
-            AttrGroup::Volume(_) => {
-                // Volume attributes shouldn't be mixed with file/directory attributes
-                // but if they are, we ignore them here
-            }
-        }
+        commonattr,
+        volattr,
+        dirattr,
+        fileattr,
+        forkattr,
     }
-
-    attrlist
-}
-
-/// Converts our `VolumeAttributeSet` to the system's `attrlist` structure for volume queries.
-pub(crate) fn volume_info_to_attrlist(volume_info: VolumeAttributeSet) -> libc::attrlist {
-    let mut attrlist = libc::attrlist {
-        bitmapcount: libc::ATTR_BIT_MAP_COUNT,
-        reserved: 0,
-        commonattr: libc::ATTR_CMN_RETURNED_ATTRS, // Always request this
-        volattr: libc::ATTR_VOL_INFO,              // Required for any volume attributes
-        dirattr: 0,
-        fileattr: 0,
-        forkattr: 0,
-    };
-
-    // Map our volume attribute set to the system's volume attribute constants
-    if volume_info.contains(VolumeAttributeKind::FilesystemType) {
-        attrlist.volattr |= libc::ATTR_VOL_FSTYPE;
-    }
-    if volume_info.contains(VolumeAttributeKind::Signature) {
-        attrlist.volattr |= libc::ATTR_VOL_SIGNATURE;
-    }
-    if volume_info.contains(VolumeAttributeKind::Size) {
-        attrlist.volattr |= libc::ATTR_VOL_SIZE;
-    }
-    if volume_info.contains(VolumeAttributeKind::FreeSpace) {
-        attrlist.volattr |= libc::ATTR_VOL_SPACEFREE;
-    }
-    if volume_info.contains(VolumeAttributeKind::AvailableSpace) {
-        attrlist.volattr |= libc::ATTR_VOL_SPACEAVAIL;
-    }
-    if volume_info.contains(VolumeAttributeKind::MinAllocation) {
-        attrlist.volattr |= libc::ATTR_VOL_MINALLOCATION;
-    }
-    if volume_info.contains(VolumeAttributeKind::AllocationClump) {
-        attrlist.volattr |= libc::ATTR_VOL_ALLOCATIONCLUMP;
-    }
-    if volume_info.contains(VolumeAttributeKind::OptimalBlockSize) {
-        attrlist.volattr |= libc::ATTR_VOL_IOBLOCKSIZE;
-    }
-    if volume_info.contains(VolumeAttributeKind::ObjectCount) {
-        attrlist.volattr |= libc::ATTR_VOL_OBJCOUNT;
-    }
-    if volume_info.contains(VolumeAttributeKind::FileCount) {
-        attrlist.volattr |= libc::ATTR_VOL_FILECOUNT;
-    }
-    if volume_info.contains(VolumeAttributeKind::DirectoryCount) {
-        attrlist.volattr |= libc::ATTR_VOL_DIRCOUNT;
-    }
-    if volume_info.contains(VolumeAttributeKind::MaxObjectCount) {
-        attrlist.volattr |= libc::ATTR_VOL_MAXOBJCOUNT;
-    }
-    if volume_info.contains(VolumeAttributeKind::MountPoint) {
-        attrlist.volattr |= libc::ATTR_VOL_MOUNTPOINT;
-    }
-    if volume_info.contains(VolumeAttributeKind::Name) {
-        attrlist.volattr |= libc::ATTR_VOL_NAME;
-    }
-    if volume_info.contains(VolumeAttributeKind::MountFlags) {
-        attrlist.volattr |= libc::ATTR_VOL_MOUNTFLAGS;
-    }
-    if volume_info.contains(VolumeAttributeKind::MountedDevice) {
-        attrlist.volattr |= libc::ATTR_VOL_MOUNTEDDEVICE;
-    }
-    if volume_info.contains(VolumeAttributeKind::EncodingsUsed) {
-        attrlist.volattr |= libc::ATTR_VOL_ENCODINGSUSED;
-    }
-    if volume_info.contains(VolumeAttributeKind::Capabilities) {
-        attrlist.volattr |= libc::ATTR_VOL_CAPABILITIES;
-    }
-    if volume_info.contains(VolumeAttributeKind::Uuid) {
-        attrlist.volattr |= libc::ATTR_VOL_UUID;
-    }
-    if volume_info.contains(VolumeAttributeKind::QuotaSize) {
-        attrlist.volattr |= libc::ATTR_VOL_QUOTA_SIZE;
-    }
-    if volume_info.contains(VolumeAttributeKind::ReservedSize) {
-        attrlist.volattr |= libc::ATTR_VOL_RESERVED_SIZE;
-    }
-    if volume_info.contains(VolumeAttributeKind::Attributes) {
-        attrlist.volattr |= libc::ATTR_VOL_ATTRIBUTES;
-    }
-    if volume_info.contains(VolumeAttributeKind::SpaceUsed) {
-        attrlist.volattr |= ATTR_VOL_SPACEUSED;
-    }
-    if volume_info.contains(VolumeAttributeKind::MountExtFlags) {
-        attrlist.volattr |= ATTR_VOL_MOUNTEXTFLAGS;
-    }
-    if volume_info.contains(VolumeAttributeKind::FilesystemTypeName) {
-        attrlist.volattr |= ATTR_VOL_FSTYPENAME;
-    }
-    if volume_info.contains(VolumeAttributeKind::FilesystemSubtype) {
-        attrlist.volattr |= ATTR_VOL_FSSUBTYPE;
-    }
-    if volume_info.contains(VolumeAttributeKind::Owner) {
-        attrlist.volattr |= ATTR_VOL_OWNER;
-    }
-
-    attrlist
 }
 
 /// Safely calls `getattrlist` and handles errors.
@@ -163,6 +54,10 @@ pub(crate) fn safe_fgetattrlist(
     attrlist: &libc::attrlist,
     buffer: &mut [std::mem::MaybeUninit<u8>],
 ) -> io::Result<()> {
+    assert!(
+        buffer.as_ptr().cast::<u32>().is_aligned(),
+        "Buffer must be aligned to 4 bytes"
+    );
     let result = unsafe {
         libc::fgetattrlist(
             fd,
@@ -203,150 +98,16 @@ pub(crate) fn safe_getattrlistbulk(
     }
 }
 
-const COMMON_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
-    let mut result = [None; 32];
-    let mut attr = AttributeInner::ZERO;
-    loop {
-        if let AttrGroup::Common(flag) = attr.get_attr_info() {
-            let bit = flag.trailing_zeros() as usize;
-            result[bit] = Some(Attribute(attr));
-        }
-        match attr.next() {
-            Some(next) => attr = next,
-            None => break,
-        }
-    }
-
-    result
-};
-const FILE_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
-    let mut result = [None; 32];
-    let mut attr = AttributeInner::ZERO;
-    loop {
-        if let AttrGroup::File(flag) = attr.get_attr_info() {
-            let bit = flag.trailing_zeros() as usize;
-            result[bit] = Some(Attribute(attr));
-        }
-        match attr.next() {
-            Some(next) => attr = next,
-            None => break,
-        }
-    }
-
-    result
-};
-
-const DIR_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
-    let mut result = [None; 32];
-    let mut attr = AttributeInner::ZERO;
-    loop {
-        if let AttrGroup::Directory(flag) = attr.get_attr_info() {
-            let bit = flag.trailing_zeros() as usize;
-            result[bit] = Some(Attribute(attr));
-        }
-        match attr.next() {
-            Some(next) => attr = next,
-            None => break,
-        }
-    }
-
-    result
-};
-
-const VOLUME_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
-    let mut result = [None; 32];
-    let mut attr = AttributeInner::ZERO;
-    loop {
-        if let AttrGroup::Volume(flag) = attr.get_attr_info() {
-            let bit = flag.trailing_zeros() as usize;
-            result[bit] = Some(Attribute(attr));
-        }
-        match attr.next() {
-            Some(next) => attr = next,
-            None => break,
-        }
-    }
-
-    result
-};
-
-const COMMON_EXT_ATTR_BIT_TO_ATTR: [Option<Attribute>; 32] = {
-    let mut result = [None; 32];
-    let mut attr = AttributeInner::ZERO;
-    loop {
-        if let AttrGroup::ExtendedCommon(flag) = attr.get_attr_info() {
-            let bit = flag.trailing_zeros() as usize;
-            result[bit] = Some(Attribute(attr));
-        }
-        match attr.next() {
-            Some(next) => attr = next,
-            None => break,
-        }
-    }
-
-    result
-};
-
 /// Converts system's attribute_set_t to our AttributeSet by iterating over set bits
 /// in each attribute group using the mapping constants.
 #[inline(never)]
 pub(crate) fn convert_returned_attrs(returned: &libc::attribute_set_t) -> AttributeSet {
-    let mut result = AttributeSet::empty();
-
-    // Process common attributes
-    let mut common_bits = returned.commonattr;
-    while common_bits != 0 {
-        let bit = common_bits.trailing_zeros() as usize;
-        if let Some(attr) = COMMON_ATTR_BIT_TO_ATTR[bit] {
-            result |= attr;
-        }
-        common_bits &= common_bits - 1; // Clear the lowest set bit
-    }
-
-    // Process file attributes
-    let mut file_bits = returned.fileattr;
-    while file_bits != 0 {
-        let bit = file_bits.trailing_zeros() as usize;
-        if let Some(attr) = FILE_ATTR_BIT_TO_ATTR[bit] {
-            result |= attr;
-        }
-        file_bits &= file_bits - 1; // Clear the lowest set bit
-    }
-
-    // Process directory attributes
-    let mut dir_bits = returned.dirattr;
-    while dir_bits != 0 {
-        let bit = dir_bits.trailing_zeros() as usize;
-        if let Some(attr) = DIR_ATTR_BIT_TO_ATTR[bit] {
-            result |= attr;
-        }
-        dir_bits &= dir_bits - 1; // Clear the lowest set bit
-    }
-
-    // Process extended common attributes (stored in forkattr)
-    let mut ext_bits = returned.forkattr;
-    while ext_bits != 0 {
-        let bit = ext_bits.trailing_zeros() as usize;
-        if let Some(attr) = COMMON_EXT_ATTR_BIT_TO_ATTR[bit] {
-            result |= attr;
-        }
-        ext_bits &= ext_bits - 1; // Clear the lowest set bit
-    }
-
-    // Process volume attributes
-    let mut vol_bits = returned.volattr;
-    while vol_bits != 0 {
-        let bit = vol_bits.trailing_zeros() as usize;
-        if let Some(attr) = VOLUME_ATTR_BIT_TO_ATTR[bit] {
-            result |= attr;
-        }
-        vol_bits &= vol_bits - 1; // Clear the lowest set bit
-    }
-
-    result
+    AttributeSet(*returned)
 }
 
 mod raw {
+    #[allow(non_camel_case_types)]
+    pub type fsid_t = [i32; 2];
     #[allow(non_camel_case_types)]
     pub type fsobj_type_t = u32;
 
@@ -433,6 +194,10 @@ mod raw {
     pub(crate) const ATTR_FILE_CLUMPSIZE: libc::attrgroup_t = 0x00000010;
     /// ATTR_FILE_FILETYPE (always zero, but still present)
     pub(crate) const ATTR_FILE_FILETYPE: libc::attrgroup_t = 0x00000040;
+    /// ATTR_FILE_DATAEXTENTS (obsolete, HFS-specific)
+    pub(crate) const ATTR_FILE_DATAEXTENTS: libc::attrgroup_t = 0x00000800;
+    /// ATTR_FILE_RSRCEXTENTS (obsolete, HFS-specific)
+    pub(crate) const ATTR_FILE_RSRCEXTENTS: libc::attrgroup_t = 0x00004000;
 
     // Missing volume attributes not in libc crate
     /// ATTR_VOL_MOUNTEXTFLAGS
@@ -455,7 +220,7 @@ mod raw {
     bitflags::bitflags! {
         #[repr(transparent)]
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-        pub(super) struct ExtFlags: u64 {
+        pub struct ExtFlags: u64 {
             const MAY_SHARE_BLOCKS = 0x00000001;
             const NO_XATTRS = 0x00000002;
             const IS_SYNC_ROOT = 0x00000004;
@@ -467,5 +232,4 @@ mod raw {
         }
     }
 }
-use crate::Attribute;
 pub use raw::*;

@@ -13,7 +13,7 @@ fn test_file_basic_metadata() {
     let test_file = create_test_file(&temp_dir, "test_file.txt", test_content);
 
     let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
-    let attrs = attr::cmn::NAME | attr::file::TOTAL_SIZE | attr::cmn::OBJECT_TYPE;
+    let attrs = attr::cmn::NAME | attr::file::TOTALSIZE | attr::cmn::OBJTYPE;
 
     let metadata = get_metadata(&mut buffer, &test_file, attrs).expect("Failed to get metadata");
 
@@ -29,7 +29,7 @@ fn test_file_basic_metadata() {
 
     // Check object type is a regular file
     let obj_type = metadata
-        .object_type()
+        .obj_type()
         .expect("Object type should be available");
     assert_eq!(obj_type, mac_stat::FileObjectType::REGULAR);
 }
@@ -46,7 +46,7 @@ fn test_directory_metadata() {
     create_test_file(&temp_dir, "test_directory/file3.txt", "content3");
 
     let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
-    let attrs = attr::cmn::NAME | attr::dir::ENTRY_COUNT | attr::cmn::OBJECT_TYPE;
+    let attrs = attr::cmn::NAME | attr::dir::ENTRYCOUNT | attr::cmn::OBJTYPE;
 
     let metadata = get_metadata(&mut buffer, &test_dir, attrs).expect("Failed to get metadata");
 
@@ -56,13 +56,13 @@ fn test_directory_metadata() {
 
     // Check object type is a directory
     let obj_type = metadata
-        .object_type()
+        .obj_type()
         .expect("Object type should be available");
     assert_eq!(obj_type, mac_stat::FileObjectType::DIRECTORY);
 
     // Check entry count includes our files (note: may not include . and .. on all filesystems)
     let entry_count = metadata
-        .dir_entry_count()
+        .entry_count()
         .expect("Entry count should be available");
     // Should have at least our 3 files
     assert!(
@@ -80,7 +80,7 @@ fn test_time_attributes_are_recent() {
     let after_creation = SystemTime::now();
 
     let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
-    let attrs = AttributeSet::TIMES; // Includes all time attributes
+    let attrs = AttributeSet::from(attr::cmn::CRTIME);
 
     let metadata = get_metadata(&mut buffer, &test_file, attrs).expect("Failed to get metadata");
 
@@ -135,12 +135,12 @@ fn test_ownership_and_permissions() {
     fs::set_permissions(&test_file, perms).expect("Failed to set permissions");
 
     let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
-    let attrs = AttributeSet::OWNERSHIP; // Includes owner_id, group_id, permissions
+    let attrs = attr::cmn::OWNERID | attr::cmn::GRPID | attr::cmn::ACCESSMASK;
 
     let metadata = get_metadata(&mut buffer, &test_file, attrs).expect("Failed to get metadata");
 
     // Check permissions
-    if let Some(permissions) = metadata.permissions() {
+    if let Some(permissions) = metadata.access_mask() {
         // Should match what we set (0o644)
         assert_eq!(permissions & 0o777, 0o644);
     }
@@ -168,23 +168,23 @@ fn test_mixed_attributes_file_and_directory() {
     let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
     // Mix file-specific, directory-specific, and common attributes
     let attrs =
-        attr::cmn::NAME | attr::file::TOTAL_SIZE | attr::dir::ENTRY_COUNT | attr::cmn::OBJECT_TYPE;
+        attr::cmn::NAME | attr::file::TOTALSIZE | attr::dir::ENTRYCOUNT | attr::cmn::OBJTYPE;
 
     // Test on file - should get name, total_size, and object_type (but not entry_count)
     let file_metadata =
         get_metadata(&mut buffer, &test_file, attrs).expect("Failed to get file metadata");
     assert!(file_metadata.name().is_some());
     assert!(file_metadata.total_size().is_some());
-    assert!(file_metadata.object_type().is_some());
-    assert!(file_metadata.dir_entry_count().is_none()); // Should be None for files
+    assert!(file_metadata.obj_type().is_some());
+    assert!(file_metadata.entry_count().is_none()); // Should be None for files
 
     // Test on directory - should get name, entry_count, and object_type (but not total_size)
     let mut buffer2 = [MaybeUninit::<u8>::uninit(); 4096];
     let dir_metadata =
         get_metadata(&mut buffer2, &test_dir, attrs).expect("Failed to get directory metadata");
     assert!(dir_metadata.name().is_some());
-    assert!(dir_metadata.dir_entry_count().is_some());
-    assert!(dir_metadata.object_type().is_some());
+    assert!(dir_metadata.entry_count().is_some());
+    assert!(dir_metadata.obj_type().is_some());
     assert!(dir_metadata.total_size().is_none()); // Should be None for directories
 }
 
@@ -195,7 +195,7 @@ fn test_large_file_size() {
     let test_file = create_test_file(&temp_dir, "large_file.txt", &large_content);
 
     let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
-    let attrs = attr::file::TOTAL_SIZE | attr::file::DATA_LENGTH;
+    let attrs = attr::file::TOTALSIZE | attr::file::DATALENGTH;
 
     let metadata = get_metadata(&mut buffer, &test_file, attrs).expect("Failed to get metadata");
 
@@ -206,7 +206,7 @@ fn test_large_file_size() {
     assert_eq!(total_size, 65536);
 
     // Data length should be the same for regular files
-    if let Some(data_length) = metadata.data_length() {
+    if let Some(data_length) = metadata.file_data_length() {
         assert_eq!(data_length, 65536);
     }
 }
@@ -217,18 +217,18 @@ fn test_device_and_filesystem_ids() {
     let test_file = create_test_file(&temp_dir, "ids_test.txt", "device and fs id test");
 
     let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
-    let attrs = attr::cmn::DEVICE_ID | attr::cmn::FILESYSTEM_ID;
+    let attrs = attr::cmn::DEVID | attr::cmn::FSID;
 
     let metadata = get_metadata(&mut buffer, &test_file, attrs).expect("Failed to get metadata");
 
     // Check device ID is present and valid
-    if let Some(device_id) = metadata.device_id() {
+    if let Some(device_id) = metadata.dev_id() {
         assert!(device_id > 0, "Device ID should be valid");
     }
 
     // Check filesystem ID is present and valid
-    if let Some(fs_id) = metadata.filesystem_id() {
-        assert!(fs_id != 0, "Filesystem ID should be valid");
+    if let Some(fs_id) = metadata.fs_id() {
+        assert_ne!(fs_id, [0; 2], "Filesystem ID should be valid");
     }
 }
 
@@ -238,7 +238,7 @@ fn test_empty_file() {
     let test_file = create_test_file(&temp_dir, "empty.txt", "");
 
     let mut buffer = [MaybeUninit::<u8>::uninit(); 4096];
-    let attrs = attr::cmn::NAME | attr::file::TOTAL_SIZE;
+    let attrs = attr::cmn::NAME | attr::file::TOTALSIZE;
 
     let metadata = get_metadata(&mut buffer, &test_file, attrs).expect("Failed to get metadata");
 
@@ -258,7 +258,7 @@ fn test_insufficient_buffer_size() {
 
     // Use a very small buffer that should be insufficient
     let mut tiny_buffer = [MaybeUninit::<u8>::uninit(); 16];
-    let attrs = AttributeSet::BASIC | AttributeSet::TIMES | AttributeSet::OWNERSHIP;
+    let attrs = AttributeSet::ALL;
 
     let result = get_metadata(&mut tiny_buffer, &test_file, attrs);
 

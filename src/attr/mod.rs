@@ -16,93 +16,22 @@
 //! use mac_stat::attr;
 //!
 //! // This is perfectly valid - mix any attributes you might need
-//! let attrs = attr::cmn::NAME | attr::file::TOTAL_SIZE | attr::dir::ENTRY_COUNT;
+//! let attrs = attr::cmn::NAME | attr::file::TOTALSIZE | attr::dir::ENTRYCOUNT;
 //!
 //! // When queried on a file: returns Name and TotalSize
 //! // When queried on a directory: returns Name and DirEntryCount
 //! ```
 
-mod parse;
-pub(crate) mod registry;
+use std::fmt;
+use std::num::NonZero;
 
-// Import the macros we'll use for code generation
-use registry::with_attributes;
+pub mod cmn;
+pub mod cmn_ext;
+pub mod dir;
+pub mod file;
+pub mod vol;
 
-/// Generate the AttributeInner enum from the attribute registry.
-///
-/// This creates the enum with all variants in the exact order they appear
-/// in the registry, which is critical for the unsafe transmute in iterators.
-macro_rules! generate_attribute_kind_enum {
-    {
-        $(
-            { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
-        ),* $(,)?
-    } => {
-        #[allow(non_camel_case_types)]
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-        pub(crate) enum AttributeInner {
-            $(
-                #[doc = $doc]
-                $enum_name,
-            )*
-        }
-
-        impl AttributeInner {
-            /// returns the attribute group and flag for this attribute.
-            ///
-            /// this specifies which field in `libc::attrlist` should be used and what flag
-            /// should be set to request this particular attribute.
-            pub(crate) const fn get_attr_info(self) -> AttrGroup {
-                use crate::attr::AttrGroup;
-
-                match self {
-                    $(
-                        Self::$enum_name => AttrGroup::$attr_group($flag),
-                    )*
-                }
-            }
-        }
-
-    };
-}
-// Generate the AttributeInner enum from our central registry
-with_attributes! { generate_attribute_kind_enum! }
-
-macro_rules! last_enum_const {
-    {
-        { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
-        $(,)?
-    } => {
-        impl AttributeInner {
-            pub(crate) const MAX: Self = Self::$enum_name;
-        }
-    };
-    {
-        $first:tt,
-        $second:tt,
-        $(
-            $rest:tt
-        ),* $(,)?
-    } => {
-        last_enum_const!(
-            $second,
-            $($rest,)*
-        );
-    };
-}
-with_attributes! { last_enum_const! }
-
-impl AttributeInner {
-    pub(crate) const ZERO: Self = unsafe { std::mem::transmute(0u8) };
-
-    pub(crate) const fn next(self) -> Option<Self> {
-        if matches!(self, Self::MAX) {
-            None
-        } else {
-            Some(unsafe { std::mem::transmute(self as u8 + 1) })
-        }
-    }
-}
+pub(crate) mod parse;
 
 /// File and directory metadata attributes that can be requested.
 ///
@@ -116,173 +45,72 @@ impl AttributeInner {
 /// - [`mod@file`] - Attributes for files and non-directory objects
 /// - [`dir`] - Attributes for directories only
 ///
-/// For example: `attr::common::NAME | attr::file::TOTAL_SIZE | attr::directory::DIR_ENTRY_COUNT`
-/// can be used on both files and directories - files will get NAME and TOTAL_SIZE, while
-/// directories will get NAME and DIR_ENTRY_COUNT.
+/// For example: `attr::cmn::NAME | attr::file::TOTALSIZE | attr::dir::ENTRYCOUNT`
+/// can be used on both files and directories - files will get NAME and TOTALSIZE, while
+/// directories will get NAME and ENTRYCOUNT.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Attribute(pub(crate) AttributeInner);
+pub struct Attribute {
+    kind: AttrKind,
+    bit: NonZero<libc::attrgroup_t>,
+}
 
 /// Attribute group information specifying which `libc::attrlist` group and flag to use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum AttrGroup {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum AttrKind {
     /// Common attributes that apply to all filesystem objects.
-    Common(libc::attrgroup_t),
+    Common,
     /// Volume-specific attributes.
-    Volume(libc::attrgroup_t),
+    Volume,
     /// Directory-specific attributes.
-    Directory(libc::attrgroup_t),
+    Directory,
     /// File-specific attributes.
-    File(libc::attrgroup_t),
+    File,
     /// Extended common attributes (stored in forkattr field when using extended mode).
-    ExtendedCommon(libc::attrgroup_t),
+    CommonExtended,
 }
 
-/// generate the parse_from_buffer method from the attribute registry.
-///
-/// this creates the match arms that parse each attribute using its specified parse function.
-macro_rules! generate_parse_from_buffer {
-    {
-        $(
-            { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
-        ),* $(,)?
-    } => {
-        impl Attribute {
-            /// parse this attribute from a buffer into the destination metadata.
-            ///
-            /// this function reads the appropriate data type for this attribute from the buffer
-            /// and stores it in the corresponding field of the metadata. the buffer reference
-            /// is advanced past the consumed data.
-            ///
-            /// returns `some(())` on successful parsing, `none` if parsing fails.
-            pub(crate) fn parse_from_buffer<'a>(
-                self,
-                buf: &mut &'a [u8],
-                dst: &mut crate::metadata::Metadata<'a>,
-            ) -> Option<()> {
-                use crate::attr::parse::*;
+impl fmt::Debug for Attribute {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{:?}({})", self.kind, self.name())
+    }
+}
 
-                match self.0 {
-                    $(
-                        AttributeInner::$enum_name => {
-                            generate_parse_field!($kind, $field_name, $type, $parse_fn, dst, buf)
-                        }
-                    )*
-                }
-                Some(())
-            }
+impl Attribute {
+    const fn name(self) -> &'static str {
+        match self.kind {
+            AttrKind::Common => cmn::NAMES[self.bit.trailing_zeros() as usize],
+            AttrKind::Volume => vol::NAMES[self.bit.trailing_zeros() as usize],
+            AttrKind::Directory => dir::NAMES[self.bit.trailing_zeros() as usize],
+            AttrKind::File => file::NAMES[self.bit.trailing_zeros() as usize],
+            AttrKind::CommonExtended => cmn_ext::NAMES[self.bit.trailing_zeros() as usize],
         }
-    };
-}
+    }
 
-macro_rules! generate_submodule_const {
-    (cmn, cmn, $enum_name:ident, $const_name:ident, $doc:literal) => {
-        #[doc = $doc]
-        pub const $const_name: Attribute = Attribute(AttributeInner::$enum_name);
-    };
-    (file, file, $enum_name:ident, $const_name:ident, $doc:literal) => {
-        #[doc = $doc]
-        pub const $const_name: Attribute = Attribute(AttributeInner::$enum_name);
-    };
-    (dir, dir, $enum_name:ident, $const_name:ident, $doc:literal) => {
-        #[doc = $doc]
-        pub const $const_name: Attribute = Attribute(AttributeInner::$enum_name);
-    };
-    ($target:ident, $other:ident, $enum_name:ident, $const_name:ident, $doc:literal) => {
-        // don't generate anything if kinds don't match
-    };
-}
+    const fn new(kind: AttrKind, bit: libc::attrgroup_t) -> Self {
+        assert!(bit.is_power_of_two());
+        let bit = NonZero::new(bit).unwrap();
 
-/// generate const exports for each submodule from the attribute registry.
-///
-/// this creates the const definitions that are exported in cmn.rs, file.rs, and dir.rs.
-macro_rules! generate_submodule_consts {
-    (
-        $(
-            { kind: $kind:ident, name: $enum_name:ident | $const_name:ident | $field_name:ident, type: $type:ty, attr_group: $attr_group:ident, attr_group_flag: $flag:expr, parse: $parse_fn:expr, doc: $doc:literal }
-        ),* $(,)?
-    ) => {
-        // generate consts for common attributes
-        pub mod cmn{
-           //! Common attributes for all filesystem objects.
-           //!
-           //! These attributes work for files, directories, symlinks, and other filesystem objects.
-           //! They can be freely mixed with [`file`](crate::attr::file) and
-           //! [`directory`](crate::attr::dir) attributes in the same request.
+        Self { kind, bit }
+    }
 
-            use $crate::attr::{Attribute, AttributeInner};
-            $(
-                generate_submodule_const!(cmn, $kind, $enum_name, $const_name, $doc);
-            )*
-        }
+    const fn cmn(group: libc::attrgroup_t) -> Self {
+        Self::new(AttrKind::Common, group)
+    }
 
-        // generate consts for file attributes
-        pub mod file {
-            //! Attributes for files and other non-directory objects.
-            //!
-            //! These attributes apply to files, symlinks, device nodes, and other non-directory
-            //! filesystem objects. When requested for directories, they will be silently ignored
-            //! and not included in the returned metadata.
-            //!
-            //! These attributes can be freely mixed with [`common`](crate::attr::cmn) and
-            //! [`directory`](crate::attr::dir) attributes in the same request.
+    const fn vol(group: libc::attrgroup_t) -> Self {
+        Self::new(AttrKind::Volume, group)
+    }
 
-            use $crate::attr::{Attribute, AttributeInner};
-            $(
-                generate_submodule_const!(file, $kind, $enum_name, $const_name, $doc);
-            )*
-        }
+    const fn dir(group: libc::attrgroup_t) -> Self {
+        Self::new(AttrKind::Directory, group)
+    }
 
-        // generate consts for directory attributes
-        pub mod dir {
-            //! Directory-specific attributes.
-            //!
-            //! These attributes apply only to directories. When requested for files or other
-            //! non-directory objects, they will be silently ignored and not included in the
-            //! returned metadata.
-            //!
-            //! These attributes can be freely mixed with [`common`](crate::attr::cmn) and
-            //! [`file`](crate::attr::file) attributes in the same request.
+    const fn file(group: libc::attrgroup_t) -> Self {
+        Self::new(AttrKind::File, group)
+    }
 
-            use $crate::attr::{Attribute, AttributeInner};
-            $(
-                generate_submodule_const!(dir, $kind, $enum_name, $const_name, $doc);
-            )*
-        }
-    };
-}
-
-/// Generate the actual parse function call and assignment.
-macro_rules! generate_parse_field {
-    // For all types, parse the value and assign it based on the kind parameter
-    ($kind:ident, $field_name:ident, $type:ty, $parse_fn:expr, $dst:ident, $buf:ident) => {{
-        let value = $parse_fn($buf)?;
-        generate_parse_assign!($kind, $field_name, value, $dst);
-    }};
-}
-
-/// Generate the assignment to the correct field location (common vs union variants)
-macro_rules! generate_parse_assign {
-    // Directory fields - use the kind parameter to determine assignment
-    (dir, $field_name:ident, $value:expr, $dst:ident) => {
-        unsafe { $dst.specific_data.dir_data.$field_name.write($value) };
-    };
-    // File fields - use the kind parameter to determine assignment
-    (file, $field_name:ident, $value:expr, $dst:ident) => {
-        unsafe { $dst.specific_data.file_data.$field_name.write($value) };
-    };
-    // Common fields - all other fields go directly to the main struct
-    (cmn, $field_name:ident, $value:expr, $dst:ident) => {
-        $dst.$field_name.write($value);
-    };
-}
-
-with_attributes! { generate_parse_from_buffer! }
-with_attributes! { generate_submodule_consts! }
-
-impl std::fmt::Debug for Attribute {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Delegate to the inner enum's Debug implementation to show just the variant name
-        write!(f, "{:?}", self.0)
+    const fn cmn_ext(group: libc::attrgroup_t) -> Self {
+        Self::new(AttrKind::CommonExtended, group)
     }
 }
 
@@ -301,32 +129,44 @@ impl std::fmt::Debug for Attribute {
 /// ```rust
 /// # use mac_stat::{attr, AttributeSet};
 /// // Mix attributes from different categories - this is perfectly valid
-/// let attrs = attr::cmn::NAME | attr::file::TOTAL_SIZE | attr::dir::ENTRY_COUNT;
+/// let attrs = attr::cmn::NAME | attr::file::TOTALSIZE | attr::dir::ENTRYCOUNT;
 ///
 /// // When used on a file: returns Name and TotalSize (DirEntryCount ignored)
 /// // When used on a directory: returns Name and DirEntryCount (TotalSize ignored)
 ///
 /// // Check if an attribute is included
 /// assert!(attrs.contains(attr::cmn::NAME));
-/// assert!(!attrs.contains(attr::cmn::CREATION_TIME));
+/// assert!(!attrs.contains(attr::cmn::CRTIME));
 ///
 /// // Iterate over the attributes
 /// for attr in attrs {
 ///     println!("Requesting: {:?}", attr);
 /// }
 /// ```
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct AttributeSet(u64);
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AttributeSet(pub(crate) libc::attribute_set_t);
 
 impl AttributeSet {
+    pub const EMPTY: Self = Self(libc::attribute_set_t {
+        commonattr: 0,
+        volattr: 0,
+        dirattr: 0,
+        fileattr: 0,
+        forkattr: 0,
+    });
+
+    pub const ALL: Self = metadata::KNOWN_ATTRS;
+
     /// Creates an attribute set containing a single attribute.
     pub const fn from_attr(attr: Attribute) -> Self {
-        Self(1 << attr.0 as u8)
+        let mut res = Self::EMPTY;
+        res.insert(attr);
+        res
     }
 
     /// Creates an attribute set containing a single attribute.
     pub const fn from_attrs(attr: &[Attribute]) -> Self {
-        let mut set = Self::empty();
+        let mut set = Self::EMPTY;
         let mut i = 0;
         while i < attr.len() {
             set.insert(attr[i]);
@@ -335,64 +175,94 @@ impl AttributeSet {
         set
     }
 
-    /// Creates an empty attribute set.
-    pub const fn empty() -> Self {
-        Self(0)
-    }
-
-    /// Creates an attribute set containing all possible attributes.
-    pub const fn all() -> Self {
-        Self((!0u64) >> (64 - (AttributeInner::MAX as u64 + 1)))
-    }
-
     /// Returns `true` if the set contains the specified attribute.
     pub const fn contains(&self, attr: Attribute) -> bool {
-        self.0 & (1 << attr.0 as u8) != 0
+        let Attribute { kind, bit } = attr;
+        let bit = bit.get();
+        match kind {
+            AttrKind::Common => self.0.commonattr & bit == bit,
+            AttrKind::Volume => self.0.volattr & bit == bit,
+            AttrKind::Directory => self.0.dirattr & bit == bit,
+            AttrKind::File => self.0.fileattr & bit == bit,
+            AttrKind::CommonExtended => self.0.forkattr & bit == bit,
+        }
     }
 
     /// Adds an attribute to the set.
     pub const fn insert(&mut self, attr: Attribute) {
-        self.0 |= 1 << attr.0 as u8;
+        let Attribute { kind, bit } = attr;
+        let bit = bit.get();
+        match kind {
+            AttrKind::Common => self.0.commonattr |= bit,
+            AttrKind::Volume => self.0.volattr |= bit,
+            AttrKind::Directory => self.0.dirattr |= bit,
+            AttrKind::File => self.0.fileattr |= bit,
+            AttrKind::CommonExtended => self.0.forkattr |= bit,
+        }
     }
 
     /// Removes an attribute from the set.
     pub const fn remove(&mut self, attr: Attribute) {
-        self.0 &= !(1 << attr.0 as u8);
+        let Attribute { kind, bit } = attr;
+        let bit = bit.get();
+        match kind {
+            AttrKind::Common => self.0.commonattr &= !bit,
+            AttrKind::Volume => self.0.volattr &= !bit,
+            AttrKind::Directory => self.0.dirattr &= !bit,
+            AttrKind::File => self.0.fileattr &= !bit,
+            AttrKind::CommonExtended => self.0.forkattr &= !bit,
+        }
     }
 
     /// Toggles the presence of an attribute in the set.
     ///
     /// If the attribute is present, it will be removed. If it's not present, it will be added.
     pub const fn toggle(&mut self, attr: Attribute) {
-        self.0 ^= 1 << attr.0 as u8;
+        let Attribute { kind, bit } = attr;
+        let bit = bit.get();
+        match kind {
+            AttrKind::Common => self.0.commonattr ^= bit,
+            AttrKind::Volume => self.0.volattr ^= bit,
+            AttrKind::Directory => self.0.dirattr ^= bit,
+            AttrKind::File => self.0.fileattr ^= bit,
+            AttrKind::CommonExtended => self.0.forkattr ^= bit,
+        }
     }
 
-    /// Returns an iterator over the attributes in this set.
-    pub const fn iter(self) -> AttributeSetIter {
-        AttributeSetIter { bits: self.0 }
+    pub const fn add_all(&mut self, other: Self) {
+        self.0.commonattr |= other.0.commonattr;
+        self.0.volattr |= other.0.volattr;
+        self.0.dirattr |= other.0.dirattr;
+        self.0.fileattr |= other.0.fileattr;
+        self.0.forkattr |= other.0.forkattr;
     }
 
-    // Convenience constructors for common combinations
+    pub const fn remove_all(&mut self, other: Self) {
+        self.0.commonattr &= !other.0.commonattr;
+        self.0.volattr &= !other.0.volattr;
+        self.0.dirattr &= !other.0.dirattr;
+        self.0.fileattr &= !other.0.fileattr;
+        self.0.forkattr &= !other.0.forkattr;
+    }
 
-    /// Basic file information: name, size, and object type.
-    pub const BASIC: Self = Self::from_attrs(&[cmn::NAME, file::TOTAL_SIZE, cmn::OBJECT_TYPE]);
-
-    /// Time-related attributes: creation, modification, change, access, backup, and added times.
-    pub const TIMES: Self = Self::from_attrs(&[
-        cmn::CREATION_TIME,
-        cmn::MODIFICATION_TIME,
-        cmn::CHANGE_TIME,
-        cmn::ACCESS_TIME,
-        cmn::BACKUP_TIME,
-        cmn::ADDED_TIME,
-    ]);
-
-    /// Ownership and permissions: owner ID, group ID, and permission bits.
-    pub const OWNERSHIP: Self = Self::from_attrs(&[cmn::OWNER_ID, cmn::GROUP_ID, cmn::PERMISSIONS]);
+    pub const fn intersect_all(&mut self, other: Self) {
+        self.0.commonattr &= other.0.commonattr;
+        self.0.volattr &= other.0.volattr;
+        self.0.dirattr &= other.0.dirattr;
+        self.0.fileattr &= other.0.fileattr;
+        self.0.forkattr &= other.0.forkattr;
+    }
 
     /// Const helper to combine two AttributeSets.
-    pub const fn union(self, other: Self) -> Self {
-        Self(self.0 | other.0)
+    pub const fn union(mut self, other: Self) -> Self {
+        self.add_all(other);
+        self
+    }
+
+    pub fn iter(&self) -> AttributeSetIter {
+        AttributeSetIter {
+            attribute_set: self.0,
+        }
     }
 }
 
@@ -400,25 +270,38 @@ impl AttributeSet {
 ///
 /// This struct is created by the [`iter`](AttributeSet::iter) method on [`AttributeSet`].
 pub struct AttributeSetIter {
-    bits: u64,
+    attribute_set: libc::attribute_set_t,
 }
 
 impl Iterator for AttributeSetIter {
     type Item = Attribute;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.bits == 0 {
-            return None;
+        let values = [
+            (AttrKind::Common, &mut self.attribute_set.commonattr),
+            (AttrKind::Volume, &mut self.attribute_set.volattr),
+            (AttrKind::Directory, &mut self.attribute_set.dirattr),
+            (AttrKind::File, &mut self.attribute_set.fileattr),
+            (AttrKind::CommonExtended, &mut self.attribute_set.forkattr),
+        ];
+        for (kind, bits) in values {
+            if *bits != 0 {
+                let bit = 1 << bits.trailing_zeros();
+                *bits &= *bits - 1;
+                return Some(Attribute::new(kind, bit));
+            }
         }
 
-        let bit_pos = self.bits.trailing_zeros() as u8;
-        self.bits &= self.bits - 1; // Clear the lowest set bit
+        None
+    }
 
-        unsafe {
-            Some(Attribute(std::mem::transmute::<u8, AttributeInner>(
-                bit_pos,
-            )))
-        }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let remaining = self.attribute_set.commonattr.count_ones() as usize
+            + self.attribute_set.volattr.count_ones() as usize
+            + self.attribute_set.dirattr.count_ones() as usize
+            + self.attribute_set.fileattr.count_ones() as usize
+            + self.attribute_set.forkattr.count_ones() as usize;
+        (remaining, Some(remaining))
     }
 }
 
@@ -431,8 +314,16 @@ impl IntoIterator for AttributeSet {
     }
 }
 
-// BitOr implementations for ergonomic set building
+impl IntoIterator for &AttributeSet {
+    type Item = Attribute;
+    type IntoIter = AttributeSetIter;
 
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+// BitOr implementations for ergonomic set building
 impl std::ops::BitOr<Attribute> for Attribute {
     type Output = AttributeSet;
 
@@ -463,7 +354,7 @@ impl std::ops::BitOr for AttributeSet {
     type Output = Self;
 
     fn bitor(self, rhs: Self) -> Self {
-        Self(self.0 | rhs.0)
+        self.union(rhs)
     }
 }
 
@@ -475,22 +366,29 @@ impl std::ops::BitOrAssign<Attribute> for AttributeSet {
 
 impl std::ops::BitOrAssign for AttributeSet {
     fn bitor_assign(&mut self, rhs: Self) {
-        self.0 |= rhs.0;
+        self.add_all(rhs)
+    }
+}
+
+impl std::ops::Sub<AttributeSet> for AttributeSet {
+    type Output = AttributeSet;
+
+    fn sub(mut self, rhs: AttributeSet) -> Self::Output {
+        self.remove_all(rhs);
+        self
     }
 }
 
 impl From<Attribute> for AttributeSet {
     fn from(attr: Attribute) -> Self {
-        Self(1 << attr.0 as u8)
+        Self::from_attr(attr)
     }
 }
 
 impl FromIterator<Attribute> for AttributeSet {
     fn from_iter<T: IntoIterator<Item = Attribute>>(iter: T) -> Self {
-        let mut set = Self::empty();
-        for attr in iter {
-            set |= attr;
-        }
+        let mut set = Self::EMPTY;
+        set.extend(iter);
         set
     }
 }
@@ -509,295 +407,8 @@ impl<const N: usize> From<[Attribute; N]> for AttributeSet {
     }
 }
 
-/// Volume metadata attributes that can be requested.
-///
-/// Individual attributes can be combined into a [`VolumeAttributeSet`] using the `|` operator.
-/// Volume attributes cannot be mixed with file/directory attributes in the same request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum VolumeAttributeKind {
-    /// The file system type. Equivalent to the f_type field of the statfs structure
-    /// returned by statfs(2). Generally not a useful value.
-    FilesystemType,
-
-    /// The volume signature word. This value is unique within a given file system type
-    /// and lets you distinguish between different volume formats handled by the same file system.
-    Signature,
-
-    /// The total size of the volume in bytes.
-    Size,
-
-    /// The free space on the volume in bytes.
-    FreeSpace,
-
-    /// The space, in bytes, on the volume available to non-privileged processes. This is
-    /// the free space minus the amount of space reserved by the system to prevent critical
-    /// disk exhaustion errors.
-    AvailableSpace,
-
-    /// The minimum allocation size on the volume in bytes. If you create a file containing
-    /// one byte, it will consume this much space.
-    MinAllocation,
-
-    /// The allocation clump size on the volume, in bytes. As a file is extended, the file
-    /// system will attempt to allocate this much space each time in order to reduce fragmentation.
-    AllocationClump,
-
-    /// The optimal block size when reading or writing data. Equivalent to the f_iosize
-    /// field of the statfs structure returned by statfs(2).
-    OptimalBlockSize,
-
-    /// The number of file system objects on the volume.
-    ObjectCount,
-
-    /// The number of files on the volume.
-    FileCount,
-
-    /// The number of directories on the volume.
-    DirectoryCount,
-
-    /// The maximum number of file system objects that can be stored on the volume.
-    MaxObjectCount,
-
-    /// The path to the volume's mount point as a UTF-8 encoded, null terminated C string.
-    /// Equivalent to the f_mntonname field of the statfs structure returned by statfs(2).
-    MountPoint,
-
-    /// (read/write) The name of the volume as a UTF-8 encoded, null terminated C string.
-    /// This attribute is only read/write if the VOL_CAP_INT_VOL_RENAME bit is set in the
-    /// volume capabilities.
-    Name,
-
-    /// The volume mount flags. This is a copy of the value passed to the flags parameter
-    /// of mount(2) when the volume was mounted. Equivalent to the f_flags field of the
-    /// statfs structure returned by statfs(2).
-    MountFlags,
-
-    /// Returns the same value as the f_mntfromname field of the statfs structure returned
-    /// by statfs(2). For local volumes this is the path to the device on which the volume
-    /// is mounted. For network volumes, this is a unique string that identifies the mount.
-    MountedDevice,
-
-    /// A bitmap of the text encodings used on this volume. For more information about this,
-    /// see the discussion of encodingsBitmap in DTS Technote 1150 "HFS Plus Volume Format".
-    EncodingsUsed,
-
-    /// A vol_capabilities_attr_t structure describing the optional features supported by this volume.
-    Capabilities,
-
-    /// The file system UUID. Typically this will be a version 5 UUID.
-    Uuid,
-
-    /// The maximum size of the volume in bytes.
-    QuotaSize,
-
-    /// The minimum size of the volume in bytes.
-    ReservedSize,
-
-    /// A vol_attributes_attr_t structure describing the attributes supported by this volume.
-    Attributes,
-
-    /// The total space used on the volume in bytes.
-    ///
-    /// On space sharing volumes, this value may not be identical to the difference
-    /// between the volume's size and its free space.
-    SpaceUsed,
-
-    /// The volume extended mount flags.
-    ///
-    /// Equivalent to the f_flags_ext field of the statfs structure returned by statfs(2).
-    MountExtFlags,
-
-    /// The file system type name as a UTF-8 encoded, null terminated C string.
-    ///
-    /// The attribute data length will not be greater than MFSTYPENAMELEN.
-    FilesystemTypeName,
-
-    /// The file system sub-type.
-    ///
-    /// Equivalent to the f_fssubtype field of the statfs structure returned by statfs(2).
-    FilesystemSubtype,
-
-    /// The user that mounted the filesystem.
-    ///
-    /// Equivalent to the f_owner field of the statfs structure returned by statfs(2).
-    Owner,
-}
-
-/// A set of volume metadata attributes that can be requested.
-///
-/// This wraps a `u32` where each bit represents whether a specific [`VolumeAttributeKind`] is included.
-/// Multiple attributes can be combined using the `|` operator or by using the [`insert`](VolumeAttributeSet::insert)
-/// method. The set can be iterated over to yield the individual [`VolumeAttributeKind`] values it contains.
-///
-/// Volume attributes cannot be mixed with file/directory attributes in the same request.
-///
-/// # Examples
-///
-/// ```rust
-/// # use mac_stat::{VolumeAttributeKind, VolumeAttributeSet};
-/// // Combine volume attributes using the | operator
-/// let attrs = VolumeAttributeKind::Name | VolumeAttributeKind::Size | VolumeAttributeKind::FreeSpace;
-///
-/// // Check if an attribute is included
-/// assert!(attrs.contains(VolumeAttributeKind::Name));
-/// assert!(!attrs.contains(VolumeAttributeKind::Uuid));
-///
-/// // Iterate over the attributes
-/// for attr in attrs {
-///     println!("Requesting volume attribute: {:?}", attr);
-/// }
-/// ```
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct VolumeAttributeSet(u32);
-
-impl VolumeAttributeSet {
-    /// Creates an empty volume attribute set.
-    pub const fn empty() -> Self {
-        Self(0)
-    }
-
-    /// Creates a volume attribute set containing all possible attributes.
-    pub const fn all() -> Self {
-        Self(u32::MAX)
-    }
-
-    /// Returns `true` if the set contains the specified volume attribute.
-    pub const fn contains(&self, attr: VolumeAttributeKind) -> bool {
-        self.0 & (1 << attr as u8) != 0
-    }
-
-    /// Adds a volume attribute to the set.
-    pub fn insert(&mut self, attr: VolumeAttributeKind) {
-        self.0 |= 1 << attr as u8;
-    }
-
-    /// Removes a volume attribute from the set.
-    pub fn remove(&mut self, attr: VolumeAttributeKind) {
-        self.0 &= !(1 << attr as u8);
-    }
-
-    /// Toggles the presence of a volume attribute in the set.
-    ///
-    /// If the attribute is present, it will be removed. If it's not present, it will be added.
-    pub fn toggle(&mut self, attr: VolumeAttributeKind) {
-        self.0 ^= 1 << attr as u8;
-    }
-
-    /// Returns an iterator over the volume attributes in this set.
-    pub fn iter(self) -> VolumeAttributeSetIter {
-        VolumeAttributeSetIter { bits: self.0 }
-    }
-
-    /// Basic volume information: name, total size, and free space.
-    pub const fn basic() -> Self {
-        Self(
-            (1 << VolumeAttributeKind::Name as u8)
-                | (1 << VolumeAttributeKind::Size as u8)
-                | (1 << VolumeAttributeKind::FreeSpace as u8),
-        )
-    }
-
-    /// Const helper to combine two VolumeAttributeSets.
-    pub const fn const_or(self, other: Self) -> Self {
-        Self(self.0 | other.0)
-    }
-
-    /// Const helper to add a single volume attribute to the set.
-    pub const fn const_with(self, attr: VolumeAttributeKind) -> Self {
-        Self(self.0 | (1 << attr as u8))
-    }
-
-    /// Const helper to create a set from a single volume attribute.
-    pub const fn const_from(attr: VolumeAttributeKind) -> Self {
-        Self(1 << attr as u8)
-    }
-}
-
-/// Iterator over the volume attributes in a [`VolumeAttributeSet`].
-///
-/// This struct is created by the [`iter`](VolumeAttributeSet::iter) method on [`VolumeAttributeSet`].
-pub struct VolumeAttributeSetIter {
-    bits: u32,
-}
-
-impl Iterator for VolumeAttributeSetIter {
-    type Item = VolumeAttributeKind;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.bits == 0 {
-            return None;
-        }
-
-        let bit_pos = self.bits.trailing_zeros() as u8;
-        self.bits &= self.bits - 1; // Clear the lowest set bit
-
-        unsafe { Some(std::mem::transmute::<u8, VolumeAttributeKind>(bit_pos)) }
-    }
-}
-
-impl IntoIterator for VolumeAttributeSet {
-    type Item = VolumeAttributeKind;
-    type IntoIter = VolumeAttributeSetIter;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.iter()
-    }
-}
-
-// BitOr implementations for ergonomic set building
-
-impl std::ops::BitOr<VolumeAttributeKind> for VolumeAttributeKind {
-    type Output = VolumeAttributeSet;
-
-    fn bitor(self, rhs: VolumeAttributeKind) -> VolumeAttributeSet {
-        VolumeAttributeSet::from(self) | VolumeAttributeSet::from(rhs)
-    }
-}
-
-impl std::ops::BitOr<VolumeAttributeSet> for VolumeAttributeKind {
-    type Output = VolumeAttributeSet;
-
-    fn bitor(self, rhs: VolumeAttributeSet) -> VolumeAttributeSet {
-        VolumeAttributeSet::from(self) | rhs
-    }
-}
-
-impl std::ops::BitOr<VolumeAttributeKind> for VolumeAttributeSet {
-    type Output = VolumeAttributeSet;
-
-    fn bitor(self, rhs: VolumeAttributeKind) -> VolumeAttributeSet {
-        self | VolumeAttributeSet::from(rhs)
-    }
-}
-
-impl std::ops::BitOr for VolumeAttributeSet {
-    type Output = Self;
-
-    fn bitor(self, rhs: Self) -> Self {
-        Self(self.0 | rhs.0)
-    }
-}
-
-impl std::ops::BitOrAssign<VolumeAttributeKind> for VolumeAttributeSet {
-    fn bitor_assign(&mut self, rhs: VolumeAttributeKind) {
-        self.insert(rhs);
-    }
-}
-
-impl std::ops::BitOrAssign for VolumeAttributeSet {
-    fn bitor_assign(&mut self, rhs: Self) {
-        self.0 |= rhs.0;
-    }
-}
-
-impl From<VolumeAttributeKind> for VolumeAttributeSet {
-    fn from(attr: VolumeAttributeKind) -> Self {
-        Self(1 << attr as u8)
-    }
-}
-
-impl std::fmt::Debug for AttributeSet {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Debug for AttributeSet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut first = true;
         for attr in self.iter() {
             if !first {
@@ -815,24 +426,66 @@ impl std::fmt::Debug for AttributeSet {
     }
 }
 
-impl std::fmt::Debug for VolumeAttributeSet {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut first = true;
-        for attr in self.iter() {
-            if !first {
-                write!(f, " | ")?;
-            }
-            write!(f, "{:?}", attr)?;
-            first = false;
-        }
+const fn build_names_map(
+    all: &[(Attribute, &'static str)],
+) -> [&'static str; libc::attrgroup_t::BITS as usize] {
+    let mut result = [
+        "0x00000001",
+        "0x00000002",
+        "0x00000004",
+        "0x00000008",
+        "0x00000010",
+        "0x00000020",
+        "0x00000040",
+        "0x00000080",
+        "0x00000100",
+        "0x00000200",
+        "0x00000400",
+        "0x00000800",
+        "0x00001000",
+        "0x00002000",
+        "0x00004000",
+        "0x00008000",
+        "0x00010000",
+        "0x00020000",
+        "0x00040000",
+        "0x00080000",
+        "0x00100000",
+        "0x00200000",
+        "0x00400000",
+        "0x00800000",
+        "0x01000000",
+        "0x02000000",
+        "0x04000000",
+        "0x08000000",
+        "0x10000000",
+        "0x20000000",
+        "0x40000000",
+        "0x80000000",
+    ];
 
-        if first {
-            write!(f, "(empty)")?;
-        }
-
-        Ok(())
+    let mut i = 0;
+    let expected_kind = all[0].0.kind;
+    while i < all.len() {
+        let (Attribute { kind, bit }, name) = all[i];
+        assert!(kind as u8 == expected_kind as u8);
+        assert!(bit.is_power_of_two());
+        result[bit.trailing_zeros() as usize] = name;
+        i += 1;
     }
+
+    result
 }
+
+macro_rules! define_names {
+    ($($attr:ident),* $(,)?) => {
+        pub const ALL: $crate::attr::AttributeSet = $crate::attr::AttributeSet::from_attrs(&[$($attr),*]);
+        #[allow(deprecated)]
+        pub(crate) const NAMES: [&str; libc::attrgroup_t::BITS as usize] = $crate::attr::build_names_map(&[$(($attr, stringify!($attr))),*]);
+    };
+}
+use crate::metadata;
+use define_names;
 
 #[cfg(test)]
 mod tests {
@@ -841,8 +494,7 @@ mod tests {
 
     #[test]
     fn test_attribute_set_empty() {
-        let empty = AttributeSet::empty();
-        assert_eq!(empty.0, 0);
+        let empty = AttributeSet::EMPTY;
         assert!(!empty.contains(cmn::NAME));
 
         let mut iter = empty.iter();
@@ -851,13 +503,13 @@ mod tests {
 
     #[test]
     fn test_attribute_set_all() {
-        let all = AttributeSet::all();
+        let all = AttributeSet::ALL;
         // Don't hardcode specific bit pattern since enum order may change
         // Just verify that it contains some key attributes
         assert!(all.contains(cmn::NAME));
-        assert!(all.contains(cmn::MODIFICATION_TIME));
+        assert!(all.contains(cmn::MODTIME));
         // Ensure it's not empty (not equal to empty set)
-        assert!(all != AttributeSet::empty());
+        assert_ne!(all, AttributeSet::EMPTY);
         // Ensure it contains more than just a few attributes
         assert!(all.into_iter().count() > 10);
     }
@@ -866,83 +518,62 @@ mod tests {
     fn test_attribute_set_from_single() {
         let set = AttributeSet::from(cmn::NAME);
         assert!(set.contains(cmn::NAME));
-        assert!(!set.contains(file::TOTAL_SIZE));
+        assert!(!set.contains(file::TOTALSIZE));
         // Note: Can no longer test discriminant values since AttributeKind is now opaque
     }
 
     #[test]
     fn test_attribute_set_bitor_operations() {
-        let set1 = cmn::NAME | file::TOTAL_SIZE;
+        let set1 = cmn::NAME | file::TOTALSIZE;
         assert!(set1.contains(cmn::NAME));
-        assert!(set1.contains(file::TOTAL_SIZE));
-        assert!(!set1.contains(cmn::MODIFICATION_TIME));
+        assert!(set1.contains(file::TOTALSIZE));
+        assert!(!set1.contains(cmn::MODTIME));
 
-        let set2 = set1 | cmn::MODIFICATION_TIME;
+        let set2 = set1 | cmn::MODTIME;
         assert!(set2.contains(cmn::NAME));
-        assert!(set2.contains(file::TOTAL_SIZE));
-        assert!(set2.contains(cmn::MODIFICATION_TIME));
+        assert!(set2.contains(file::TOTALSIZE));
+        assert!(set2.contains(cmn::MODTIME));
 
-        let set3 = cmn::CREATION_TIME | set2;
-        assert!(set3.contains(cmn::CREATION_TIME));
+        let set3 = cmn::CRTIME | set2;
+        assert!(set3.contains(cmn::CRTIME));
         assert!(set3.contains(cmn::NAME));
     }
 
     #[test]
     fn test_attribute_set_insert_remove_toggle() {
-        let mut set = AttributeSet::empty();
+        let mut set = AttributeSet::EMPTY;
 
         set.insert(cmn::NAME);
         assert!(set.contains(cmn::NAME));
 
-        set.insert(file::TOTAL_SIZE);
+        set.insert(file::TOTALSIZE);
         assert!(set.contains(cmn::NAME));
-        assert!(set.contains(file::TOTAL_SIZE));
+        assert!(set.contains(file::TOTALSIZE));
 
         set.remove(cmn::NAME);
         assert!(!set.contains(cmn::NAME));
-        assert!(set.contains(file::TOTAL_SIZE));
+        assert!(set.contains(file::TOTALSIZE));
 
-        set.toggle(cmn::MODIFICATION_TIME);
-        assert!(set.contains(cmn::MODIFICATION_TIME));
+        set.toggle(cmn::MODTIME);
+        assert!(set.contains(cmn::MODTIME));
 
-        set.toggle(cmn::MODIFICATION_TIME);
-        assert!(!set.contains(cmn::MODIFICATION_TIME));
+        set.toggle(cmn::MODTIME);
+        assert!(!set.contains(cmn::MODTIME));
     }
 
     #[test]
     fn test_attribute_set_bitor_assign() {
         let mut set = AttributeSet::from(cmn::NAME);
-        set |= file::TOTAL_SIZE;
+        set |= file::TOTALSIZE;
         assert!(set.contains(cmn::NAME));
-        assert!(set.contains(file::TOTAL_SIZE));
+        assert!(set.contains(file::TOTALSIZE));
 
-        let other = cmn::MODIFICATION_TIME | cmn::CREATION_TIME;
+        let other = cmn::MODTIME | cmn::CRTIME;
         set |= other;
         assert!(set.contains(cmn::NAME));
-        assert!(set.contains(file::TOTAL_SIZE));
-        assert!(set.contains(cmn::MODIFICATION_TIME));
-        assert!(set.contains(cmn::CREATION_TIME));
-    }
-
-    #[test]
-    fn test_attribute_set_convenience_constructors() {
-        let basic = AttributeSet::BASIC;
-        assert!(basic.contains(cmn::NAME));
-        assert!(basic.contains(file::TOTAL_SIZE));
-        assert!(basic.contains(cmn::OBJECT_TYPE));
-
-        let times = AttributeSet::TIMES;
-        assert!(times.contains(cmn::CREATION_TIME));
-        assert!(times.contains(cmn::MODIFICATION_TIME));
-        assert!(times.contains(cmn::CHANGE_TIME));
-        assert!(times.contains(cmn::ACCESS_TIME));
-        assert!(times.contains(cmn::BACKUP_TIME));
-        assert!(times.contains(cmn::ADDED_TIME));
-
-        let ownership = AttributeSet::OWNERSHIP;
-        assert!(ownership.contains(cmn::OWNER_ID));
-        assert!(ownership.contains(cmn::GROUP_ID));
-        assert!(ownership.contains(cmn::PERMISSIONS));
+        assert!(set.contains(file::TOTALSIZE));
+        assert!(set.contains(cmn::MODTIME));
+        assert!(set.contains(cmn::CRTIME));
     }
 
     #[test]
@@ -952,294 +583,67 @@ mod tests {
             assert!(set.contains(cmn::NAME));
 
             let mut set2 = set;
-            set2.insert(file::TOTAL_SIZE);
+            set2.insert(file::TOTALSIZE);
 
             assert!(set2.contains(cmn::NAME));
-            assert!(set2.contains(file::TOTAL_SIZE));
+            assert!(set2.contains(file::TOTALSIZE));
 
-            let set3 = AttributeSet::from_attr(cmn::MODIFICATION_TIME).union(set2);
+            let set3 = AttributeSet::from_attr(cmn::MODTIME).union(set2);
             assert!(set3.contains(cmn::NAME));
-            assert!(set3.contains(file::TOTAL_SIZE));
-            assert!(set3.contains(cmn::MODIFICATION_TIME));
+            assert!(set3.contains(file::TOTALSIZE));
+            assert!(set3.contains(cmn::MODTIME));
         }
     }
 
     #[test]
     fn test_attribute_set_iterator() {
-        let set = cmn::NAME | file::TOTAL_SIZE | cmn::MODIFICATION_TIME;
+        let set = cmn::NAME | file::TOTALSIZE | cmn::MODTIME;
         let attrs: Vec<_> = set.iter().collect();
 
         assert_eq!(attrs.len(), 3);
         // Note: Can no longer test specific ordering since AttributeKind is opaque
         assert!(attrs.contains(&cmn::NAME));
-        assert!(attrs.contains(&cmn::MODIFICATION_TIME));
-        assert!(attrs.contains(&file::TOTAL_SIZE));
-    }
-
-    #[test]
-    fn test_attribute_set_iterator_unsafe_transmute() {
-        let set = AttributeSet::from(cmn::NAME);
-        let mut count = 0;
-        for attr in set {
-            assert_eq!(attr, cmn::NAME);
-            count += 1;
-        }
-        assert_eq!(count, 1);
-
-        // Test iterator with multiple attributes to ensure unsafe transmute is correct
-        let set = cmn::NAME | file::TOTAL_SIZE | cmn::MODIFICATION_TIME | cmn::OBJECT_TYPE;
-        let attrs: Vec<_> = set.iter().collect();
-        assert_eq!(attrs.len(), 4);
-
-        // Verify that each attribute corresponds to the correct bit position
-        for attr in attrs {
-            assert!(set.contains(attr));
-            // Note: Can no longer test bit positions since AttributeKind is opaque
-        }
+        assert!(attrs.contains(&cmn::MODTIME));
+        assert!(attrs.contains(&file::TOTALSIZE));
     }
 
     #[test]
     fn test_attribute_set_into_iterator() {
-        let set = cmn::NAME | file::TOTAL_SIZE;
-        let attrs: Vec<_> = set.into_iter().collect();
-        assert_eq!(attrs.len(), 2);
-    }
-
-    #[test]
-    fn test_volume_attribute_set_empty() {
-        let empty = VolumeAttributeSet::empty();
-        assert_eq!(empty.0, 0);
-        assert!(!empty.contains(VolumeAttributeKind::Name));
-
-        let mut iter = empty.iter();
-        assert_eq!(iter.next(), None);
-    }
-
-    #[test]
-    fn test_volume_attribute_set_all() {
-        let all = VolumeAttributeSet::all();
-        assert_eq!(all.0, u32::MAX);
-        assert!(all.contains(VolumeAttributeKind::Name));
-        assert!(all.contains(VolumeAttributeKind::Size));
-    }
-
-    #[test]
-    fn test_volume_attribute_set_from_single() {
-        let set = VolumeAttributeSet::from(VolumeAttributeKind::Name);
-        assert!(set.contains(VolumeAttributeKind::Name));
-        assert!(!set.contains(VolumeAttributeKind::Size));
-        assert_eq!(set.0, 1 << VolumeAttributeKind::Name as u8);
-    }
-
-    #[test]
-    fn test_volume_attribute_set_bitor_operations() {
-        let set1 = VolumeAttributeKind::Name | VolumeAttributeKind::Size;
-        assert!(set1.contains(VolumeAttributeKind::Name));
-        assert!(set1.contains(VolumeAttributeKind::Size));
-        assert!(!set1.contains(VolumeAttributeKind::FreeSpace));
-
-        let set2 = set1 | VolumeAttributeKind::FreeSpace;
-        assert!(set2.contains(VolumeAttributeKind::Name));
-        assert!(set2.contains(VolumeAttributeKind::Size));
-        assert!(set2.contains(VolumeAttributeKind::FreeSpace));
-
-        let set3 = VolumeAttributeKind::Uuid | set2;
-        assert!(set3.contains(VolumeAttributeKind::Uuid));
-        assert!(set3.contains(VolumeAttributeKind::Name));
-    }
-
-    #[test]
-    fn test_volume_attribute_set_insert_remove_toggle() {
-        let mut set = VolumeAttributeSet::empty();
-
-        set.insert(VolumeAttributeKind::Name);
-        assert!(set.contains(VolumeAttributeKind::Name));
-
-        set.insert(VolumeAttributeKind::Size);
-        assert!(set.contains(VolumeAttributeKind::Name));
-        assert!(set.contains(VolumeAttributeKind::Size));
-
-        set.remove(VolumeAttributeKind::Name);
-        assert!(!set.contains(VolumeAttributeKind::Name));
-        assert!(set.contains(VolumeAttributeKind::Size));
-
-        set.toggle(VolumeAttributeKind::FreeSpace);
-        assert!(set.contains(VolumeAttributeKind::FreeSpace));
-
-        set.toggle(VolumeAttributeKind::FreeSpace);
-        assert!(!set.contains(VolumeAttributeKind::FreeSpace));
-    }
-
-    #[test]
-    fn test_volume_attribute_set_bitor_assign() {
-        let mut set = VolumeAttributeSet::from(VolumeAttributeKind::Name);
-        set |= VolumeAttributeKind::Size;
-        assert!(set.contains(VolumeAttributeKind::Name));
-        assert!(set.contains(VolumeAttributeKind::Size));
-
-        let other = VolumeAttributeKind::FreeSpace | VolumeAttributeKind::AvailableSpace;
-        set |= other;
-        assert!(set.contains(VolumeAttributeKind::Name));
-        assert!(set.contains(VolumeAttributeKind::Size));
-        assert!(set.contains(VolumeAttributeKind::FreeSpace));
-        assert!(set.contains(VolumeAttributeKind::AvailableSpace));
-    }
-
-    #[test]
-    fn test_volume_attribute_set_convenience_constructors() {
-        let basic = VolumeAttributeSet::basic();
-        assert!(basic.contains(VolumeAttributeKind::Name));
-        assert!(basic.contains(VolumeAttributeKind::Size));
-        assert!(basic.contains(VolumeAttributeKind::FreeSpace));
-    }
-
-    #[test]
-    fn test_volume_attribute_set_const_helpers() {
-        let set = VolumeAttributeSet::const_from(VolumeAttributeKind::Name);
-        assert!(set.contains(VolumeAttributeKind::Name));
-
-        let set2 = set.const_with(VolumeAttributeKind::Size);
-        assert!(set2.contains(VolumeAttributeKind::Name));
-        assert!(set2.contains(VolumeAttributeKind::Size));
-
-        let set3 = VolumeAttributeSet::const_from(VolumeAttributeKind::FreeSpace);
-        let combined = set2.const_or(set3);
-        assert!(combined.contains(VolumeAttributeKind::Name));
-        assert!(combined.contains(VolumeAttributeKind::Size));
-        assert!(combined.contains(VolumeAttributeKind::FreeSpace));
-    }
-
-    #[test]
-    fn test_volume_attribute_set_iterator() {
-        let set =
-            VolumeAttributeKind::Name | VolumeAttributeKind::Size | VolumeAttributeKind::FreeSpace;
-        let mut attrs: Vec<_> = set.iter().collect();
-        attrs.sort_by_key(|attr| *attr as u8);
-
-        assert_eq!(attrs.len(), 3);
-        assert_eq!(attrs[0], VolumeAttributeKind::Size); // Size=2
-        assert_eq!(attrs[1], VolumeAttributeKind::FreeSpace); // FreeSpace=3
-        assert_eq!(attrs[2], VolumeAttributeKind::Name); // Name=10
-    }
-
-    #[test]
-    fn test_volume_attribute_set_iterator_unsafe_transmute() {
-        let set = VolumeAttributeSet::from(VolumeAttributeKind::Name);
-        let mut count = 0;
-        for attr in set {
-            assert_eq!(attr, VolumeAttributeKind::Name);
-            count += 1;
-        }
-        assert_eq!(count, 1);
-
-        // Test iterator with multiple attributes to ensure unsafe transmute is correct
-        let set = VolumeAttributeKind::Name
-            | VolumeAttributeKind::Size
-            | VolumeAttributeKind::FreeSpace
-            | VolumeAttributeKind::Uuid;
-        let attrs: Vec<_> = set.iter().collect();
-        assert_eq!(attrs.len(), 4);
-
-        // Verify that each attribute corresponds to the correct bit position
-        for attr in attrs {
-            assert!(set.contains(attr));
-            // Note: Can no longer test bit positions since AttributeKind is opaque
-        }
-    }
-
-    #[test]
-    fn test_volume_attribute_set_into_iterator() {
-        let set = VolumeAttributeKind::Name | VolumeAttributeKind::Size;
+        let set = cmn::NAME | file::TOTALSIZE;
         let attrs: Vec<_> = set.into_iter().collect();
         assert_eq!(attrs.len(), 2);
     }
 
     #[test]
     fn test_debug_attribute_set_empty() {
-        let empty = AttributeSet::empty();
-        assert_eq!(format!("{:?}", empty), "(empty)");
+        let empty = AttributeSet::EMPTY;
+        insta::assert_debug_snapshot!(empty, @"(empty)");
     }
 
     #[test]
     fn test_debug_attribute_set_single() {
         let single = AttributeSet::from(cmn::NAME);
-        assert_eq!(format!("{:?}", single), "Name");
+        insta::assert_debug_snapshot!(single, @"Common(NAME)");
     }
 
     #[test]
     fn test_debug_attribute_set_multiple() {
-        let set = cmn::NAME | cmn::CHANGE_TIME;
-        let debug_str = format!("{:?}", set);
-        assert_eq!(debug_str, "Name | ChangeTime");
+        let set = cmn::NAME | cmn::CHGTIME;
+        insta::assert_debug_snapshot!(set, @"Common(NAME) | Common(CHGTIME)");
     }
 
     #[test]
     fn test_debug_attribute_set_many_sorted() {
-        let set = cmn::CHANGE_TIME | cmn::NAME | file::TOTAL_SIZE;
-        let debug_str = format!("{:?}", set);
-        // Should be sorted by enum discriminant value
-        assert_eq!(debug_str, "Name | ChangeTime | FileTotalSize");
-    }
-
-    #[test]
-    fn test_debug_volume_attribute_set_empty() {
-        let empty = VolumeAttributeSet::empty();
-        assert_eq!(format!("{:?}", empty), "(empty)");
-    }
-
-    #[test]
-    fn test_debug_volume_attribute_set_single() {
-        let single = VolumeAttributeSet::from(VolumeAttributeKind::Name);
-        assert_eq!(format!("{:?}", single), "Name");
-    }
-
-    #[test]
-    fn test_debug_volume_attribute_set_multiple() {
-        let set = VolumeAttributeKind::Name | VolumeAttributeKind::Size;
-        let debug_str = format!("{:?}", set);
-        // Should be sorted by enum discriminant value (Size=2, Name=10)
-        assert_eq!(debug_str, "Size | Name");
-    }
-
-    #[test]
-    fn test_debug_volume_attribute_set_many_sorted() {
-        let set =
-            VolumeAttributeKind::Size | VolumeAttributeKind::Name | VolumeAttributeKind::FreeSpace;
-        let debug_str = format!("{:?}", set);
-        // Should be sorted by enum discriminant value (Size=2, FreeSpace=3, Name=10)
-        assert_eq!(debug_str, "Size | FreeSpace | Name");
-    }
-
-    // Note: This test is no longer applicable since AttributeKind is now opaque
-    // #[test]
-    // fn test_attribute_enum_discriminants() {
-    //     // Test that enum discriminants are sequential and start from 0
-    //     // This is important for the unsafe transmute in the iterators
-    //     assert_eq!(common::NAME as u8, 0);
-    //     assert_eq!(common::DEVICE_ID as u8, 1);
-    //     assert_eq!(common::FILESYSTEM_ID as u8, 2);
-    // }
-
-    #[test]
-    fn test_volume_attribute_enum_discriminants() {
-        // Test that enum discriminants are sequential and start from 0
-        // This is important for the unsafe transmute in the iterators
-        assert_eq!(VolumeAttributeKind::FilesystemType as u8, 0);
-        assert_eq!(VolumeAttributeKind::Signature as u8, 1);
-        assert_eq!(VolumeAttributeKind::Size as u8, 2);
+        let set = cmn::CHGTIME | cmn::NAME | file::TOTALSIZE;
+        insta::assert_debug_snapshot!(set, @"Common(NAME) | Common(CHGTIME) | File(TOTALSIZE)");
     }
 
     #[test]
     fn test_iterator_boundary_conditions() {
         // Test iterator with maximum bit position
-        let set = AttributeSet::all();
+        let set = AttributeSet::ALL;
         let attrs: Vec<_> = set.iter().collect();
         // Should contain all attributes
         assert!(attrs.len() > 10); // We have many attributes
-
-        // Test volume iterator with maximum bit position
-        let vol_set = VolumeAttributeSet::all();
-        let vol_attrs: Vec<_> = vol_set.iter().collect();
-        assert!(vol_attrs.len() > 10); // We have many volume attributes
     }
 }

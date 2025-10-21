@@ -12,12 +12,11 @@ fn main() -> std::io::Result<()> {
     let file_path = &args[1];
 
     let request = attr::cmn::NAME
-        | attr::file::TOTAL_SIZE
-        | attr::cmn::MODIFICATION_TIME
-        | attr::cmn::CREATION_TIME
-        | attr::cmn::PERMISSIONS
-        | attr::cmn::OWNER_ID
-        | attr::cmn::GROUP_ID;
+        | attr::file::TOTALSIZE
+        | attr::cmn::MODTIME
+        | attr::cmn::CRTIME
+        | attr::cmn::OWNERID
+        | attr::cmn::GRPID;
 
     // Test with buffer reuse
     println!("Testing with buffer reuse:");

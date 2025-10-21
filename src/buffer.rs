@@ -1,3 +1,4 @@
+use crate::attr;
 use crate::attr::AttributeSet;
 use crate::metadata::Metadata;
 use crate::sys::{
@@ -25,9 +26,11 @@ pub fn get_metadata<P: AsRef<Path>>(
 pub fn get_metadata_cstr<'a>(
     buffer: &'a mut [MaybeUninit<u8>],
     path: &CStr,
-    request: AttributeSet,
+    mut request: AttributeSet,
 ) -> io::Result<Metadata<'a>> {
     let aligned_buffer = ensure_alignment(buffer)?;
+    request.insert(attr::cmn::ERROR);
+    request.insert(attr::cmn::RETURNED_ATTRS);
     let attrlist = metadata_to_attrlist(request);
 
     match safe_getattrlist(path, &attrlist, aligned_buffer) {
@@ -121,10 +124,17 @@ unsafe fn parse_file_metadata(
     Some((metadata, rest))
 }
 
-unsafe fn split_off_read<T: Copy + 'static>(bytes: &mut &[u8]) -> Option<T> {
+/// Helper function to read a value of type T from the buffer.
+///
+/// This handles both aligned and unaligned reads based on the type's alignment requirements.
+/// For types with alignment <= 4, we can read directly. For types with higher alignment
+/// requirements, we use unaligned reads to avoid potential crashes.
+pub(crate) unsafe fn split_off_read<T: Copy + 'static>(bytes: &mut &[u8]) -> Option<T> {
     let t_bytes = bytes.split_off(..size_of::<T>())?;
+    debug_assert!(t_bytes.as_ptr().cast::<u32>().is_aligned());
+
     let t: *const T = t_bytes.as_ptr().cast();
-    let res = if align_of::<T>() <= 4 {
+    let res = if std::mem::align_of::<T>() <= 4 {
         unsafe { t.read() }
     } else {
         unsafe { t.read_unaligned() }
@@ -134,29 +144,9 @@ unsafe fn split_off_read<T: Copy + 'static>(bytes: &mut &[u8]) -> Option<T> {
 
 /// Parses a single metadata entry from initialized bytes.
 fn parse_single_entry(mut bytes: &[u8]) -> Option<Metadata<'_>> {
-    let mut metadata = Metadata::new();
-
     // Always parse ATTR_CMN_RETURNED_ATTRS first to know what's available
     let returned = unsafe { split_off_read::<libc::attribute_set_t>(&mut bytes) }?;
-
-    if returned.fileattr != 0 && returned.dirattr != 0 {
-        // getattrlist should never return both file and directory attributes
-        return None;
-    }
-
-    // Convert libc::attribute_set_t to our AttributeSet to get proper ordering
-    let returned_attrs = convert_returned_attrs(&returned);
-
-    // Parse attributes in enum order using the AttributeSet iterator
-    // This ensures attributes are processed in the correct order as they appear in the buffer
-    for attr in returned_attrs {
-        // Use the AttributeKind's parse_from_buffer method to handle this attribute
-        attr.parse_from_buffer(&mut bytes, &mut metadata)?;
-    }
-
-    // Set what was actually returned
-    metadata.returned = returned_attrs;
-    Some(metadata)
+    Metadata::load(convert_returned_attrs(&returned), bytes)
 }
 
 /// Helper functions for parsing different data types
