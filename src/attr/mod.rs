@@ -266,6 +266,20 @@ impl AttributeSet {
     }
 }
 
+impl From<AttributeSet> for libc::attrlist {
+    fn from(value: AttributeSet) -> Self {
+        libc::attrlist {
+            bitmapcount: libc::ATTR_BIT_MAP_COUNT,
+            reserved: 0,
+            commonattr: value.0.commonattr,
+            volattr: value.0.volattr,
+            dirattr: value.0.dirattr,
+            fileattr: value.0.fileattr,
+            forkattr: value.0.forkattr,
+        }
+    }
+}
+
 /// Iterator over the attributes in an [`AttributeSet`].
 ///
 /// This struct is created by the [`iter`](AttributeSet::iter) method on [`AttributeSet`].

@@ -2,7 +2,9 @@ use crate::attr::AttributeSet;
 use std::io;
 
 /// Converts our `AttributeSet` to the system's `attrlist` structure.
-pub(crate) fn metadata_to_attrlist(metadata: AttributeSet) -> libc::attrlist {
+pub(crate) fn metadata_to_attrlist(mut metadata: AttributeSet) -> libc::attrlist {
+    metadata.insert(attr::cmn::ERROR);
+    metadata.insert(attr::cmn::RETURNED_ATTRS);
     let AttributeSet(libc::attribute_set_t {
         commonattr,
         volattr,
@@ -232,4 +234,5 @@ mod raw {
         }
     }
 }
+use crate::attr;
 pub use raw::*;

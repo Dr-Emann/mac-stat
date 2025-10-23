@@ -1,4 +1,3 @@
-use crate::attr;
 use crate::attr::AttributeSet;
 use crate::metadata::Metadata;
 use crate::sys::{
@@ -26,11 +25,9 @@ pub fn get_metadata<P: AsRef<Path>>(
 pub fn get_metadata_cstr<'a>(
     buffer: &'a mut [MaybeUninit<u8>],
     path: &CStr,
-    mut request: AttributeSet,
+    request: AttributeSet,
 ) -> io::Result<Metadata<'a>> {
     let aligned_buffer = ensure_alignment(buffer)?;
-    request.insert(attr::cmn::ERROR);
-    request.insert(attr::cmn::RETURNED_ATTRS);
     let attrlist = metadata_to_attrlist(request);
 
     match safe_getattrlist(path, &attrlist, aligned_buffer) {
@@ -59,8 +56,15 @@ pub fn get_metadata_fd<F: AsFd>(
     fd: F,
     request: AttributeSet,
 ) -> io::Result<Metadata<'_>> {
+    get_metadata_fd_raw(buffer, fd.as_fd(), request)
+}
+
+pub fn get_metadata_fd_raw<'a>(
+    buffer: &'a mut [MaybeUninit<u8>],
+    borrowed_fd: BorrowedFd<'_>,
+    request: AttributeSet,
+) -> io::Result<Metadata<'a>> {
     let aligned_buffer = ensure_alignment(buffer)?;
-    let borrowed_fd: BorrowedFd = fd.as_fd();
     let raw_fd = borrowed_fd.as_raw_fd();
     let attrlist = metadata_to_attrlist(request);
 
