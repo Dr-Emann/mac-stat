@@ -1,3 +1,8 @@
+//! Low-level system types and constants.
+//!
+//! This module provides type-safe wrappers around macOS filesystem types
+//! and constants used by the getattrlist family of system calls.
+
 use crate::attr::AttributeSet;
 use std::ffi::c_void;
 use std::io;
@@ -123,14 +128,19 @@ pub(crate) fn convert_returned_attrs(returned: &libc::attribute_set_t) -> Attrib
 }
 
 mod raw {
+    /// Filesystem identifier type, a pair of 32-bit integers.
     #[allow(non_camel_case_types)]
     pub type fsid_t = [i32; 2];
+
+    /// Filesystem object type identifier.
     #[allow(non_camel_case_types)]
     pub type fsobj_type_t = u32;
 
+    /// Filesystem object tag identifier.
     #[allow(non_camel_case_types)]
     pub type fsobj_tag_t = u32;
 
+    /// Text encoding identifier.
     #[allow(non_camel_case_types)]
     pub type text_encoding_t = u32;
 
@@ -235,15 +245,23 @@ mod raw {
     pub(crate) const ATTR_CMNEXT_CLONE_REFCNT: libc::attrgroup_t = 0x2000_0000;
 
     bitflags::bitflags! {
+        /// Extended flags for filesystem objects.
         #[repr(transparent)]
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub struct ExtFlags: u64 {
+            /// The file may share blocks with another file.
             const MAY_SHARE_BLOCKS = 0x0000_0001;
+            /// The file has no extended attributes.
             const NO_XATTRS = 0x0000_0002;
+            /// The file is a sync root.
             const IS_SYNC_ROOT = 0x0000_0004;
+            /// The file is purgeable.
             const IS_PURGEABLE = 0x0000_0008;
+            /// The file is sparse.
             const IS_SPARSE = 0x0000_0010;
+            /// The file is synthetic.
             const IS_SYNTHETIC = 0x0000_0020;
+            /// The file shares all blocks with another file.
             const SHARES_ALL_BLOCKS = 0x0000_0040;
             const _ = !0;
         }

@@ -147,6 +147,7 @@ impl Attribute {
 pub struct AttributeSet(pub(crate) libc::attribute_set_t);
 
 impl AttributeSet {
+    /// An empty attribute set containing no attributes.
     pub const EMPTY: Self = Self(libc::attribute_set_t {
         commonattr: 0,
         volattr: 0,
@@ -155,6 +156,7 @@ impl AttributeSet {
         forkattr: 0,
     });
 
+    /// An attribute set containing all known attributes.
     pub const ALL: Self = metadata::KNOWN_ATTRS;
 
     /// Creates an attribute set containing a single attribute.
@@ -232,6 +234,7 @@ impl AttributeSet {
         }
     }
 
+    /// Adds all attributes from another set to this set.
     pub const fn add_all(&mut self, other: Self) {
         self.0.commonattr |= other.0.commonattr;
         self.0.volattr |= other.0.volattr;
@@ -240,6 +243,7 @@ impl AttributeSet {
         self.0.forkattr |= other.0.forkattr;
     }
 
+    /// Removes all attributes from another set from this set.
     pub const fn remove_all(&mut self, other: Self) {
         self.0.commonattr &= !other.0.commonattr;
         self.0.volattr &= !other.0.volattr;
@@ -248,6 +252,7 @@ impl AttributeSet {
         self.0.forkattr &= !other.0.forkattr;
     }
 
+    /// Keeps only attributes that are present in both this set and another set.
     pub const fn intersect_all(&mut self, other: Self) {
         self.0.commonattr &= other.0.commonattr;
         self.0.volattr &= other.0.volattr;
@@ -263,6 +268,7 @@ impl AttributeSet {
         self
     }
 
+    /// Returns an iterator over the attributes in this set.
     #[must_use]
     pub fn iter(&self) -> AttributeSetIter {
         AttributeSetIter {
@@ -513,6 +519,7 @@ const fn build_names_map(
 
 macro_rules! define_names {
     ($($attr:ident),* $(,)?) => {
+        /// An attribute set containing all attributes in this module.
         pub const ALL: $crate::attr::AttributeSet = $crate::attr::AttributeSet::from_attrs(&[$($attr),*]);
         #[allow(deprecated)]
         pub(crate) const NAMES: [&str; libc::attrgroup_t::BITS as usize] = $crate::attr::build_names_map(&[$(($attr, stringify!($attr))),*]);

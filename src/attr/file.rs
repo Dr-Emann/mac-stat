@@ -1,3 +1,5 @@
+//! File-specific attributes.
+
 use super::Attribute;
 
 /// A `u_int32_t` containing the number of hard links to this file.

@@ -1,3 +1,5 @@
+//! Volume-specific attributes.
+
 use super::Attribute;
 
 /// For historical reasons you must set `ATTR_VOL_INFO` in the volattr field if you request any other volume attributes.

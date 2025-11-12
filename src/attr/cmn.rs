@@ -1,3 +1,5 @@
+//! Common attributes for all filesystem objects.
+
 use super::Attribute;
 
 /// Raw error code for directory entry processing. Only available when using getattrlistbulk operations.

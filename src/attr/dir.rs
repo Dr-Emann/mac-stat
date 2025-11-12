@@ -1,3 +1,5 @@
+//! Directory-specific attributes.
+
 use super::Attribute;
 
 /// A `u_int32_t` containing the number of hard links to the directory; this does not include the historical "." and ".." entries. For file systems that do not support hard links to directories, this value will be 1.

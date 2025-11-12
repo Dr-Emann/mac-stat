@@ -161,6 +161,7 @@ pub const fn safe_attr_set(mut attributes: AttributeSet) -> AttributeSet {
 }
 
 impl<'a> Metadata<'a> {
+    /// An empty metadata instance with no attributes set.
     pub const EMPTY: Self = unsafe { Self::new(AttributeSet::EMPTY) };
 
     const unsafe fn new(returned: AttributeSet) -> Self {
@@ -171,13 +172,14 @@ impl<'a> Metadata<'a> {
         }
     }
 
+    /// Returns the set of attributes that were actually returned by the system.
     #[must_use]
     pub const fn available_fields(&self) -> AttributeSet {
         self.returned
     }
 
     #[must_use]
-    pub fn load(returned: AttributeSet, data: &'a [u8]) -> Option<Self> {
+    pub(crate) fn load(returned: AttributeSet, data: &'a [u8]) -> Option<Self> {
         let mut res = unsafe { Self::new(returned) };
         res.returned.intersect_all(KNOWN_ATTRS);
         let res = parse_attrs(res, data)?;
@@ -600,6 +602,7 @@ impl<'a> Metadata<'a> {
             .then(|| unsafe { self.user_access.assume_init() })
     }
 
+    /// Returns the extended security information for the object, if available.
     #[must_use]
     pub fn extended_security(&self) -> Option<&'a [u8]> {
         self.returned

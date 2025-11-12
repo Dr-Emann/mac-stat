@@ -1,3 +1,5 @@
+//! Extended common attributes.
+
 use super::Attribute;
 
 /// An attrreference structure containing the mount-relative path of the file system object as a UTF-8 encoded, null terminated C string.

@@ -1,3 +1,5 @@
+//! Time-related types for high-precision file timestamps.
+
 use std::time::{Duration, SystemTime};
 
 /// A high-precision file timestamp that preserves exact nanosecond values
@@ -36,11 +38,13 @@ impl FileTime {
     /// A `FileTime` representing the Unix epoch (1970-01-01 00:00:00 UTC).
     pub const UNIX_EPOCH: Self = Self::new(0, 0);
 
+    /// Returns the seconds component of this timestamp.
     #[must_use]
     pub fn seconds(&self) -> i64 {
         self.seconds
     }
 
+    /// Returns the nanoseconds component of this timestamp.
     #[must_use]
     pub fn nanoseconds(&self) -> u32 {
         self.nanoseconds
