@@ -1,5 +1,5 @@
 use criterion::{Criterion, black_box, criterion_group, criterion_main};
-use mac_stat::{AttributeSet, attr, get_metadata_cstr, get_metadata_fd};
+use mac_stat::{AttributeSet, attr, get_metadata_cstr, get_metadata_fd, iter_dir_metadata};
 use std::ffi::{CStr, CString};
 use std::fs::File;
 use std::mem::MaybeUninit;
@@ -17,6 +17,12 @@ const ATTRS: AttributeSet = AttributeSet::from_attrs(&[
     attr::cmn::ADDEDTIME,
     attr::cmn::BKUPTIME,
     attr::cmn::CHGTIME,
+    attr::file::ALLOCSIZE,
+    attr::file::DATALENGTH,
+    attr::file::LINKCOUNT,
+    attr::file::RSRCLENGTH,
+    attr::dir::ALLOCSIZE,
+    attr::dir::ENTRYCOUNT,
 ]);
 
 fn just_call_getattrs(path: &CStr, buf: &mut [MaybeUninit<u8>]) {
@@ -195,14 +201,14 @@ fn read_dir_performance_comparison(c: &mut Criterion) {
     let temp_dir = TempDir::new().expect("Failed to create temp dir");
 
     // Populate the directory with items
-    for i in 0..50 {
+    for i in 0..500 {
         std::fs::write(
             temp_dir.path().join(format!("file_{}.txt", i)),
             b"test content",
         )
         .expect("Failed to write test file");
     }
-    for i in 0..20 {
+    for i in 0..200 {
         std::fs::create_dir(temp_dir.path().join(format!("subdir_{}", i)))
             .expect("Failed to create subdirectory");
     }
@@ -223,7 +229,7 @@ fn read_dir_performance_comparison(c: &mut Criterion) {
         });
     });
 
-    group.bench_function("getattrlistbulk", |b| {
+    group.bench_function("getattrlistbulk_syscall_only", |b| {
         b.iter(|| {
             let mut buffer = [0u8; 65536];
             let mut attrlist = black_box(libc::attrlist::from(ATTRS));
@@ -253,6 +259,22 @@ fn read_dir_performance_comparison(c: &mut Criterion) {
             unsafe {
                 libc::lseek(fd, 0, libc::SEEK_SET);
             }
+        });
+    });
+
+    group.bench_function("mac_stat_iter_dir_metadata", |b| {
+        b.iter(|| {
+            let mut buffer = [MaybeUninit::uninit(); 65536];
+            let mut iter =
+                iter_dir_metadata(&dir_handle, ATTRS).expect("Failed to create iterator");
+
+            while let Some(chunk) = iter.next_entries(&mut buffer).expect("Failed to get chunk") {
+                for result in chunk {
+                    let metadata = result.expect("Failed to parse entry");
+                    black_box(metadata);
+                }
+            }
+            iter.rewind().unwrap();
         });
     });
 

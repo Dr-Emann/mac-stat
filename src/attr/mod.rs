@@ -393,6 +393,21 @@ impl std::ops::Sub<AttributeSet> for AttributeSet {
     }
 }
 
+impl std::ops::BitAnd for AttributeSet {
+    type Output = AttributeSet;
+
+    fn bitand(mut self, rhs: AttributeSet) -> Self::Output {
+        self.intersect_all(rhs);
+        self
+    }
+}
+
+impl std::ops::BitAndAssign<AttributeSet> for AttributeSet {
+    fn bitand_assign(&mut self, rhs: AttributeSet) {
+        self.intersect_all(rhs);
+    }
+}
+
 impl From<Attribute> for AttributeSet {
     fn from(attr: Attribute) -> Self {
         Self::from_attr(attr)

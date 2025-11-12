@@ -349,6 +349,16 @@ def_parse!(
 impl<'a> Metadata<'a> {
     // Common attribute accessors
 
+    /// A uint32_t that contains an error code for this entry.
+    ///
+    /// If non-zero, indicates an error occurred while processing this specific directory entry.
+    /// Used by `getattrlistbulk` to report per-entry errors.
+    pub fn cmn_error(&self) -> Option<u32> {
+        self.returned
+            .contains(attr::cmn::ERROR)
+            .then(|| unsafe { self.error.assume_init() })
+    }
+
     /// An attrreference structure containing the name of the file system object as UTF-8 encoded, null terminated C string.
     ///
     /// The attribute data length will not be greater than NAME_MAX + 1 characters,

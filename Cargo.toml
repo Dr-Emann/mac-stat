@@ -16,8 +16,17 @@ bitflags = "2.6"
 [dev-dependencies]
 tempfile = "3.0"
 insta = "1.43"
-criterion = "0.5"
+criterion = "0.7"
 
 [[bench]]
 name = "attribute_performance"
 harness = false
+
+[workspace.lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+unnameable_types = "warn"
+unreachable_pub = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+unused_lifetimes = "warn"
+unused_macro_rules = "warn"
+unused_qualifications = "warn"

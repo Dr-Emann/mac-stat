@@ -1,5 +1,7 @@
 use crate::attr::AttributeSet;
+use std::ffi::c_void;
 use std::io;
+use std::os::fd::RawFd;
 
 /// Converts our `AttributeSet` to the system's `attrlist` structure.
 pub(crate) fn metadata_to_attrlist(mut metadata: AttributeSet) -> libc::attrlist {
@@ -36,8 +38,8 @@ pub(crate) fn safe_getattrlist(
     let result = unsafe {
         libc::getattrlist(
             path.as_ptr(),
-            attrlist as *const libc::attrlist as *mut libc::c_void,
-            buffer.as_mut_ptr() as *mut libc::c_void,
+            std::ptr::from_ref(attrlist).cast_mut().cast::<c_void>(),
+            buffer.as_mut_ptr().cast::<c_void>(),
             buffer.len(),
             libc::FSOPT_ATTR_CMN_EXTENDED | libc::FSOPT_REPORT_FULLSIZE,
         )
@@ -52,7 +54,7 @@ pub(crate) fn safe_getattrlist(
 
 /// Safely calls `fgetattrlist` and handles errors.
 pub(crate) fn safe_fgetattrlist(
-    fd: libc::c_int,
+    fd: RawFd,
     attrlist: &libc::attrlist,
     buffer: &mut [std::mem::MaybeUninit<u8>],
 ) -> io::Result<()> {
@@ -63,8 +65,8 @@ pub(crate) fn safe_fgetattrlist(
     let result = unsafe {
         libc::fgetattrlist(
             fd,
-            attrlist as *const libc::attrlist as *mut libc::c_void,
-            buffer.as_mut_ptr() as *mut libc::c_void,
+            std::ptr::from_ref(attrlist).cast_mut().cast::<c_void>(),
+            buffer.as_mut_ptr().cast::<c_void>(),
             buffer.len(),
             libc::FSOPT_ATTR_CMN_EXTENDED | libc::FSOPT_REPORT_FULLSIZE,
         )
@@ -78,25 +80,38 @@ pub(crate) fn safe_fgetattrlist(
 }
 
 /// Safely calls `getattrlistbulk` and handles errors.
+///
+/// Returns the number of entries written.
 pub(crate) fn safe_getattrlistbulk(
-    fd: libc::c_int,
+    fd: RawFd,
     attrlist: &libc::attrlist,
-    buffer: &mut [u8],
+    buffer: &mut [std::mem::MaybeUninit<u8>],
 ) -> io::Result<usize> {
+    assert!(
+        buffer.as_ptr().cast::<u32>().is_aligned(),
+        "Buffer must be aligned to 4 bytes"
+    );
     let result = unsafe {
         libc::getattrlistbulk(
             fd,
-            attrlist as *const libc::attrlist as *mut libc::c_void,
-            buffer.as_mut_ptr() as *mut libc::c_void,
+            std::ptr::from_ref(attrlist).cast_mut().cast::<c_void>(),
+            buffer.as_mut_ptr().cast::<c_void>(),
             buffer.len(),
-            0, // No special options for bulk
+            libc::FSOPT_ATTR_CMN_EXTENDED as u64,
         )
     };
 
     if result >= 0 {
-        Ok(result as usize) // Returns number of entries
+        let count = result as usize;
+        Ok(count)
     } else {
-        Err(io::Error::last_os_error())
+        let err = io::Error::last_os_error();
+        // Map ERANGE to OutOfMemory for consistency with other functions
+        if err.raw_os_error() == Some(libc::ERANGE) {
+            Err(io::ErrorKind::OutOfMemory.into())
+        } else {
+            Err(err)
+        }
     }
 }
 

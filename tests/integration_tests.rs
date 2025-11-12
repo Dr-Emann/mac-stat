@@ -1,4 +1,5 @@
-use mac_stat::{AttributeSet, attr, get_metadata};
+use mac_stat::{AttributeSet, attr, get_metadata, iter_dir_metadata};
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
 use std::mem::MaybeUninit;
@@ -60,16 +61,12 @@ fn test_directory_metadata() {
         .expect("Object type should be available");
     assert_eq!(obj_type, mac_stat::FileObjectType::DIRECTORY);
 
-    // Check entry count includes our files (note: may not include . and .. on all filesystems)
+    // Check entry count includes our files
     let entry_count = metadata
         .entry_count()
         .expect("Entry count should be available");
-    // Should have at least our 3 files
-    assert!(
-        entry_count >= 3,
-        "Expected at least 3 entries, got {}",
-        entry_count
-    );
+    // Should have our 3 files
+    assert_eq!(entry_count, 3, "Expected 3 entries, got {}", entry_count);
 }
 
 #[test]
@@ -295,4 +292,252 @@ fn create_test_file(temp_dir: &TempDir, relative_path: &str, content: &str) -> s
     file.sync_all().expect("Failed to sync file");
 
     file_path
+}
+
+// Bulk iteration tests
+
+#[test]
+fn test_bulk_basic_iteration() {
+    let temp_dir = setup_temp_dir();
+
+    // Create several test files
+    create_test_file(&temp_dir, "file1.txt", "content 1");
+    create_test_file(&temp_dir, "file2.txt", "content 2");
+    create_test_file(&temp_dir, "file3.txt", "content 3");
+
+    // Open directory
+    let dir = File::open(temp_dir.path()).expect("Failed to open directory");
+    let attrs = attr::cmn::NAME | attr::cmn::OBJTYPE;
+
+    let mut iter = iter_dir_metadata(&dir, attrs).expect("Failed to create iterator");
+    let mut buffer = vec![MaybeUninit::uninit(); 64 * 1024];
+
+    let mut entry_names = Vec::new();
+
+    // Iterate over all entries
+    while let Some(chunk) = iter
+        .next_entries(&mut buffer)
+        .expect("Failed to get next chunk")
+    {
+        for result in chunk {
+            let metadata = result.expect("Failed to parse entry");
+            let name = metadata.name().unwrap();
+            entry_names.push(name.to_str().unwrap().to_string());
+        }
+    }
+
+    entry_names.sort_unstable();
+    insta::assert_debug_snapshot!(entry_names, @r#"
+    [
+        "file1.txt",
+        "file2.txt",
+        "file3.txt",
+    ]
+    "#);
+}
+
+#[test]
+fn test_bulk_empty_directory() {
+    let temp_dir = setup_temp_dir();
+
+    let dir = File::open(&temp_dir).expect("Failed to open directory");
+    let attrs = AttributeSet::from(attr::cmn::NAME);
+
+    let mut iter = iter_dir_metadata(&dir, attrs).expect("Failed to create iterator");
+    let mut buffer = [MaybeUninit::uninit(); 4096];
+
+    let chunk = iter
+        .next_entries(&mut buffer)
+        .expect("Failed to get next chunk");
+    assert!(chunk.is_none(), "should have no chunks: {chunk:?}");
+}
+
+#[test]
+fn test_bulk_with_file_attributes() {
+    let temp_dir = setup_temp_dir();
+
+    // Create files with different sizes
+    create_test_file(&temp_dir, "small.txt", "x");
+    create_test_file(&temp_dir, "medium.txt", &"y".repeat(1000));
+    create_test_file(&temp_dir, "large.txt", &"z".repeat(10000));
+
+    let dir = File::open(temp_dir.path()).expect("Failed to open directory");
+    let attrs = attr::cmn::NAME | attr::file::TOTALSIZE | attr::cmn::OBJTYPE;
+
+    let mut iter = iter_dir_metadata(&dir, attrs).expect("Failed to create iterator");
+    let mut buffer = vec![MaybeUninit::uninit(); 64 * 1024];
+
+    let mut files = BTreeMap::new();
+
+    while let Some(chunk) = iter
+        .next_entries(&mut buffer)
+        .expect("Failed to get next chunk")
+    {
+        for result in chunk {
+            let metadata = result.expect("Failed to parse entry");
+            let name = metadata.name().unwrap();
+            let name_str = name.to_str().unwrap();
+            let size = metadata.total_size().unwrap();
+            files.insert(name_str.to_string(), size);
+        }
+    }
+
+    insta::assert_debug_snapshot!(files, @r#"
+    {
+        "large.txt": 10000,
+        "medium.txt": 1000,
+        "small.txt": 1,
+    }
+    "#);
+}
+
+#[test]
+fn test_bulk_small_buffer() {
+    let temp_dir = setup_temp_dir();
+
+    const COUNT: usize = 200;
+    // Create many files to test buffer overflow handling
+    for i in 0..COUNT {
+        create_test_file(&temp_dir, &format!("file{}.txt", i), "content");
+    }
+
+    let dir = File::open(temp_dir.path()).expect("Failed to open directory");
+    let attrs = AttributeSet::from(attr::cmn::NAME);
+
+    let mut iter = iter_dir_metadata(&dir, attrs).expect("Failed to create iterator");
+    // Use a small buffer to force multiple chunks
+    let mut buffer = vec![MaybeUninit::uninit(); 512];
+
+    let mut total_count = 0;
+    let mut chunk_count = 0;
+
+    while let Some(chunk) = iter
+        .next_entries(&mut buffer)
+        .expect("Failed to get next chunk")
+    {
+        chunk_count += 1;
+        for result in chunk {
+            result.expect("Failed to parse entry");
+            total_count += 1;
+        }
+    }
+
+    // Should have found all our files (getattrlistbulk does NOT include . and ..)
+    assert_eq!(total_count, COUNT);
+    // Should have required multiple chunks with small buffer
+    assert!(
+        chunk_count > 1,
+        "Expected multiple chunks with small buffer, got {}",
+        chunk_count
+    );
+}
+
+#[test]
+fn test_bulk_mixed_file_types() {
+    let temp_dir = setup_temp_dir();
+
+    // Create different types of entries
+    create_test_file(&temp_dir, "regular.txt", "regular file");
+    fs::create_dir(temp_dir.path().join("subdir")).expect("Failed to create subdirectory");
+
+    let dir = File::open(temp_dir.path()).expect("Failed to open directory");
+    let attrs =
+        attr::cmn::NAME | attr::cmn::OBJTYPE | attr::file::TOTALSIZE | attr::dir::ENTRYCOUNT;
+
+    let mut iter = iter_dir_metadata(&dir, attrs).expect("Failed to create iterator");
+    let mut buffer = vec![MaybeUninit::uninit(); 64 * 1024];
+
+    let mut found_file = false;
+    let mut found_dir = false;
+
+    while let Some(chunk) = iter
+        .next_entries(&mut buffer)
+        .expect("Failed to get next chunk")
+    {
+        for result in chunk {
+            let metadata = result.expect("Failed to parse entry");
+            if let Some(name) = metadata.name() {
+                let name_str = name.to_str().unwrap();
+                let obj_type = metadata.obj_type().unwrap();
+                match name_str {
+                    "regular.txt" => {
+                        assert_eq!(obj_type, mac_stat::FileObjectType::REGULAR);
+                        assert!(metadata.total_size().unwrap() > 0);
+                        assert!(metadata.entry_count().is_none());
+                        found_file = true;
+                    }
+                    "subdir" => {
+                        assert_eq!(obj_type, mac_stat::FileObjectType::DIRECTORY);
+                        assert_eq!(metadata.entry_count().unwrap(), 0);
+                        assert!(metadata.total_size().is_none());
+                        found_dir = true;
+                    }
+                    _ => panic!("Only regular.txt and subdir are expected"),
+                }
+            }
+        }
+    }
+
+    assert!(found_file, "Should have found regular file");
+    assert!(found_dir, "Should have found subdirectory");
+}
+
+#[test]
+fn test_bulk_rewind() {
+    let temp_dir = setup_temp_dir();
+
+    // Create several test files
+    create_test_file(&temp_dir, "file1.txt", "content 1");
+    create_test_file(&temp_dir, "file2.txt", "content 2");
+    create_test_file(&temp_dir, "file3.txt", "content 3");
+
+    let dir = File::open(temp_dir.path()).expect("Failed to open directory");
+    let attrs = attr::cmn::NAME | attr::cmn::OBJTYPE;
+
+    let mut iter = iter_dir_metadata(&dir, attrs).expect("Failed to create iterator");
+    let mut buffer = vec![MaybeUninit::uninit(); 64 * 1024];
+
+    // First pass - collect all entries
+    let mut first_pass = Vec::new();
+    while let Some(chunk) = iter
+        .next_entries(&mut buffer)
+        .expect("Failed to get next chunk")
+    {
+        for result in chunk {
+            let metadata = result.expect("Failed to parse entry");
+            let name = metadata.name().unwrap();
+            first_pass.push(name.to_str().unwrap().to_string());
+        }
+    }
+    first_pass.sort_unstable();
+
+    // Verify we got our expected files
+    assert_eq!(first_pass.len(), 3);
+
+    // Rewind the iterator
+    iter.rewind().expect("Failed to rewind iterator");
+
+    // Second pass - collect all entries again
+    let mut second_pass = Vec::new();
+    while let Some(chunk) = iter
+        .next_entries(&mut buffer)
+        .expect("Failed to get next chunk after rewind")
+    {
+        for result in chunk {
+            let metadata = result.expect("Failed to parse entry");
+            let name = metadata.name().unwrap();
+            second_pass.push(name.to_str().unwrap().to_string());
+        }
+    }
+    second_pass.sort_unstable();
+
+    // Both passes should have the same entries
+    assert_eq!(first_pass, second_pass);
+    insta::assert_debug_snapshot!(second_pass, @r#"
+    [
+        "file1.txt",
+        "file2.txt",
+        "file3.txt",
+    ]
+    "#);
 }
