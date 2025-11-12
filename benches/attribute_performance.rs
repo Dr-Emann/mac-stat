@@ -1,5 +1,5 @@
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
-use mac_stat::{attr, get_metadata_cstr, get_metadata_fd, AttributeSet};
+use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use mac_stat::{AttributeSet, attr, get_metadata_cstr, get_metadata_fd};
 use std::ffi::{CStr, CString};
 use std::fs::File;
 use std::mem::MaybeUninit;

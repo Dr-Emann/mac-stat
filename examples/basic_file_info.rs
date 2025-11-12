@@ -1,4 +1,4 @@
-use mac_stat::{get_metadata, AttributeSet};
+use mac_stat::{AttributeSet, get_metadata};
 use std::env;
 use std::mem::MaybeUninit;
 

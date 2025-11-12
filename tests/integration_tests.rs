@@ -1,10 +1,10 @@
-use mac_stat::{attr, get_metadata, AttributeSet};
+use mac_stat::{AttributeSet, attr, get_metadata};
 use std::fs::{self, File};
 use std::io::Write;
 use std::mem::MaybeUninit;
 use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tempfile::{tempdir, TempDir};
+use tempfile::{TempDir, tempdir};
 
 #[test]
 fn test_file_basic_metadata() {
