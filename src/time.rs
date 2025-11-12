@@ -21,6 +21,7 @@ impl FileTime {
     /// # Panics
     ///
     /// Panics if `nanoseconds >= 1_000_000_000`.
+    #[must_use]
     pub const fn new(seconds: i64, nanoseconds: u32) -> Self {
         assert!(
             nanoseconds < 1_000_000_000,
@@ -35,10 +36,12 @@ impl FileTime {
     /// A `FileTime` representing the Unix epoch (1970-01-01 00:00:00 UTC).
     pub const UNIX_EPOCH: Self = Self::new(0, 0);
 
+    #[must_use]
     pub fn seconds(&self) -> i64 {
         self.seconds
     }
 
+    #[must_use]
     pub fn nanoseconds(&self) -> u32 {
         self.nanoseconds
     }
@@ -57,7 +60,7 @@ impl From<FileTime> for libc::timespec {
     fn from(ft: FileTime) -> Self {
         Self {
             tv_sec: ft.seconds as libc::time_t,
-            tv_nsec: ft.nanoseconds as libc::c_long,
+            tv_nsec: libc::c_long::from(ft.nanoseconds),
         }
     }
 }

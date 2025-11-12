@@ -8,9 +8,9 @@ use crate::time::FileTime;
 use std::ffi::CStr;
 use std::mem::size_of;
 
-/// Helper function to resolve an attrreference_t to a CStr.
+/// Helper function to resolve an `attrreference_t` to a `CStr`.
 ///
-/// The macOS attribute system uses attrreference_t structures to point to variable-length
+/// The macOS attribute system uses `attrreference_t` structures to point to variable-length
 /// data like strings. This function follows the offset to extract the actual string data.
 fn resolve_attrref(attr_ref: libc::attrreference_t, data_after_ref: &[u8]) -> Option<&[u8]> {
     let offset = usize::try_from(attr_ref.attr_dataoffset).ok()?;
@@ -72,25 +72,25 @@ pub fn parse_attrref<'a>(buf: &mut &'a [u8]) -> Option<&'a [u8]> {
 /// Parse an attribute reference to get a C string.
 ///
 /// This handles variable-length string attributes by first reading an
-/// attrreference_t structure, then following its offset to get the actual string.
+/// `attrreference_t` structure, then following its offset to get the actual string.
 pub fn parse_attrref_cstr<'a>(buf: &mut &'a [u8]) -> Option<&'a CStr> {
     let attr_ref = unsafe { split_off_read::<libc::attrreference_t>(buf) }?;
     let bytes_including_null = resolve_attrref(attr_ref, buf)?;
     CStr::from_bytes_with_nul(bytes_including_null).ok()
 }
 
-/// Parse a timespec and convert it to FileTime.
+/// Parse a timespec and convert it to `FileTime`.
 ///
-/// The macOS attribute system returns timestamps as libc::timespec structures.
-/// This function converts them to our FileTime type for consistent handling.
+/// The macOS attribute system returns timestamps as `libc::timespec` structures.
+/// This function converts them to our `FileTime` type for consistent handling.
 pub fn parse_timespec_to_filetime(buf: &mut &[u8]) -> Option<FileTime> {
     let timespec = unsafe { split_off_read::<libc::timespec>(buf) }?;
     Some(timespec.into())
 }
 
-/// Parse an off_t and convert it to u64.
+/// Parse an `off_t` and convert it to u64.
 ///
-/// Special helper for converting libc::off_t (which is i64) to u64.
+/// Special helper for converting `libc::off_t` (which is i64) to u64.
 pub fn parse_off_t_as_u64(buf: &mut &[u8]) -> Option<u64> {
     let value = unsafe { split_off_read::<libc::off_t>(buf) }?;
     let value = u64::try_from(value).ok()?;

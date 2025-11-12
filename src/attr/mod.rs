@@ -158,6 +158,7 @@ impl AttributeSet {
     pub const ALL: Self = metadata::KNOWN_ATTRS;
 
     /// Creates an attribute set containing a single attribute.
+    #[must_use]
     pub const fn from_attr(attr: Attribute) -> Self {
         let mut res = Self::EMPTY;
         res.insert(attr);
@@ -165,6 +166,7 @@ impl AttributeSet {
     }
 
     /// Creates an attribute set containing a single attribute.
+    #[must_use]
     pub const fn from_attrs(attr: &[Attribute]) -> Self {
         let mut set = Self::EMPTY;
         let mut i = 0;
@@ -176,6 +178,7 @@ impl AttributeSet {
     }
 
     /// Returns `true` if the set contains the specified attribute.
+    #[must_use]
     pub const fn contains(&self, attr: Attribute) -> bool {
         let Attribute { kind, bit } = attr;
         let bit = bit.get();
@@ -253,12 +256,14 @@ impl AttributeSet {
         self.0.forkattr &= other.0.forkattr;
     }
 
-    /// Const helper to combine two AttributeSets.
+    /// Const helper to combine two `AttributeSets`.
+    #[must_use]
     pub const fn union(mut self, other: Self) -> Self {
         self.add_all(other);
         self
     }
 
+    #[must_use]
     pub fn iter(&self) -> AttributeSetIter {
         AttributeSetIter {
             attribute_set: self.0,
@@ -380,7 +385,7 @@ impl std::ops::BitOrAssign<Attribute> for AttributeSet {
 
 impl std::ops::BitOrAssign for AttributeSet {
     fn bitor_assign(&mut self, rhs: Self) {
-        self.add_all(rhs)
+        self.add_all(rhs);
     }
 }
 
@@ -439,11 +444,11 @@ impl<const N: usize> From<[Attribute; N]> for AttributeSet {
 impl fmt::Debug for AttributeSet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut first = true;
-        for attr in self.iter() {
+        for attr in self {
             if !first {
                 write!(f, " | ")?;
             }
-            write!(f, "{:?}", attr)?;
+            write!(f, "{attr:?}")?;
             first = false;
         }
 

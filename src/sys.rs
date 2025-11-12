@@ -97,7 +97,7 @@ pub(crate) fn safe_getattrlistbulk(
             std::ptr::from_ref(attrlist).cast_mut().cast::<c_void>(),
             buffer.as_mut_ptr().cast::<c_void>(),
             buffer.len(),
-            libc::FSOPT_ATTR_CMN_EXTENDED as u64,
+            u64::from(libc::FSOPT_ATTR_CMN_EXTENDED),
         )
     };
 
@@ -115,7 +115,7 @@ pub(crate) fn safe_getattrlistbulk(
     }
 }
 
-/// Converts system's attribute_set_t to our AttributeSet by iterating over set bits
+/// Converts system's `attribute_set_t` to our `AttributeSet` by iterating over set bits
 /// in each attribute group using the mapping constants.
 #[inline(never)]
 pub(crate) fn convert_returned_attrs(returned: &libc::attribute_set_t) -> AttributeSet {
@@ -204,47 +204,47 @@ mod raw {
         }
     }
 
-    pub(crate) const ATTR_CMN_ERROR: libc::attrgroup_t = 0x20000000;
+    pub(crate) const ATTR_CMN_ERROR: libc::attrgroup_t = 0x2000_0000;
 
     // Missing file attributes not in libc crate
-    /// ATTR_FILE_CLUMPSIZE (obsolete but still present)
-    pub(crate) const ATTR_FILE_CLUMPSIZE: libc::attrgroup_t = 0x00000010;
-    /// ATTR_FILE_FILETYPE (always zero, but still present)
-    pub(crate) const ATTR_FILE_FILETYPE: libc::attrgroup_t = 0x00000040;
-    /// ATTR_FILE_DATAEXTENTS (obsolete, HFS-specific)
-    pub(crate) const ATTR_FILE_DATAEXTENTS: libc::attrgroup_t = 0x00000800;
-    /// ATTR_FILE_RSRCEXTENTS (obsolete, HFS-specific)
-    pub(crate) const ATTR_FILE_RSRCEXTENTS: libc::attrgroup_t = 0x00004000;
+    /// `ATTR_FILE_CLUMPSIZE` (obsolete but still present)
+    pub(crate) const ATTR_FILE_CLUMPSIZE: libc::attrgroup_t = 0x0000_0010;
+    /// `ATTR_FILE_FILETYPE` (always zero, but still present)
+    pub(crate) const ATTR_FILE_FILETYPE: libc::attrgroup_t = 0x0000_0040;
+    /// `ATTR_FILE_DATAEXTENTS` (obsolete, HFS-specific)
+    pub(crate) const ATTR_FILE_DATAEXTENTS: libc::attrgroup_t = 0x0000_0800;
+    /// `ATTR_FILE_RSRCEXTENTS` (obsolete, HFS-specific)
+    pub(crate) const ATTR_FILE_RSRCEXTENTS: libc::attrgroup_t = 0x0000_4000;
 
     // Missing volume attributes not in libc crate
-    /// ATTR_VOL_MOUNTEXTFLAGS
-    pub(crate) const ATTR_VOL_MOUNTEXTFLAGS: libc::attrgroup_t = 0x00080000;
-    /// ATTR_VOL_FSTYPENAME
-    pub(crate) const ATTR_VOL_FSTYPENAME: libc::attrgroup_t = 0x00100000;
-    /// ATTR_VOL_FSSUBTYPE
-    pub(crate) const ATTR_VOL_FSSUBTYPE: libc::attrgroup_t = 0x00200000;
-    /// ATTR_VOL_OWNER
-    pub(crate) const ATTR_VOL_OWNER: libc::attrgroup_t = 0x00400000;
-    /// ATTR_VOL_SPACEUSED
-    pub(crate) const ATTR_VOL_SPACEUSED: libc::attrgroup_t = 0x00800000;
+    /// `ATTR_VOL_MOUNTEXTFLAGS`
+    pub(crate) const ATTR_VOL_MOUNTEXTFLAGS: libc::attrgroup_t = 0x0008_0000;
+    /// `ATTR_VOL_FSTYPENAME`
+    pub(crate) const ATTR_VOL_FSTYPENAME: libc::attrgroup_t = 0x0010_0000;
+    /// `ATTR_VOL_FSSUBTYPE`
+    pub(crate) const ATTR_VOL_FSSUBTYPE: libc::attrgroup_t = 0x0020_0000;
+    /// `ATTR_VOL_OWNER`
+    pub(crate) const ATTR_VOL_OWNER: libc::attrgroup_t = 0x0040_0000;
+    /// `ATTR_VOL_SPACEUSED`
+    pub(crate) const ATTR_VOL_SPACEUSED: libc::attrgroup_t = 0x0080_0000;
 
     // Missing extended common attributes
-    /// ATTR_CMNEXT_ATTRIBUTION_TAG
-    pub(crate) const ATTR_CMNEXT_ATTRIBUTION_TAG: libc::attrgroup_t = 0x10000000;
-    /// ATTR_CMNEXT_CLONE_REFCNT
-    pub(crate) const ATTR_CMNEXT_CLONE_REFCNT: libc::attrgroup_t = 0x20000000;
+    /// `ATTR_CMNEXT_ATTRIBUTION_TAG`
+    pub(crate) const ATTR_CMNEXT_ATTRIBUTION_TAG: libc::attrgroup_t = 0x1000_0000;
+    /// `ATTR_CMNEXT_CLONE_REFCNT`
+    pub(crate) const ATTR_CMNEXT_CLONE_REFCNT: libc::attrgroup_t = 0x2000_0000;
 
     bitflags::bitflags! {
         #[repr(transparent)]
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub struct ExtFlags: u64 {
-            const MAY_SHARE_BLOCKS = 0x00000001;
-            const NO_XATTRS = 0x00000002;
-            const IS_SYNC_ROOT = 0x00000004;
-            const IS_PURGEABLE = 0x00000008;
-            const IS_SPARSE = 0x00000010;
-            const IS_SYNTHETIC = 0x00000020;
-            const SHARES_ALL_BLOCKS = 0x00000040;
+            const MAY_SHARE_BLOCKS = 0x0000_0001;
+            const NO_XATTRS = 0x0000_0002;
+            const IS_SYNC_ROOT = 0x0000_0004;
+            const IS_PURGEABLE = 0x0000_0008;
+            const IS_SPARSE = 0x0000_0010;
+            const IS_SYNTHETIC = 0x0000_0020;
+            const SHARES_ALL_BLOCKS = 0x0000_0040;
             const _ = !0;
         }
     }

@@ -265,7 +265,7 @@ pub struct DirMetadataIter<'a> {
     exhausted: bool,
 }
 
-impl<'a> DirMetadataIter<'a> {
+impl DirMetadataIter<'_> {
     /// Retrieves the next batch of directory entries into the provided buffer.
     ///
     /// This method makes a single `getattrlistbulk` system call to fill the buffer with
@@ -398,7 +398,7 @@ pub struct MetadataChunk<'buf> {
     entries_remaining: usize,
 }
 
-impl<'buf> std::fmt::Debug for MetadataChunk<'buf> {
+impl std::fmt::Debug for MetadataChunk<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MetadataChunk")
             .field("entries_remaining", &self.entries_remaining)
@@ -418,16 +418,15 @@ impl<'buf> Iterator for MetadataChunk<'buf> {
         // Parse the next entry from the buffer
         // Safety: getattrlistbulk has initialized the buffer with valid entry data
         let (metadata, remaining) = unsafe {
-            match parse_file_metadata(self.buffer) {
-                Some((meta, rest)) => (meta, rest),
-                None => {
-                    // Should not happen if entries_remaining is correct
-                    self.entries_remaining -= 0;
-                    return Some(Err(io::Error::new(
-                        io::ErrorKind::InvalidData,
-                        "Failed to parse directory entry",
-                    )));
-                }
+            if let Some((meta, rest)) = parse_file_metadata(self.buffer) {
+                (meta, rest)
+            } else {
+                // Should not happen if entries_remaining is correct
+                self.entries_remaining -= 0;
+                return Some(Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Failed to parse directory entry",
+                )));
             }
         };
 
