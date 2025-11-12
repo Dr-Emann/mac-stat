@@ -76,7 +76,7 @@ impl fmt::Debug for Attribute {
 }
 
 impl Attribute {
-    const fn name(self) -> &'static str {
+    pub(crate) const fn name(self) -> &'static str {
         match self.kind {
             AttrKind::Common => cmn::NAMES[self.bit.trailing_zeros() as usize],
             AttrKind::Volume => vol::NAMES[self.bit.trailing_zeros() as usize],

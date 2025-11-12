@@ -234,7 +234,7 @@ macro_rules! def_parse {
                     let has_attr = $res.returned.contains($attr);
                     let value: Option<&_> = has_attr.then(|| unsafe { $dst.assume_init_ref() });
                     #[allow(deprecated)]
-                    d.field(&format!("{:?}", $attr), &value);
+                    d.field(const { $attr.name() }, &value);
                     )*
                 }
                 )*
