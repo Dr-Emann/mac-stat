@@ -328,6 +328,30 @@ impl Iterator for AttributeSetIter {
             + self.attribute_set.forkattr.count_ones() as usize;
         (remaining, Some(remaining))
     }
+
+    fn fold<B, F>(self, mut init: B, mut f: F) -> B
+    where
+        Self: Sized,
+        F: FnMut(B, Self::Item) -> B,
+    {
+
+        let values = [
+            (AttrKind::Common, self.attribute_set.commonattr),
+            (AttrKind::Volume, self.attribute_set.volattr),
+            (AttrKind::Directory, self.attribute_set.dirattr),
+            (AttrKind::File, self.attribute_set.fileattr),
+            (AttrKind::CommonExtended, self.attribute_set.forkattr),
+        ];
+        for (kind, mut bits) in values {
+            if bits != 0 {
+                let bit = 1 << bits.trailing_zeros();
+                bits &= bits - 1;
+                init = f(init, Attribute::new(kind, bit));
+            }
+        }
+
+        init
+    }
 }
 
 impl IntoIterator for AttributeSet {
