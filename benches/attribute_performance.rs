@@ -1,7 +1,8 @@
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
-use mac_stat::{AttributeSet, attr, get_metadata_cstr, get_metadata_fd, iter_dir_metadata};
+use criterion::{Criterion, criterion_group, criterion_main};
+use mac_stat::{AttributeSet, attr, get_children_metadata, get_metadata_cstr, get_metadata_fd};
 use std::ffi::{CStr, CString};
 use std::fs::File;
+use std::hint::black_box;
 use std::mem::MaybeUninit;
 use std::os::unix::io::{AsRawFd, RawFd};
 use tempfile::{NamedTempFile, TempDir};
@@ -266,7 +267,7 @@ fn read_dir_performance_comparison(c: &mut Criterion) {
         b.iter(|| {
             let mut buffer = [MaybeUninit::uninit(); 65536];
             let mut iter =
-                iter_dir_metadata(&dir_handle, ATTRS).expect("Failed to create iterator");
+                get_children_metadata(&dir_handle, ATTRS).expect("Failed to create iterator");
 
             while let Some(chunk) = iter.next_entries(&mut buffer).expect("Failed to get chunk") {
                 for result in chunk {

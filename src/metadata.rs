@@ -1,4 +1,4 @@
-use crate::{AttributeSet, FileTime, attr, sys};
+use crate::{AttributeSet, attr, sys, time::FileTime};
 use core::ffi;
 use std::ffi::CStr;
 use std::fmt;

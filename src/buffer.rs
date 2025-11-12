@@ -202,9 +202,9 @@ fn path_to_cstring(path: &Path) -> io::Result<std::ffi::CString> {
 /// # Automatic Attributes
 ///
 /// The following attributes are automatically added to your request:
-/// - [`attr::cmn::NAME`] - Required by the system call
-/// - [`attr::cmn::RETURNED_ATTRS`] - To know which attributes were actually returned
-/// - [`attr::cmn::ERROR`] - To detect per-entry errors
+/// - [`crate::attr::cmn::NAME`] - Required by the system call
+/// - [`crate::attr::cmn::RETURNED_ATTRS`] - To know which attributes were actually returned
+/// - [`crate::attr::cmn::ERROR`] - To detect per-entry errors
 ///
 /// # Errors
 ///
@@ -215,7 +215,7 @@ fn path_to_cstring(path: &Path) -> io::Result<std::ffi::CString> {
 /// # Example
 ///
 /// ```no_run
-/// use mac_stat::{attr, iter_dir_metadata};
+/// use mac_stat::{attr, get_children_metadata};
 /// use std::fs::File;
 /// use std::mem::MaybeUninit;
 ///
@@ -223,7 +223,7 @@ fn path_to_cstring(path: &Path) -> io::Result<std::ffi::CString> {
 /// let dir = File::open(".")?;
 /// let request = attr::cmn::NAME | attr::cmn::OBJTYPE | attr::file::TOTALSIZE;
 ///
-/// let mut iter = iter_dir_metadata(&dir, request)?;
+/// let mut iter = get_children_metadata(&dir, request)?;
 /// let mut buffer = vec![MaybeUninit::uninit(); 64 * 1024]; // 64KB buffer
 ///
 /// // Iterate over chunks
@@ -257,7 +257,7 @@ where
 /// batches of directory entries. Each call to [`next_entries`](Self::next_entries)
 /// fills a user-provided buffer with multiple entries.
 ///
-/// Created by [`iter_dir_metadata`].
+/// Created by [`get_children_metadata`](crate::get_children_metadata).
 #[derive(Debug)]
 pub struct DirMetadataIter<'a> {
     fd: BorrowedFd<'a>,
@@ -343,7 +343,7 @@ impl DirMetadataIter<'_> {
     /// # Example
     ///
     /// ```no_run
-    /// use mac_stat::{attr, iter_dir_metadata};
+    /// use mac_stat::{attr, get_children_metadata};
     /// use std::fs::File;
     /// use std::mem::MaybeUninit;
     ///
@@ -351,7 +351,7 @@ impl DirMetadataIter<'_> {
     /// let dir = File::open(".")?;
     /// let request = attr::cmn::NAME | attr::cmn::OBJTYPE;
     ///
-    /// let mut iter = iter_dir_metadata(&dir, request)?;
+    /// let mut iter = get_children_metadata(&dir, request)?;
     /// let mut buffer = vec![MaybeUninit::uninit(); 64 * 1024];
     ///
     /// // First iteration

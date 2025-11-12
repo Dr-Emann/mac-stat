@@ -1,4 +1,4 @@
-use mac_stat::{AttributeSet, attr, get_metadata, iter_dir_metadata};
+use mac_stat::{AttributeSet, attr, get_children_metadata, get_metadata, sys};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
@@ -32,7 +32,7 @@ fn test_file_basic_metadata() {
     let obj_type = metadata
         .obj_type()
         .expect("Object type should be available");
-    assert_eq!(obj_type, mac_stat::FileObjectType::REGULAR);
+    assert_eq!(obj_type, sys::FileObjectType::REGULAR);
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn test_directory_metadata() {
     let obj_type = metadata
         .obj_type()
         .expect("Object type should be available");
-    assert_eq!(obj_type, mac_stat::FileObjectType::DIRECTORY);
+    assert_eq!(obj_type, sys::FileObjectType::DIRECTORY);
 
     // Check entry count includes our files
     let entry_count = metadata
@@ -309,7 +309,7 @@ fn test_bulk_basic_iteration() {
     let dir = File::open(temp_dir.path()).expect("Failed to open directory");
     let attrs = attr::cmn::NAME | attr::cmn::OBJTYPE;
 
-    let mut iter = iter_dir_metadata(&dir, attrs).expect("Failed to create iterator");
+    let mut iter = get_children_metadata(&dir, attrs).expect("Failed to create iterator");
     let mut buffer = vec![MaybeUninit::uninit(); 64 * 1024];
 
     let mut entry_names = Vec::new();
@@ -343,7 +343,7 @@ fn test_bulk_empty_directory() {
     let dir = File::open(&temp_dir).expect("Failed to open directory");
     let attrs = AttributeSet::from(attr::cmn::NAME);
 
-    let mut iter = iter_dir_metadata(&dir, attrs).expect("Failed to create iterator");
+    let mut iter = get_children_metadata(&dir, attrs).expect("Failed to create iterator");
     let mut buffer = [MaybeUninit::uninit(); 4096];
 
     let chunk = iter
@@ -364,7 +364,7 @@ fn test_bulk_with_file_attributes() {
     let dir = File::open(temp_dir.path()).expect("Failed to open directory");
     let attrs = attr::cmn::NAME | attr::file::TOTALSIZE | attr::cmn::OBJTYPE;
 
-    let mut iter = iter_dir_metadata(&dir, attrs).expect("Failed to create iterator");
+    let mut iter = get_children_metadata(&dir, attrs).expect("Failed to create iterator");
     let mut buffer = vec![MaybeUninit::uninit(); 64 * 1024];
 
     let mut files = BTreeMap::new();
@@ -404,7 +404,7 @@ fn test_bulk_small_buffer() {
     let dir = File::open(temp_dir.path()).expect("Failed to open directory");
     let attrs = AttributeSet::from(attr::cmn::NAME);
 
-    let mut iter = iter_dir_metadata(&dir, attrs).expect("Failed to create iterator");
+    let mut iter = get_children_metadata(&dir, attrs).expect("Failed to create iterator");
     // Use a small buffer to force multiple chunks
     let mut buffer = vec![MaybeUninit::uninit(); 512];
 
@@ -444,7 +444,7 @@ fn test_bulk_mixed_file_types() {
     let attrs =
         attr::cmn::NAME | attr::cmn::OBJTYPE | attr::file::TOTALSIZE | attr::dir::ENTRYCOUNT;
 
-    let mut iter = iter_dir_metadata(&dir, attrs).expect("Failed to create iterator");
+    let mut iter = get_children_metadata(&dir, attrs).expect("Failed to create iterator");
     let mut buffer = vec![MaybeUninit::uninit(); 64 * 1024];
 
     let mut found_file = false;
@@ -461,13 +461,13 @@ fn test_bulk_mixed_file_types() {
                 let obj_type = metadata.obj_type().unwrap();
                 match name_str {
                     "regular.txt" => {
-                        assert_eq!(obj_type, mac_stat::FileObjectType::REGULAR);
+                        assert_eq!(obj_type, sys::FileObjectType::REGULAR);
                         assert!(metadata.total_size().unwrap() > 0);
                         assert!(metadata.entry_count().is_none());
                         found_file = true;
                     }
                     "subdir" => {
-                        assert_eq!(obj_type, mac_stat::FileObjectType::DIRECTORY);
+                        assert_eq!(obj_type, sys::FileObjectType::DIRECTORY);
                         assert_eq!(metadata.entry_count().unwrap(), 0);
                         assert!(metadata.total_size().is_none());
                         found_dir = true;
@@ -494,7 +494,7 @@ fn test_bulk_rewind() {
     let dir = File::open(temp_dir.path()).expect("Failed to open directory");
     let attrs = attr::cmn::NAME | attr::cmn::OBJTYPE;
 
-    let mut iter = iter_dir_metadata(&dir, attrs).expect("Failed to create iterator");
+    let mut iter = get_children_metadata(&dir, attrs).expect("Failed to create iterator");
     let mut buffer = vec![MaybeUninit::uninit(); 64 * 1024];
 
     // First pass - collect all entries
