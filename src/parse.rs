@@ -47,15 +47,6 @@ pub fn off_t_as_u64(buf: &mut &[u8]) -> Option<u64> {
     Some(value)
 }
 
-/// Parse an error code and convert it to `io::Error`.
-///
-/// The macOS attribute system returns error codes as u32 values.
-/// This function converts them to Rust's `io::Error` type.
-pub fn u32_to_io_error(buf: &mut &[u8]) -> Option<std::io::Error> {
-    let error_code = unsafe { split_off_read::<u32>(buf) }?;
-    Some(std::io::Error::from_raw_os_error(error_code as i32))
-}
-
 pub unsafe trait DirectParseable: Copy + 'static {}
 
 unsafe impl DirectParseable for u8 {}

@@ -4,6 +4,8 @@ use std::env;
 mac_stat::metadata! {
     pub struct Basic<'a> {
         name: attr::common::Name,
+        error: attr::common::Error,
+        dir_size: attr::directory::DataLength,
     }
 }
 

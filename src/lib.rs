@@ -14,12 +14,14 @@ macro_rules! metadata {
         }
     ) => {
         $vis struct $name<$lifetime> {
-            $($field_name: <$field_type as $crate::attr::Attribute>::Output<$lifetime>,)*
+            $($field_name: <$field_type as $crate::attr::Attribute>::Storage<$lifetime>,)*
         }
 
         impl<$lifetime> $name<$lifetime> {
             $(
-                pub fn $field_name(&self) -> <$field_type as $crate::attr::Attribute>::Output<$lifetime> { &self.$field_name }
+                pub fn $field_name(&self) -> <$field_type as $crate::attr::Attribute>::Output<$lifetime> {
+                    <$field_type as $crate::attr::Attribute>::convert_storage(&self.$field_name)
+                }
             )*
         }
     };

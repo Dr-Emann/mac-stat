@@ -18,21 +18,21 @@ pub trait Attribute: ParsableAttribute {
     fn parse_prefix<'a>(input: &mut &'a [u8]) -> Option<Self::Storage<'a>>;
 
     #[doc(hidden)]
-    fn convert_storage<'a>(storage: &'a Self::Storage<'a>) -> Self::Output<'a>;
+    fn convert_storage<'a>(storage: &Self::Storage<'a>) -> Self::Output<'a>;
 }
 
 macro_rules! convert_impl {
     ($name:ident, $storage_ty:ty;) => {
         type Output<'a> = $storage_ty;
 
-        fn convert_storage<'a>(storage: &'a Self::Storage<'a>) -> Self::Output<'a> {
+        fn convert_storage<'a>(storage: &Self::Storage<'a>) -> Self::Output<'a> {
             *storage
         }
     };
     ($name:ident, $storage_ty:ty; $convert_fn:expr => $output_ty:ty) => {
         type Output<'a> = $output_ty;
 
-        fn convert_storage<'a>(storage: &'a Self::Storage<'a>) -> Self::Output<'a> {
+        fn convert_storage<'a>(storage: &Self::Storage<'a>) -> Self::Output<'a> {
             ($convert_fn)(storage)
         }
     };

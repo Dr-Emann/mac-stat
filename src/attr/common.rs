@@ -8,7 +8,7 @@ super::impl_attributes! {
     pub struct ReturnedAttrs(parse::direct => libc::attribute_set_t) = AttributeId::cmn(libc::ATTR_CMN_RETURNED_ATTRS);
 
     /// The error code that was encountered during processing of a directory entry
-    pub struct Error(parse::direct => u32) = AttributeId::cmn(crate::sys::ATTR_CMN_ERROR);
+    pub struct Error(parse::direct => u32, |code: &u32| std::io::Error::from_raw_os_error(*code as i32) => std::io::Error) = AttributeId::cmn(crate::sys::ATTR_CMN_ERROR);
 
     /// Name of the file system object as UTF-8 encoded, null terminated C string
     ///

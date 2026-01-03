@@ -17,38 +17,45 @@ def snake_to_pascal(snake_str: str) -> str:
     return ''.join(word.capitalize() for word in snake_str.split('_'))
 
 
-def get_parser_and_type(raw_type: str, typ: str) -> Tuple[str, str]:
+def get_parser_and_type(raw_type: str, typ: str) -> Tuple[str, str, Optional[str], Optional[str]]:
     """
-    Map raw_type and type to (parser_function, rust_type).
+    Map raw_type and type to parser function and types.
 
-    Returns a tuple of (parser_expr, output_type) for use in the macro.
+    Returns a tuple of (parser_expr, storage_type, convert_expr, output_type).
+    If convert_expr is None, storage_type and output_type are the same.
     """
     # Special cases based on type field
     if typ == "io::Error":
-        return "parse::u32_to_io_error", "std::io::Error"
+        # Store as u32, convert to io::Error at access time
+        return (
+            "parse::direct",
+            "u32",
+            "|code: &u32| std::io::Error::from_raw_os_error(*code as i32)",
+            "std::io::Error"
+        )
 
     if typ == "time::FileTime":
-        return "parse::timespec_to_filetime", "crate::time::FileTime"
+        return "parse::timespec_to_filetime", "crate::time::FileTime", None, None
 
     # Map off_t to u64 as requested
     if raw_type == "off_t":
-        return "parse::off_t_as_u64", "u64"
+        return "parse::off_t_as_u64", "u64", None, None
 
     # Handle cstr types
     if typ == "cstr" or raw_type == "cstr":
-        return "parse::attrref_cstr", "&'a std::ffi::CStr"
+        return "parse::attrref_cstr", "&'a std::ffi::CStr", None, None
 
     # Handle attrreference types that return other data
     if raw_type == "attrreference":
         if typ == "kauth_filesec" or typ == "fork_list":
-            return "parse::attrref", "&'a [u8]"
+            return "parse::attrref", "&'a [u8]", None, None
         # Default for attrreference
-        return "parse::attrref_cstr", "&'a std::ffi::CStr"
+        return "parse::attrref_cstr", "&'a std::ffi::CStr", None, None
 
     # Handle special marker types
     if typ == "marker" or typ == "reserved":
         # These don't actually parse data, skip them
-        return None, None
+        return None, None, None, None
 
     # Map types that need path prefixes
     type_paths = {
@@ -77,8 +84,8 @@ def get_parser_and_type(raw_type: str, typ: str) -> Tuple[str, str]:
             if not rust_type.startswith("libc::"):
                 rust_type = f"libc::{rust_type}" if typ in libc_types else rust_type
 
-    # All other types use direct parser
-    return "parse::direct", rust_type
+    # All other types use direct parser (no conversion)
+    return "parse::direct", rust_type, None, None
 
 
 def get_libc_constant(libc_name: str) -> str:
@@ -157,7 +164,7 @@ def generate_module(category: str, attributes: List[Dict]) -> str:
         oneline_desc = attr["oneline_desc"]
         detailed_desc = attr.get("detailed_desc")
 
-        parser, rust_type = get_parser_and_type(raw_type, typ)
+        parser, storage_type, convert_fn, output_type = get_parser_and_type(raw_type, typ)
 
         # Skip marker and reserved types
         if parser is None:
@@ -171,10 +178,18 @@ def generate_module(category: str, attributes: List[Dict]) -> str:
         lines.append(doc_comment)
 
         # Add struct definition
-        lines.append(
-            f"    pub struct {struct_name}({parser} => {rust_type}) = "
-            f"AttributeId::{attr_id_method}({libc_const});"
-        )
+        if convert_fn is not None:
+            # Has conversion: parse => storage, convert => output
+            lines.append(
+                f"    pub struct {struct_name}({parser} => {storage_type}, {convert_fn} => {output_type}) = "
+                f"AttributeId::{attr_id_method}({libc_const});"
+            )
+        else:
+            # No conversion: parse => type
+            lines.append(
+                f"    pub struct {struct_name}({parser} => {storage_type}) = "
+                f"AttributeId::{attr_id_method}({libc_const});"
+            )
         lines.append("")
 
     lines.append("}")
