@@ -1,17 +1,19 @@
 pub mod common;
+pub mod directory;
+pub mod extended_common;
+pub mod file;
+pub mod volume;
 
-mod sealed {
-    use super::AttributeId;
-
-    pub trait ParsableAttribute {
-        type Output<'a>;
-        const ID: AttributeId;
-
-        fn parse_prefix<'a>(input: &mut &'a [u8]) -> Option<Self::Output<'a>>;
-    }
+trait ParsableAttribute: Copy {
+    const ID: AttributeId;
 }
 
-pub trait Attribute: sealed::ParsableAttribute {}
+#[expect(private_bounds)]
+pub trait Attribute: ParsableAttribute {
+    type Output<'a>;
+    #[doc(hidden)]
+    fn parse_prefix<'a>(input: &mut &'a [u8]) -> Option<Self::Output<'a>>;
+}
 
 macro_rules! impl_attributes {
     (
@@ -22,17 +24,29 @@ macro_rules! impl_attributes {
     ) => {
         $(
         $(#[$($attrss)*])*
+        #[derive(Copy, Clone, Debug, PartialEq, Eq)]
         pub struct $name;
 
-        impl $crate::attr::sealed::ParsableAttribute for $name {
-            type Output<'a> = $output_ty;
+        impl $crate::attr::ParsableAttribute for $name {
             const ID: $crate::attr::AttributeId = $id;
+        }
+        impl $crate::attr::Attribute for $name {
+            type Output<'a> = $output_ty;
 
             fn parse_prefix<'a>(input: &mut &'a [u8]) -> Option<Self::Output<'a>> {
                 ($parse_fn)(input)
             }
         }
-        impl $crate::attr::Attribute for $name {}
+
+        impl<T: $crate::attr::Attribute> ::core::ops::BitOr<T> for $name {
+            type Output = $crate::attr::AttributeSet;
+
+            fn bitor(self, rhs: T) -> Self::Output {
+                let mut out = $crate::attr::AttributeSet::from_attr(self);
+                out.insert(rhs);
+                out
+            }
+        }
         )*
     };
 }
@@ -54,7 +68,7 @@ pub(crate) enum AttrKind {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AttributeId {
+pub(crate) struct AttributeId {
     kind: AttrKind,
     bit: u8,
 }
@@ -109,17 +123,41 @@ pub struct AttributeSet {
 
 impl AttributeSet {
     /// An empty attribute set containing no attributes.
-    pub const EMPTY: Self = Self {
-        commonattr: 0,
-        volattr: 0,
-        dirattr: 0,
-        fileattr: 0,
-        forkattr: 0,
-    };
+    pub const fn new() -> Self {
+        Self {
+            commonattr: 0,
+            volattr: 0,
+            dirattr: 0,
+            fileattr: 0,
+            forkattr: 0,
+        }
+    }
+
+    /// Creates an attribute set containing a single attribute.
+    #[must_use]
+    pub const fn from_attr(attr: impl Attribute) -> Self {
+        let mut res = Self::new();
+        res.insert(attr);
+        res
+    }
+
+    /// Returns `true` if the set contains the specified attribute.
+    #[must_use]
+    pub const fn contains<A: Attribute>(&self, _attr: A) -> bool {
+        let AttributeId { kind, bit } = A::ID;
+        let flag = flag_from_bit(bit);
+        match kind {
+            AttrKind::Common => self.commonattr & flag == flag,
+            AttrKind::Volume => self.volattr & flag == flag,
+            AttrKind::Directory => self.dirattr & flag == flag,
+            AttrKind::File => self.fileattr & flag == flag,
+            AttrKind::CommonExtended => self.forkattr & flag == flag,
+        }
+    }
 
     /// Adds an attribute to the set.
-    pub const fn insert(&mut self, attr: AttributeId) {
-        let AttributeId { kind, bit } = attr;
+    pub const fn insert<A: Attribute>(&mut self, _attr: A) {
+        let AttributeId { kind, bit } = A::ID;
         let flag = flag_from_bit(bit);
         match kind {
             AttrKind::Common => self.commonattr |= flag,
@@ -128,6 +166,46 @@ impl AttributeSet {
             AttrKind::File => self.fileattr |= flag,
             AttrKind::CommonExtended => self.forkattr |= flag,
         }
+    }
+
+    pub const fn remove<A: Attribute>(&mut self, _attr: A) {
+        let AttributeId { kind, bit } = A::ID;
+        let flag = flag_from_bit(bit);
+        match kind {
+            AttrKind::Common => self.commonattr &= !flag,
+            AttrKind::Volume => self.volattr &= !flag,
+            AttrKind::Directory => self.dirattr &= !flag,
+            AttrKind::File => self.fileattr &= !flag,
+            AttrKind::CommonExtended => self.forkattr &= !flag,
+        }
+    }
+
+    /// Adds all attributes from another set to this set.
+    pub const fn add_all(&mut self, other: Self) {
+        self.commonattr |= other.commonattr;
+        self.volattr |= other.volattr;
+        self.dirattr |= other.dirattr;
+        self.fileattr |= other.fileattr;
+        self.commonattr |= other.commonattr;
+        self.forkattr |= other.forkattr;
+    }
+
+    /// Removes all attributes from another set from this set.
+    pub const fn remove_all(&mut self, other: Self) {
+        self.commonattr &= !other.commonattr;
+        self.volattr &= !other.volattr;
+        self.dirattr &= !other.dirattr;
+        self.fileattr &= !other.fileattr;
+        self.forkattr &= !other.forkattr;
+    }
+
+    /// Keeps only attributes that are present in both this set and another set.
+    pub const fn intersect_all(&mut self, other: Self) {
+        self.commonattr &= other.commonattr;
+        self.volattr &= other.volattr;
+        self.dirattr &= other.dirattr;
+        self.fileattr &= other.fileattr;
+        self.forkattr &= other.forkattr;
     }
 
     pub(crate) fn from_libc(attr_list: libc::attribute_set_t) -> Self {
@@ -153,53 +231,22 @@ impl AttributeSet {
     }
 }
 
-const _: () = assert!(libc::attrgroup_t::BITS == 32);
-
-const fn build_names_map(all: &[(AttributeId, &'static str)]) -> [&'static str; 32] {
-    let mut result = [
-        "0x00000001",
-        "0x00000002",
-        "0x00000004",
-        "0x00000008",
-        "0x00000010",
-        "0x00000020",
-        "0x00000040",
-        "0x00000080",
-        "0x00000100",
-        "0x00000200",
-        "0x00000400",
-        "0x00000800",
-        "0x00001000",
-        "0x00002000",
-        "0x00004000",
-        "0x00008000",
-        "0x00010000",
-        "0x00020000",
-        "0x00040000",
-        "0x00080000",
-        "0x00100000",
-        "0x00200000",
-        "0x00400000",
-        "0x00800000",
-        "0x01000000",
-        "0x02000000",
-        "0x04000000",
-        "0x08000000",
-        "0x10000000",
-        "0x20000000",
-        "0x40000000",
-        "0x80000000",
-    ];
-
-    let mut i = 0;
-    let expected_kind = all[0].0.kind;
-    while i < all.len() {
-        let (AttributeId { kind, bit }, name) = all[i];
-        assert!(kind as u8 == expected_kind as u8);
-        assert!(bit.is_power_of_two());
-        result[bit.trailing_zeros() as usize] = name;
-        i += 1;
+impl core::ops::BitOr<AttributeSet> for AttributeSet {
+    type Output = AttributeSet;
+    fn bitor(mut self, rhs: AttributeSet) -> Self::Output {
+        self.add_all(rhs);
+        self
     }
+}
 
-    result
+impl core::ops::BitOrAssign<AttributeSet> for AttributeSet {
+    fn bitor_assign(&mut self, rhs: AttributeSet) {
+        self.add_all(rhs);
+    }
+}
+
+impl<A: Attribute> core::ops::BitOrAssign<A> for AttributeSet {
+    fn bitor_assign(&mut self, rhs: A) {
+        self.insert(rhs);
+    }
 }

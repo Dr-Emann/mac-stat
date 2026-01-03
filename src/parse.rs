@@ -47,6 +47,15 @@ pub fn off_t_as_u64(buf: &mut &[u8]) -> Option<u64> {
     Some(value)
 }
 
+/// Parse an error code and convert it to `io::Error`.
+///
+/// The macOS attribute system returns error codes as u32 values.
+/// This function converts them to Rust's `io::Error` type.
+pub fn u32_to_io_error(buf: &mut &[u8]) -> Option<std::io::Error> {
+    let error_code = unsafe { split_off_read::<u32>(buf) }?;
+    Some(std::io::Error::from_raw_os_error(error_code as i32))
+}
+
 pub unsafe trait DirectParseable: Copy + 'static {}
 
 unsafe impl DirectParseable for u8 {}
@@ -59,11 +68,13 @@ unsafe impl DirectParseable for i16 {}
 unsafe impl DirectParseable for i32 {}
 unsafe impl DirectParseable for i64 {}
 
-unsafe impl DirectParseable for crate::sys::fsobj_id_t {}
+unsafe impl DirectParseable for crate::sys::FileSystemObjectId {}
 unsafe impl DirectParseable for crate::sys::FileObjectType {}
 unsafe impl DirectParseable for crate::sys::ExtFlags {}
 unsafe impl DirectParseable for libc::vol_capabilities_attr_t {}
 unsafe impl DirectParseable for libc::vol_attributes_attr_t {}
+unsafe impl DirectParseable for libc::attribute_set_t {}
+unsafe impl DirectParseable for crate::sys::DiskExtent {}
 unsafe impl<D: DirectParseable, const N: usize> DirectParseable for [D; N] {}
 
 /// Parse a direct value of type T from the buffer.

@@ -128,7 +128,7 @@ mod tests {
     #[test]
     #[should_panic]
     fn test_new_invalid_nanoseconds() {
-        FileTime::new(0, 1_000_000_000);
+        _ = FileTime::new(0, 1_000_000_000);
     }
 
     #[test]

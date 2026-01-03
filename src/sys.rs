@@ -139,10 +139,6 @@ mod raw {
         pub generation: u32,
     }
 
-    /// Type alias for backwards compatibility.
-    #[allow(non_camel_case_types)]
-    pub type fsobj_id_t = FileSystemObjectId;
-
     /// A type-safe wrapper for filesystem object types.
     ///
     /// This corresponds to the macOS `vtype` enum values and provides named constants
@@ -246,6 +242,7 @@ mod raw {
         }
     }
 
+    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
     #[repr(C)]
     #[doc(alias = "diskextent")]
     pub struct DiskExtent {
