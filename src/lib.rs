@@ -1,9 +1,9 @@
 pub mod attr;
+pub mod time;
 
 mod buffer;
 mod parse;
 mod sys;
-mod time;
 
 #[macro_export]
 macro_rules! metadata {

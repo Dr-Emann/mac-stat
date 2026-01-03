@@ -10,16 +10,40 @@ trait ParsableAttribute: Copy {
 
 #[expect(private_bounds)]
 pub trait Attribute: ParsableAttribute {
-    type Output<'a>;
     #[doc(hidden)]
-    fn parse_prefix<'a>(input: &mut &'a [u8]) -> Option<Self::Output<'a>>;
+    type Storage<'a>;
+    type Output<'a>;
+
+    #[doc(hidden)]
+    fn parse_prefix<'a>(input: &mut &'a [u8]) -> Option<Self::Storage<'a>>;
+
+    #[doc(hidden)]
+    fn convert_storage<'a>(storage: &'a Self::Storage<'a>) -> Self::Output<'a>;
 }
+
+macro_rules! convert_impl {
+    ($name:ident, $storage_ty:ty;) => {
+        type Output<'a> = $storage_ty;
+
+        fn convert_storage<'a>(storage: &'a Self::Storage<'a>) -> Self::Output<'a> {
+            *storage
+        }
+    };
+    ($name:ident, $storage_ty:ty; $convert_fn:expr => $output_ty:ty) => {
+        type Output<'a> = $output_ty;
+
+        fn convert_storage<'a>(storage: &'a Self::Storage<'a>) -> Self::Output<'a> {
+            ($convert_fn)(storage)
+        }
+    };
+}
+use convert_impl;
 
 macro_rules! impl_attributes {
     (
         $(
             $(#[$($attrss:tt)*])*
-            pub struct $name:ident($parse_fn:expr => $output_ty:ty) = $id:expr;
+            pub struct $name:ident($parse_fn:expr => $storage_ty:ty $(, $convert_fn:expr => $output_ty:ty)?) = $id:expr;
         )*
     ) => {
         $(
@@ -30,13 +54,17 @@ macro_rules! impl_attributes {
         impl $crate::attr::ParsableAttribute for $name {
             const ID: $crate::attr::AttributeId = $id;
         }
-        impl $crate::attr::Attribute for $name {
-            type Output<'a> = $output_ty;
 
-            fn parse_prefix<'a>(input: &mut &'a [u8]) -> Option<Self::Output<'a>> {
+        impl $crate::attr::Attribute for $name {
+            type Storage<'a> = $storage_ty;
+
+            fn parse_prefix<'a>(input: &mut &'a [u8]) -> Option<Self::Storage<'a>> {
                 ($parse_fn)(input)
             }
+
+            $crate::attr::convert_impl!($name, $storage_ty; $($convert_fn => $output_ty)?);
         }
+
 
         impl<T: $crate::attr::Attribute> ::core::ops::BitOr<T> for $name {
             type Output = $crate::attr::AttributeSet;
