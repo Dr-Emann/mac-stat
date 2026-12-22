@@ -35,11 +35,6 @@ pub trait Attribute {
     type Value: Value + ?Sized;
 }
 
-/// An attribute that can be set.
-// @spec CAT-MARK-003, CAT-MARK-006
-#[diagnostic::on_unimplemented(message = "the attribute `{Self}` cannot be set")]
-pub trait Settable: Attribute {}
-
 /// An attribute that can be read for every entry of a directory at once.
 // @spec CAT-MARK-004, CAT-MARK-006
 #[diagnostic::on_unimplemented(message = "the attribute `{Self}` cannot be used in bulk reads")]

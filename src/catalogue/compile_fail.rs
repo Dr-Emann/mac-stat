@@ -1,16 +1,5 @@
 //! Code that must not compile, checked as documentation tests.
 
-/// A read-only attribute cannot be used where a settable one is required.
-///
-/// ```compile_fail,E0277
-/// use mac_stat::{Settable, common};
-///
-/// fn set<A: Settable>() {}
-/// set::<common::file_id>();
-/// ```
-// @spec CAT-MARK-003, CAT-MARK-006
-struct ReadOnly;
-
 /// A path cannot be used where an attribute allowed in bulk reads is required.
 ///
 /// ```compile_fail,E0277

@@ -25,8 +25,6 @@ macro_rules! value_type {
 
 macro_rules! mark {
     (settable $name:ident) => {
-        impl $crate::Settable for $name {}
-
         const _: () = $crate::catalogue::require_bytes::<$name>();
     };
     (bulk $name:ident) => {
@@ -61,6 +59,7 @@ macro_rules! section {
     };
 }
 use section;
+pub(crate) use value_type;
 
 // @spec CAT-MARK-001, CAT-MARK-002, CAT-MARK-007, CAT-DEPR-001, CAT-DEPR-003
 macro_rules! define_markers {

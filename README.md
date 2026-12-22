@@ -1,0 +1,110 @@
+# mac-stat
+
+Fast, safe access to file, directory, and volume attributes on macOS.
+
+macOS can return exactly the attributes you ask for, for one file or for a whole directory at once, and can set several in one call.
+This library wraps the system calls that do so: `getattrlist`, `getattrlistbulk`, and `setattrlist`.
+It reads values directly from the memory the system wrote, so it costs about the same as calling them from C.
+
+## Reading a file
+
+Declare a type that names the attributes you want, and read it into a buffer:
+
+```rust
+use mac_stat::{Buffer, metadata};
+
+metadata! {
+    struct Entry {
+        common { name, modified_time }
+        file { data_length }
+        directory { entry_count }
+    }
+}
+
+fn main() -> std::io::Result<()> {
+    let mut buffer = Buffer::<Entry>::new();
+    let entry = buffer.read("Cargo.toml")?;
+    println!("{:?} was modified at {:?}", entry.name(), entry.modified_time());
+    if let Some(file) = entry.file() {
+        println!("It holds {:?} bytes", file.data_length());
+    }
+    Ok(())
+}
+```
+
+Every accessor returns an `Option`, because not every filesystem supports every attribute.
+Using an attribute that the type does not declare is a compile error.
+
+## Reading a directory
+
+A `BulkBuffer` reads many entries with each system call:
+
+```rust
+use std::fs::File;
+
+use mac_stat::{BulkBuffer, metadata};
+
+metadata! {
+    struct Entry {
+        common { name }
+        file { data_length }
+    }
+}
+
+fn main() -> std::io::Result<()> {
+    let directory = File::open("src")?;
+    let mut buffer = BulkBuffer::<Entry>::new();
+    let mut entries = buffer.read_directory(&directory);
+    while let Some(batch) = entries.next_batch()? {
+        for entry in batch {
+            let entry = entry?;
+            println!("{:?}: {:?}", entry.name(), entry.file().and_then(|file| file.data_length()));
+        }
+    }
+    Ok(())
+}
+```
+
+One buffer can read any number of directories, and reading allocates no memory.
+
+## Reading a volume
+
+A type with a `volume` section describes the volume that contains a path:
+
+```rust
+use mac_stat::{Buffer, metadata};
+
+metadata! {
+    struct Disk {
+        volume { name, size, space_available }
+    }
+}
+
+fn main() -> std::io::Result<()> {
+    let mut buffer = Buffer::<Disk>::new();
+    let disk = buffer.read("/")?.volume();
+    println!("{:?} has {:?} bytes available", disk.name(), disk.space_available());
+    Ok(())
+}
+```
+
+## Setting attributes
+
+`Changes` collects attributes and sets them in one call:
+
+```rust,no_run
+use mac_stat::Changes;
+use mac_stat::types::{FileFlags, Timespec};
+
+fn main() -> std::io::Result<()> {
+    let time = Timespec { seconds: 1_000_000_000, nanoseconds: 0 };
+    let changes = Changes::new().modified_time(time).flags(FileFlags::UF_HIDDEN);
+    changes.apply("notes.txt")?;
+    Ok(())
+}
+```
+
+## macOS versions
+
+The library is tested only on the newest version of macOS.
+An older version rejects a request that includes an attribute it does not have, so types and changes that use only attributes it does have should work there.

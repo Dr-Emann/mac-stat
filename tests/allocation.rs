@@ -4,7 +4,8 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::fs::File;
 
-use mac_stat::{Buffer, BulkBuffer, metadata};
+use mac_stat::types::Timespec;
+use mac_stat::{Buffer, BulkBuffer, Changes, metadata};
 
 struct Counting;
 
@@ -28,13 +29,20 @@ static ALLOCATOR: Counting = Counting;
 
 metadata! { struct Entry { common { name, file_id } } }
 
-// @spec READ-MEM-003
+// @spec READ-MEM-003, WRITE-APPLY-008
 #[test]
-fn reads_do_not_allocate() {
+fn reads_and_changes_do_not_allocate() {
     let directories = [File::open("/").unwrap(), File::open("/dev").unwrap()];
     let mut buffer = Buffer::<Entry>::new();
     let mut bulk = BulkBuffer::<Entry>::new();
+    let path = concat!(env!("CARGO_TARGET_TMPDIR"), "/allocation");
+    File::create(path).unwrap();
     let before = ALLOCATIONS.get();
+    let time = Timespec {
+        seconds: 1,
+        nanoseconds: 0,
+    };
+    Changes::new().modified_time(time).apply(path).unwrap();
     let mut count = 0;
     for directory in &directories {
         assert!(buffer.read_at(directory, ".").unwrap().name().is_some());

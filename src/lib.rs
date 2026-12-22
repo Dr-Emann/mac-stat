@@ -1,14 +1,15 @@
-//! Gets and sets file attributes on macOS with `getattrlist`, `getattrlistbulk`, and `setattrlist`.
-
+#![doc = include_str!("../README.md")]
 #![warn(missing_docs, unnameable_types, unreachable_pub)]
 
 mod catalogue;
 mod metadata;
 mod reading;
+mod target;
+mod writing;
 
 // @spec CAT-TYPE-010
 pub(crate) use catalogue::attribute::Section;
-pub use catalogue::attribute::{AllowedForVolumes, AllowedInBulk, Attribute, Settable};
+pub use catalogue::attribute::{AllowedForVolumes, AllowedInBulk, Attribute};
 pub use catalogue::{common, directory, extended, file, volume};
 
 pub use metadata::Metadata;
@@ -18,6 +19,8 @@ pub use metadata::declaration::{
 // @spec READ-API-001
 pub use reading::buffer::Buffer;
 pub use reading::bulk::BulkBuffer;
+// @spec WRITE-API-001
+pub use writing::Changes;
 
 /// The types of attribute values.
 // @spec CAT-TYPE-013

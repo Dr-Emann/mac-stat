@@ -1,17 +1,15 @@
-use std::ffi::CStr;
 use std::fmt::{self, Debug};
 use std::io;
 use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, BorrowedFd};
-use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::slice;
 
-use super::system::{Links, Target, metadata_or_error, read_one};
+use super::system::{metadata_or_error, read_one};
 use crate::Metadata;
-use crate::catalogue::constants::{ENAMETOOLONG, LONGEST_PATH};
 use crate::metadata::check::ReadKind;
 use crate::metadata::declaration::Declaration;
+use crate::target::{Links, Target, with_path};
 
 /// Memory for reading one file, directory, or volume at a time.
 ///
@@ -77,7 +75,7 @@ impl<D: Declaration> Buffer<D> {
     /// If the path ends in a symbolic link, this reads the link itself.
     // @spec READ-SINGLE-002, READ-SINGLE-005, READ-SINGLE-006
     pub fn read_symlink(&mut self, path: impl AsRef<Path>) -> io::Result<Metadata<'_, D>> {
-        self.read_path(None, path.as_ref(), Links::Read)
+        self.read_path(None, path.as_ref(), Links::Itself)
     }
 
     /// Reads the object at a path relative to an open directory.
@@ -101,7 +99,7 @@ impl<D: Declaration> Buffer<D> {
         directory: impl AsFd,
         path: impl AsRef<Path>,
     ) -> io::Result<Metadata<'_, D>> {
-        self.read_path(Some(directory.as_fd()), path.as_ref(), Links::Read)
+        self.read_path(Some(directory.as_fd()), path.as_ref(), Links::Itself)
     }
 
     /// Reads an open file or directory.
@@ -110,36 +108,13 @@ impl<D: Declaration> Buffer<D> {
         self.read_target(Target::File(file.as_fd()))
     }
 
-    // @spec READ-ERR-002, READ-ERR-003
     fn read_path(
         &mut self,
         directory: Option<BorrowedFd<'_>>,
         path: &Path,
         links: Links,
     ) -> io::Result<Metadata<'_, D>> {
-        let path = path.as_os_str().as_bytes();
-        if path.contains(&0) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "the path contains a NUL",
-            ));
-        }
-        let mut with_nul = [0; LONGEST_PATH];
-        let Some((start, _nul)) = with_nul
-            .get_mut(..=path.len())
-            .and_then(|with_nul| with_nul.split_at_mut_checked(path.len()))
-        else {
-            return Err(io::Error::from_raw_os_error(ENAMETOOLONG));
-        };
-        start.copy_from_slice(path);
-        let Ok(path) = CStr::from_bytes_until_nul(&with_nul) else {
-            return Err(io::Error::from_raw_os_error(ENAMETOOLONG));
-        };
-        self.read_target(Target::Path {
-            directory,
-            path,
-            links,
-        })
+        with_path(directory, path, links, |target| self.read_target(target))
     }
 
     // @spec READ-MEM-003

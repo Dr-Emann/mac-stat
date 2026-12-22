@@ -19,7 +19,8 @@ It borrows the buffer the kernel wrote, whose layout the library computes from t
 Accessors are grouped by the kind of object they apply to.
 Reading an attribute is a check of the returned-attributes bitset and a load from the buffer the kernel wrote; there is no decoding pass.
 
-Setting uses a second macro, whose declaration names only settable attributes; the caller can then set any subset of them.
+Setting needs no declaration.
+The library's `Changes` type has a method for each attribute that can be set, and applies the ones the caller chose in one system call.
 
 ## Target Users
 
@@ -68,7 +69,7 @@ graph TD
 - **Metadata types:** the macro for declaring a readable type, the generated layout, the layout check, the accessors, and `Debug` output.
   `Debug` on an entry or a section view shows every declared attribute, with `None` for those not returned.
 - **Reading:** single calls for a file or volume by path, by descriptor, and relative to a directory; and bulk iteration over a directory, which lends entries from a reused buffer.
-- **Writing:** the macro for declaring a settable type, and the calls that send its set attributes to the kernel.
+- **Writing:** the type that collects changes to attributes, and the calls that send them to the kernel.
 
 ### Buffer layout
 
@@ -109,9 +110,9 @@ Accessors read directly from the bytes the kernel wrote and return values by cop
 Decoding into a naturally aligned struct would allow references to fields but costs a branch and a copy per attribute per entry.
 Computing every offset from the returned set on each access avoids both but makes every read slower.
 
-### The macros are declarative and build no new names
+### The macro is declarative and builds no new names
 
-The macros are `macro_rules!` macros, and every name they use is either one the caller wrote or one the library defines.
+`metadata!` is a `macro_rules!` macro, and every name it uses is either one the caller wrote or one the library defines.
 The name of an attribute is also the name of a catalogue item, so the macro looks up its bit and value type by path.
 The macro expands to little more than the set of attributes the caller named.
 The library turns that set into positions and sizes with `const` functions over the catalogue, so the order in which the caller lists attributes does not affect the layout, and the catalogue does not have to be visible to other crates.
@@ -127,7 +128,6 @@ Joining identifiers in a declarative macro needs an unstable language feature or
 Callers reach the buffer only through accessors, which check the returned set.
 Code that a declarative macro generates belongs to the module that called it, so private fields on a generated type would still be readable there, including values the kernel did not return.
 The types holding kernel data are therefore defined in the library, and the macro supplies only the declaration they are parameterized by.
-The same applies to the values and bitset of a settable type.
 
 `Metadata` holds the reference to the buffer rather than being the buffer type itself.
 The buffer type must be convertible from bytes, and that conversion is public on any public type, so exposing it would let callers build metadata from bytes the kernel never wrote.
@@ -187,11 +187,16 @@ Read buffers are `MaybeUninit` as a whole.
 A successful call initializes every slot, including those of unsupported attributes, so individual fields need no separate tracking.
 The returned length bounds what may be read, because the kernel truncates silently when the buffer is too small and still reports the truncated attributes as returned.
 
-### Setting has its own type
+### Setting uses one ordinary type
 
-A settable type holds a `MaybeUninit` value per attribute and a bitset of those the caller has set.
-`setattrlist` rejects the returned-attributes set and accepts only the attributes being set, with no gaps, so a readable type's buffer cannot be passed to it.
-When the set attributes are contiguous they are sent in place; otherwise they are compacted into a stack buffer.
+Only 14 attributes can be set, all of them common, and their values take 180 bytes together.
+One type therefore holds any combination, and the caller can decide at runtime which attributes to set.
+An attribute that cannot be set has no method, so attempting to set it does not compile.
+
+A type declared with a macro, as for reading, would save part of those 180 bytes.
+Reading needs a declaration because the layout and the accessors follow from it; setting has no such need.
+
+`setattrlist` accepts only the attributes being set, with no gaps, and rejects the returned-attributes set, so what was read cannot be passed to it.
 
 ### Extended attributes always use the extended option
 
@@ -201,6 +206,17 @@ The kernel uses one request field for either extended or fork attributes, and fo
 ### zerocopy provides the byte-to-type conversions
 
 Conversions between kernel bytes and Rust types go through the `zerocopy` crate, so that layout requirements are checked by the compiler and `unsafe` code is confined to the system calls.
+
+The library's value types implement `zerocopy`'s traits publicly, so an incompatible release of `zerocopy` may require one here.
+Hiding the traits would mean a second, private copy of each type.
+
+### Only the newest macOS is supported
+
+The library is written for and tested on the newest version of macOS.
+Attributes are not marked with the version that introduced them, and nothing checks for it.
+
+The kernel rejects a request only if it includes something the kernel does not know.
+A type or a `Changes` whose attributes an older version has therefore works there too, as long as that version also knows what the library adds to every request.
 
 ## Relies on
 
@@ -217,7 +233,7 @@ Conversions between kernel bytes and Rust types go through the `zerocopy` crate,
 
 - Bulk-reading a large directory is within 5% of an equivalent C program.
 - Optimized accessors for common attributes compile to a bit test and a load.
-- Layout tests pass on every supported macOS version against APFS and `/dev`, including a request whose section is present with no bits returned.
+- Layout tests pass on the newest macOS version against APFS and `/dev`, including a request whose section is present with no bits returned.
 
 The project would be judged broken if any combination of declared attributes returned a value belonging to a different attribute.
 

@@ -1,4 +1,3 @@
-use std::ffi::CStr;
 use std::io;
 use std::mem::MaybeUninit;
 use std::os::fd::{AsRawFd, BorrowedFd};
@@ -11,28 +10,10 @@ use crate::catalogue::constants::{
 use crate::metadata::check::{ReadKind, check};
 use crate::metadata::declaration::Declaration;
 use crate::metadata::layout::{Masks, requested};
+use crate::target::{Links, Target};
 
 const OPTIONS: u32 = FSOPT_PACK_INVAL_ATTRS | FSOPT_ATTR_CMN_EXTENDED;
 const SINGLE_OPTIONS: u32 = OPTIONS | FSOPT_REPORT_FULLSIZE;
-
-/// Whether a read of a symbolic link reads the link or its target.
-#[derive(Debug, Clone, Copy)]
-pub(super) enum Links {
-    Follow,
-    Read,
-}
-
-/// The object to read.
-#[derive(Debug, Clone, Copy)]
-pub(super) enum Target<'a> {
-    Path {
-        /// The directory a relative path starts from, or the working directory.
-        directory: Option<BorrowedFd<'a>>,
-        path: &'a CStr,
-        links: Links,
-    },
-    File(BorrowedFd<'a>),
-}
 
 // @spec READ-REQ-001
 fn request<D: Declaration>() -> attrlist {
@@ -94,7 +75,7 @@ pub(super) fn read_one<'m, D: Declaration>(
             let directory = directory.map_or(AT_FDCWD, |directory| directory.as_raw_fd());
             let options = match links {
                 Links::Follow => SINGLE_OPTIONS,
-                Links::Read => SINGLE_OPTIONS | FSOPT_NOFOLLOW,
+                Links::Itself => SINGLE_OPTIONS | FSOPT_NOFOLLOW,
             };
             // SAFETY: the pointers are valid for the call, and `buffer` for writes of the length
             // given.

@@ -8,11 +8,11 @@ prefix: CAT
 ## Context and Design Philosophy
 
 The attribute catalogue is the single description of every attribute the library supports.
-Request masks, buffer layouts, accessors, `Debug` output, and settable types are all generated from it, so a mistake here becomes a wrong value everywhere.
+Request masks, buffer layouts, accessors, `Debug` output, and the methods that set attributes are all generated from it, so a mistake here becomes a wrong value everywhere.
 For that reason each fact is stated once, and the facts are tested against the running kernel.
 
 The catalogue describes attributes.
-It does not know how a buffer is laid out as a whole, make system calls, or define the macros callers use.
+It does not know how a buffer is laid out as a whole, make system calls, or define the macro callers use.
 
 ## Facts recorded for each attribute
 
@@ -282,7 +282,7 @@ Flag types, `VolumeCapabilities`, `CapabilitySet`, and `SupportedAttributes` imp
 Each is a set, so its default is the empty set.
 `Timespec`, `FileSystemId`, and `ObjectType` do not, because their zero is a specific time, an identifier, or a code rather than the absence of a value.
 
-Settable types can also be converted to bytes, which requires that they contain no padding.
+The value types of settable attributes can also be converted to bytes, which requires that they contain no padding.
 
 ### Changed time
 
@@ -300,7 +300,7 @@ Those items are hidden from the documentation, because callers only name attribu
 Markers are empty enums, which are never constructed and, unlike unit structs, do not stop a caller who imports one from using its name for a variable.
 Generated code reaches an attribute by path, using the name the caller wrote.
 
-Access and availability are separate marker traits: settable, allowed in bulk, and allowed for volumes.
+Where an attribute can be requested is given by two marker traits: allowed in bulk, and allowed for volumes.
 Declaring an attribute where it is not allowed therefore fails to compile, with a message naming the attribute.
 
 ### Table macro
@@ -359,7 +359,7 @@ Documentation, the constants defined here because `libc` lacks them, and which a
 | Flag words | `bitflags` types that keep unknown bits, using system names | Plain integers; dropping unknown bits; names without prefixes | Callers get named, type-checked flags with no loss of what the kernel returned. Unprefixed names would collide. |
 | `ATTR_CMN_CHGTIME` | Settable, documented as ignored | Read-only | It is documented as settable, and the kernel may honour it in future. |
 | `ATTR_CMN_UUID` | Settable | Read-only, because `setattrlist(2)` omits it | It is in the header's `ATTR_CMN_SETMASK`, and the kernel applies it. |
-| Access control list | Readable as bytes, not settable | Settable from bytes; left out | It is the only settable attribute of variable length, so supporting it would complicate every settable type. Reading it uses the same path as names. |
+| Access control list | Readable as bytes, not settable | Settable from bytes; left out | It is the only settable attribute of variable length, so supporting it would complicate how changes are stored. Reading it uses the same path as names. |
 | `ATTR_FILE_DEVTYPE` | Read-only | Settable, as `setattrlist(2)` and the header allow | The kernel rejects every attempt with `EINVAL`, along with any other attributes set in the same call. |
 | Common attributes the kernel cannot supply for a volume | Compile error in a volume type | Always `None` | Follows the tenet preferring compile-time rejection. |
 | `finder_info` for volumes | Not allowed | Allowed | The kernel returns it only for HFS, where it holds boot data, and leaves out its slot if reading that data fails. |
@@ -368,9 +368,7 @@ Documentation, the constants defined here because `libc` lacks them, and which a
 
 ### Deferred
 
-1. The oldest macOS version supported.
-   A kernel that does not know a requested bit rejects the whole request with `EINVAL`, so the answer decides whether any attribute needs its availability documented.
-2. In a bulk read where the kernel has no vnode for an entry, the source records `real_device_id` and `real_file_system_id` under the wrong bits.
+1. In a bulk read where the kernel has no vnode for an entry, the source records `real_device_id` and `real_file_system_id` under the wrong bits.
    They would then read as `None`.
    Bulk reads on APFS and `/dev` return them correctly.
 
@@ -390,4 +388,4 @@ Documentation, the constants defined here because `libc` lacks them, and which a
 
 ## References
 
-- `high-level-design` § System Design, § Buffer fields are private to the library, § The macros are declarative and build no new names, § Volumes have their own types, § Unsupported attributes keep their slot
+- `high-level-design` § System Design, § Buffer fields are private to the library, § The macro is declarative and builds no new names, § Volumes have their own types, § Unsupported attributes keep their slot

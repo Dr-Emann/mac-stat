@@ -48,7 +48,8 @@ macro_rules! catalogue {
             ///
             /// Can be set.
             /// Setting a time before the object's creation also changes
-            /// [`created_time`](crate::common::created_time) to the same time.
+            /// [`created_time`](crate::common::created_time) to the same time, unless both are set
+            /// together.
             modified_time: ATTR_CMN_MODTIME => {$crate::types::Timespec} [settable bulk volumes];
             /// The time the object's attributes were last changed.
             ///
@@ -69,7 +70,8 @@ macro_rules! catalogue {
             /// The time the object was last backed up, as recorded by backup software.
             ///
             /// Corresponds to `ATTR_CMN_BKUPTIME`.
-            /// The filesystem stores this value but does not use it.
+            /// APFS does not store it: setting it succeeds but has no effect, and it is always the start
+            /// of 1970.
             ///
             /// Can be set.
             backed_up_time: ATTR_CMN_BKUPTIME => {$crate::types::Timespec} [settable bulk volumes];
@@ -79,6 +81,9 @@ macro_rules! catalogue {
             /// Numbers within it are always big-endian.
             ///
             /// Can be set.
+            /// It includes whether the object is hidden, as [`flags`](crate::common::flags) does, so
+            /// setting one changes the other.
+            /// If both are set together and disagree, this one decides.
             /// Cannot be read for a volume.
             finder_info: ATTR_CMN_FNDRINFO => {[u8; 32]} [settable bulk];
             /// The user ID of the object's owner.
@@ -108,7 +113,9 @@ macro_rules! catalogue {
             ///
             /// Corresponds to `ATTR_CMN_FLAGS`, and to `st_flags` in the result of `stat`.
             ///
-            /// Can be set.
+            /// Can be set, which replaces all of the object's flags.
+            /// An object that is locked can be unlocked together with changes to its other
+            /// attributes, which would fail on their own.
             flags: ATTR_CMN_FLAGS => {$crate::types::FileFlags} [settable bulk volumes];
             /// A count that increases each time the object's data is modified.
             ///
