@@ -69,12 +69,12 @@ For the declaration, the macro implements traits that give:
 
 - the set of attributes declared, as one mask per section;
 - the type's name, for `Debug`;
-- a byte array type with the size of the common section;
+- a byte array type with the size of the common section, and one with the size of the largest possible entry;
 - which attributes are declared, one implementation of `Declares` per attribute;
 - whether the type describes objects or volumes;
 - a list of the attributes as types, which lets a bulk read require that every one is allowed in it.
 
-The size of the common section has to come from the macro, because stable Rust cannot use a generic parameter's constant as an array length.
+The two array types have to come from the macro, because stable Rust cannot use a generic parameter's constant as an array length.
 Everything else about the layout is computed in the library.
 
 ### Functions over several types
@@ -116,6 +116,8 @@ Slot sizes are all multiples of 4, so there is no padding to account for.
 
 The first section in the tail is the volume section, or the directory or file section according to the object type.
 The extended section follows it, so its position is one of two constants.
+
+The largest possible entry has the larger of the directory and file sections, and the longest value of every string and byte slice, each rounded up to a multiple of 4.
 
 ## Checking a buffer
 
@@ -215,7 +217,7 @@ Each view has the same output on its own.
 
 The reading component makes the system calls, and this one knows the layout, so a read passes between them:
 
-1. The reading component asks which attributes to request for the caller's type, and gets one mask per section.
+1. The reading component asks which attributes to request for the caller's type and how large the result can be, and gets one mask per section and a size.
 2. It calls the kernel with those masks and receives the bytes of an entry.
 3. It passes the bytes back, with whether they came from a single or a bulk read, and gets a checked `Metadata` or a mismatch.
 
@@ -242,16 +244,9 @@ Only the traits are visible to callers, because they appear in the signatures of
 | Object type in `Debug` and accessors | Only if declared | Always, since it is always requested | A type shows and offers what its author listed. `file()` and `directory()` answer the common question without it. |
 | Place of the views | A `views` module | The top level | Callers rarely name them, and the top level lists what callers start from. |
 
-## Open Questions & Future Decisions
-
-### Deferred
-
-1. How a caller sees the error code of a bulk entry the kernel could not read.
-   The reading component decides whether such an entry is an error from the iterator or a `Metadata` with little in it.
-
 ## Relies on
 
-- Offsets and section sizes come from the attributes' order, bits, slot sizes, and slot kinds (`attribute-catalogue` § Attribute lists, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-011).
+- Offsets and section sizes come from the attributes' order, bits, slot sizes, and slot kinds (`attribute-catalogue` § Attribute lists, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-011, CAT-TABLE-012).
   Pinned by `an_attribute_has_the_same_value_whatever_else_is_declared` in `tests/metadata/objects.rs`.
 - Accessors and `Debug` are generated from the table, with each row's documentation and deprecation (`attribute-catalogue` § Table macro, CAT-TABLE-006, CAT-TABLE-010, CAT-DEPR-002).
   Pinned by `debug_shows_what_is_declared` in `tests/metadata/objects.rs`, for order; documentation and deprecation are unpinned.

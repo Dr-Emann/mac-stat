@@ -310,8 +310,12 @@ The library uses it to define the attribute markers, the accessors, and the attr
 ### Attribute lists
 
 For each section the catalogue has a list of its attributes in kernel order, usable in constant evaluation.
-An entry gives the attribute's name, bit, slot size, whether the slot holds a value or a reference, and whether the attribute can be set.
-Positions and sizes within a buffer are computed from these lists.
+An entry gives the attribute's name, bit, slot size, whether the slot holds a value or a reference, the largest size of the data a reference leads to, and whether the attribute can be set.
+Positions and sizes within a buffer, and the size of the buffer itself, are computed from these lists.
+
+The largest size depends only on the value type.
+For `CStr` it is `PATH_MAX`, the system's limit for a path, which is longer than its limit for a name.
+For `[u8]` it is the size of an access control list with the system's limit of 128 entries.
 
 ## Attributes left out
 
@@ -378,6 +382,8 @@ Documentation, the constants defined here because `libc` lacks them, and which a
 
 - Constants come from the `libc` crate (docs.rs).
   Attribute bits are pinned by the kernel tests above; flag values are unpinned.
+- The largest sizes of strings and access control lists (Apple, `PATH_MAX` in `<sys/syslimits.h>`; `KAUTH_ACL_MAX_ENTRIES` in `<sys/kauth.h>`).
+  Unpinned.
 - Flag types keep unknown bits (`bitflags` crate, docs.rs § Externally defined flags).
   Pinned by `unknown_bits_are_kept_and_printed` in `tests/catalogue/flags.rs`.
 

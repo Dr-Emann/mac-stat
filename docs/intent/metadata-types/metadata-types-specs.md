@@ -27,6 +27,8 @@ An "object declaration" is a type declared with `metadata!` that has no `volume`
 - [x] **META-LAYOUT-002**: The attributes requested for a volume declaration shall be those declared, `ATTR_CMN_RETURNED_ATTRS`, and `ATTR_VOL_INFO`.
 - [x] **META-LAYOUT-003**: Each accessor shall read its attribute from the position at which the kernel places it in an entry returned for the type's requested attributes with `FSOPT_PACK_INVAL_ATTRS`.
 - [x] **META-LAYOUT-004**: The accessors of a type shall read from the same positions whether the entry came from a single read or a bulk read.
+- [ ] **META-LAYOUT-005**: The library shall give the largest size an entry of a declared type can have, as a constant: its length field, returned set, and common slots; the larger of its directory and file slots, or its volume slots; its extended slots; and the largest variable-length data of each declared attribute (CAT-TABLE-012), rounded up to a multiple of 4.
+- [ ] **META-LAYOUT-006**: `metadata!` shall give each declared type a byte array type of the size META-LAYOUT-005 gives.
 
 ## Checking a buffer
 
