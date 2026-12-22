@@ -1,0 +1,367 @@
+---
+parent: high-level-design
+prefix: CAT
+---
+
+# Attribute Catalogue
+
+## Context and Design Philosophy
+
+The attribute catalogue is the single description of every attribute the library supports.
+Request masks, buffer layouts, accessors, `Debug` output, and settable types are all generated from it, so a mistake here becomes a wrong value everywhere.
+For that reason each fact is stated once, and the facts are tested against the system header and the running kernel.
+
+The catalogue describes attributes.
+It does not know how a buffer is laid out as a whole, make system calls, or define the macros callers use.
+
+## Facts recorded for each attribute
+
+| Fact | Meaning |
+|------|---------|
+| Name | The Rust name, used for the accessor and in the caller's declaration |
+| Section | Common, directory, file, extended, or volume; decides which request field holds the bit |
+| Constant | The system's `ATTR_*` constant, giving the bit within that field |
+| Position | Where the kernel places the attribute within its section |
+| Value type | What the attribute holds; decides both what occupies its slot and what its accessor returns |
+| Access | Read-only, or readable and settable |
+| Availability | Whether bulk reads and volume types may request it |
+| Documentation | What the attribute means, as Rust doc comments on its row |
+| Deprecation | Optional; a note saying why the attribute is deprecated and what to use instead |
+
+An attribute's position is its row's position in the table; there is no separate number to keep in step.
+
+## The table
+
+Rows are in kernel order.
+Unless the notes say otherwise, an attribute is read-only, available in bulk reads, and, for common attributes, available to volume types.
+
+### Common
+
+| Name | Constant | Value type | Notes |
+|------|----------|-------------|-------|
+| `name` | `ATTR_CMN_NAME` | `CStr` | |
+| `device_id` | `ATTR_CMN_DEVID` | `i32` | |
+| `file_system_id` | `ATTR_CMN_FSID` | `FileSystemId` | |
+| `object_type` | `ATTR_CMN_OBJTYPE` | `ObjectType` | Not for volumes |
+| `object_tag` | `ATTR_CMN_OBJTAG` | `u32` | |
+| `created_time` | `ATTR_CMN_CRTIME` | `Timespec` | Settable |
+| `modified_time` | `ATTR_CMN_MODTIME` | `Timespec` | Settable |
+| `changed_time` | `ATTR_CMN_CHGTIME` | `Timespec` | Settable, but ignored by the kernel; not for volumes |
+| `accessed_time` | `ATTR_CMN_ACCTIME` | `Timespec` | Settable |
+| `backed_up_time` | `ATTR_CMN_BKUPTIME` | `Timespec` | Settable |
+| `finder_info` | `ATTR_CMN_FNDRINFO` | `[u8; 32]` | Settable; not for volumes |
+| `owner_id` | `ATTR_CMN_OWNERID` | `u32` | Settable |
+| `group_id` | `ATTR_CMN_GRPID` | `u32` | Settable |
+| `access_mask` | `ATTR_CMN_ACCESSMASK` | `AccessMask` | Settable |
+| `flags` | `ATTR_CMN_FLAGS` | `FileFlags` | Settable |
+| `generation_count` | `ATTR_CMN_GEN_COUNT` | `u32` | Not for volumes |
+| `document_id` | `ATTR_CMN_DOCUMENT_ID` | `u32` | Not for volumes |
+| `user_access` | `ATTR_CMN_USERACCESS` | `UserAccess` | |
+| `access_control_list` | `ATTR_CMN_EXTENDED_SECURITY` | `[u8]` | Not for volumes |
+| `owner_uuid` | `ATTR_CMN_UUID` | `[u8; 16]` | Settable; not for volumes |
+| `group_uuid` | `ATTR_CMN_GRPUUID` | `[u8; 16]` | Settable; not for volumes |
+| `file_id` | `ATTR_CMN_FILEID` | `u64` | Not for volumes |
+| `parent_id` | `ATTR_CMN_PARENTID` | `u64` | Not for volumes |
+| `full_path` | `ATTR_CMN_FULLPATH` | `CStr` | Not in bulk; not for volumes |
+| `added_time` | `ATTR_CMN_ADDEDTIME` | `Timespec` | Settable; not for volumes |
+| `data_protection_class` | `ATTR_CMN_DATA_PROTECT_FLAGS` | `u32` | Settable; not for volumes |
+
+`ATTR_CMN_RETURNED_ATTRS` and `ATTR_CMN_ERROR` are part of the buffer's header rather than attributes a caller can declare, so they are not in the table.
+
+### Directory
+
+| Name | Constant | Value type |
+|------|----------|-------------|
+| `link_count` | `ATTR_DIR_LINKCOUNT` | `u32` |
+| `entry_count` | `ATTR_DIR_ENTRYCOUNT` | `u32` |
+| `mount_status` | `ATTR_DIR_MOUNTSTATUS` | `MountStatus` |
+| `allocated_size` | `ATTR_DIR_ALLOCSIZE` | `i64` |
+| `io_block_size` | `ATTR_DIR_IOBLOCKSIZE` | `u32` |
+| `data_length` | `ATTR_DIR_DATALENGTH` | `i64` |
+
+### File
+
+| Name | Constant | Value type |
+|------|----------|-------------|
+| `link_count` | `ATTR_FILE_LINKCOUNT` | `u32` |
+| `total_size` | `ATTR_FILE_TOTALSIZE` | `i64` |
+| `allocated_size` | `ATTR_FILE_ALLOCSIZE` | `i64` |
+| `io_block_size` | `ATTR_FILE_IOBLOCKSIZE` | `u32` |
+| `device_type` | `ATTR_FILE_DEVTYPE` | `u32` |
+| `data_length` | `ATTR_FILE_DATALENGTH` | `i64` |
+| `data_allocated_size` | `ATTR_FILE_DATAALLOCSIZE` | `i64` |
+
+### Extended
+
+| Name | Constant | Value type | Notes |
+|------|----------|-------------|-------|
+| `relative_path` | `ATTR_CMNEXT_RELPATH` | `CStr` | Not in bulk |
+| `private_size` | `ATTR_CMNEXT_PRIVATESIZE` | `i64` | |
+| `link_id` | `ATTR_CMNEXT_LINKID` | `u64` | |
+| `no_firmlink_path` | `ATTR_CMNEXT_NOFIRMLINKPATH` | `CStr` | Not in bulk |
+| `real_device_id` | `ATTR_CMNEXT_REALDEVID` | `i32` | |
+| `real_file_system_id` | `ATTR_CMNEXT_REALFSID` | `FileSystemId` | |
+| `clone_id` | `ATTR_CMNEXT_CLONEID` | `u64` | |
+| `extended_flags` | `ATTR_CMNEXT_EXT_FLAGS` | `ExtendedFlags` | |
+| `recursive_generation_count` | `ATTR_CMNEXT_RECURSIVE_GENCOUNT` | `u64` | |
+| `attribution_tag` | `ATTR_CMNEXT_ATTRIBUTION_TAG` | `u64` | |
+| `clone_reference_count` | `ATTR_CMNEXT_CLONE_REFCNT` | `u32` | |
+
+### Volume
+
+Volume attributes are never available in bulk reads.
+This section's kernel order differs from its bit order: `space_used` follows `space_available`, and the last three rows have lower bits than some rows above them.
+
+| Name | Constant | Value type | Notes |
+|------|----------|-------------|-------|
+| `file_system_type` | `ATTR_VOL_FSTYPE` | `u32` | |
+| `signature` | `ATTR_VOL_SIGNATURE` | `u32` | |
+| `size` | `ATTR_VOL_SIZE` | `i64` | |
+| `space_free` | `ATTR_VOL_SPACEFREE` | `i64` | |
+| `space_available` | `ATTR_VOL_SPACEAVAIL` | `i64` | |
+| `space_used` | `ATTR_VOL_SPACEUSED` | `i64` | |
+| `minimum_allocation` | `ATTR_VOL_MINALLOCATION` | `i64` | |
+| `allocation_clump` | `ATTR_VOL_ALLOCATIONCLUMP` | `i64` | |
+| `io_block_size` | `ATTR_VOL_IOBLOCKSIZE` | `u32` | |
+| `object_count` | `ATTR_VOL_OBJCOUNT` | `u32` | |
+| `file_count` | `ATTR_VOL_FILECOUNT` | `u32` | |
+| `directory_count` | `ATTR_VOL_DIRCOUNT` | `u32` | |
+| `maximum_object_count` | `ATTR_VOL_MAXOBJCOUNT` | `u32` | |
+| `mount_point` | `ATTR_VOL_MOUNTPOINT` | `CStr` | |
+| `name` | `ATTR_VOL_NAME` | `CStr` | |
+| `mount_flags` | `ATTR_VOL_MOUNTFLAGS` | `MountFlags` | |
+| `mounted_device` | `ATTR_VOL_MOUNTEDDEVICE` | `CStr` | |
+| `capabilities` | `ATTR_VOL_CAPABILITIES` | `VolumeCapabilities` | |
+| `uuid` | `ATTR_VOL_UUID` | `[u8; 16]` | |
+| `extended_mount_flags` | `ATTR_VOL_MOUNTEXTFLAGS` | `ExtendedMountFlags` | |
+| `quota_size` | `ATTR_VOL_QUOTA_SIZE` | `i64` | |
+| `reserved_size` | `ATTR_VOL_RESERVED_SIZE` | `i64` | |
+| `attributes` | `ATTR_VOL_ATTRIBUTES` | `SupportedAttributes` | |
+| `file_system_type_name` | `ATTR_VOL_FSTYPENAME` | `CStr` | |
+| `file_system_subtype` | `ATTR_VOL_FSSUBTYPE` | `u32` | |
+| `owner` | `ATTR_VOL_OWNER` | `u32` | |
+
+macOS requires the `ATTR_VOL_INFO` bit in every volume request, but the bit has no slot in the buffer and no value to read.
+The catalogue therefore defines it as an internal constant rather than a row in the table, so callers never see it.
+
+## Names
+
+A name is the constant's name without its prefix, with abbreviations spelled out.
+Times are named for the event they record, as `modified_time`.
+The same name may appear in several sections, because a declaration and an accessor both name the section.
+
+## Documentation
+
+Each row carries the doc comments for its attribute, written once and used wherever the attribute appears in the public API: its marker, its accessor, and its setter if it has one.
+They follow the project's Rust documentation conventions and tell the reader:
+
+- what the value means, and its unit where it has one;
+- the system constant it corresponds to;
+- any restriction on where it can be used;
+- anything surprising, such as `changed_time` being ignored when set.
+
+The text is the library's own, based on `getattrlist(2)` and `setattrlist(2)` rather than copied from them.
+
+## Deprecation
+
+A row can be marked with Rust's `#[deprecated]` attribute and a note.
+The mark travels with the row's documentation to the marker, accessor, and setter, so a caller is warned both where they declare the attribute and where they use it.
+Callers who do not name a deprecated attribute see no warning, although the code generated for them includes every row.
+
+An attribute is marked when Apple deprecates it or this library intends to remove it.
+It keeps working until it is removed.
+No attribute in the table is currently deprecated.
+
+## Value types
+
+Integers use the size and signedness of the C type in the system header or man page: `off_t` is `i64`, `dev_t` is `i32`, and `uid_t` and `gid_t` are `u32`.
+
+### Constants from `libc`
+
+Constants come from the `libc` crate wherever it has them.
+The catalogue defines only those `libc` lacks, under the system's name and with the header's value:
+
+- the attribute bits `ATTR_CMNEXT_ATTRIBUTION_TAG`, `ATTR_CMNEXT_CLONE_REFCNT`, `ATTR_VOL_FSTYPENAME`, `ATTR_VOL_FSSUBTYPE`, `ATTR_VOL_OWNER`, and `ATTR_VOL_MOUNTEXTFLAGS`;
+- some of the flag bits below, including all of `ExtendedFlags`;
+- the codes for `ObjectType`.
+
+`libc` is an internal dependency.
+None of its types appear in the public API, and code generated in a caller's crate reaches constants through this library, so callers neither need `libc` nor have to match its version.
+
+### Structures
+
+Types the system defines as structures, or whose values are a set of named codes, get a library type with the same memory layout:
+
+| Type | C type | Contents |
+|------|--------|----------|
+| `Timespec` | `struct timespec` | Seconds and nanoseconds, both `i64` |
+| `FileSystemId` | `fsid_t` | Two `i32` |
+| `ObjectType` | `fsobj_type_t` | A `u32`, with a constant for each code in `enum vtype`, under the system's name, such as `ObjectType::VDIR` |
+| `AttributeReference` | `attrreference_t` | An `i32` offset from the reference itself, and a `u32` length |
+| `AttributeSet` | `attribute_set_t` | One `u32` per request field; internal |
+| `VolumeCapabilities` | `vol_capabilities_attr_t` | Format and interface flags the volume has, and which of them are valid |
+| `SupportedAttributes` | `vol_attributes_attr_t` | Two private `AttributeSet`: supported, and natively supported |
+
+### Flags
+
+A value whose bits the system names is a `bitflags` type:
+
+| Type | Width | Bits |
+|------|-------|------|
+| `FileFlags` | `u32` | `UF_*` and `SF_*` |
+| `AccessMask` | `u32` | Permission, set-ID, and sticky bits of `S_I*` |
+| `UserAccess` | `u32` | `R_OK`, `W_OK`, `X_OK` |
+| `MountStatus` | `u32` | `DIR_MNTSTATUS_*` |
+| `ExtendedFlags` | `u64` | `EF_*` |
+| `MountFlags` | `u32` | `MNT_*` flags that make up `MNT_VISFLAGMASK` |
+| `ExtendedMountFlags` | `u32` | `MNT_EXT_*` |
+| `FormatCapabilities` | `u32` | `VOL_CAP_FMT_*` |
+| `InterfaceCapabilities` | `u32` | `VOL_CAP_INT_*` |
+
+Each flag keeps the system's full name, as in `FileFlags::UF_HIDDEN`.
+Prefixes carry meaning: `UF_IMMUTABLE` and `SF_IMMUTABLE` are different flags.
+
+Bits the library does not name are kept, both when reading and when setting, so a value read from one file and set on another is unchanged.
+`Debug` shows them in hexadecimal.
+Only constants with a single bit are named, once each: combined masks such as `UF_SETTABLE`, older aliases such as `S_IREAD`, and the file type in `S_IFMT` are left out.
+
+`object_tag` and `data_protection_class` are codes rather than sets of bits, and stay integers.
+
+### What an accessor returns
+
+The value type decides, so an accessor needs no case for any particular attribute:
+
+| Value type | In the slot | Accessor returns |
+|------------|-------------|------------------|
+| Any sized type, such as `u64` | The value | `Option<u64>`, by copy |
+| `CStr` | `AttributeReference` | `Option<&CStr>`, borrowed from the buffer |
+| `[u8]` | `AttributeReference` | `Option<&[u8]>`, borrowed from the buffer |
+
+A trait implemented by every value type names its stored type and its returned type, and converts one to the other given the slot's position and the entry's variable-length data.
+It is the only code that follows an `AttributeReference`.
+
+A reference that points outside the entry's variable-length data, or a string that is not terminated by its only NUL, yields `None`.
+The conversion checks this on every access, so a corrupt reference cannot cause a read outside the entry.
+
+Strings are `CStr` rather than `str` because the kernel does not guarantee that every filesystem supplies valid UTF-8, and checking costs time the caller may not want to spend.
+`access_control_list` is the kernel's `kauth_filesec` structure as unparsed bytes.
+
+### Fields
+
+`Timespec`, `FileSystemId`, and `VolumeCapabilities` have public fields, because callers receive them by copy and changing one affects nothing else.
+`AttributeReference` has private fields and is hidden from the documentation; callers never receive one.
+
+`SupportedAttributes` keeps its sets private and answers questions about one attribute at a time, named by its marker:
+
+```rust
+let supported = volume.volume().attributes()?;
+supported.supports::<file::data_length>();
+supported.supports_natively::<extended::clone_id>();
+```
+
+The answer is what the filesystem reports, which is not always what it does: `/dev` reports no extended attributes but returns `link_id`.
+For any one object, the returned set is authoritative.
+
+### Requirements on stored types
+
+Every stored type accepts any bit pattern, because the kernel may return values this library does not know.
+`ObjectType` is therefore a wrapped integer rather than an enum.
+
+Every stored type is `Copy`, implements `Debug` and equality, and can be converted from bytes by `zerocopy`.
+Settable types can also be converted to bytes, which requires that they contain no padding.
+
+### Changed time
+
+`changed_time` can be set because `setattrlist(2)` lists it, but the kernel discards the value and reports success.
+Its value must still be present in the buffer.
+The public documentation says that setting it currently has no effect.
+
+## How other components use the catalogue
+
+### Attribute markers
+
+Each attribute has a public marker type in its section's module, such as `file::data_length`.
+It implements a trait giving the attribute's bit, value type, and name.
+Markers are empty enums, which are never constructed and, unlike unit structs, do not stop a caller who imports one from using its name for a variable.
+Generated code reaches an attribute by path, using the name the caller wrote.
+
+Access and availability are separate marker traits: settable, allowed in bulk, and allowed for volumes.
+Declaring an attribute where it is not allowed therefore fails to compile, with a message naming the attribute.
+
+### Table macro
+
+The table is a hidden exported macro that passes all its rows to another macro given by name, along with tokens that macro needs.
+The library uses it to define the attribute markers and section views.
+The declaration macros use it to generate per-section structs containing every row in kernel order, whichever attributes the caller requested.
+
+The hidden macro has to be exported because it expands in the caller's crate, but it is not part of the public API.
+
+## Attributes left out
+
+| Attribute | Reason |
+|-----------|--------|
+| `ATTR_CMN_OBJID`, `ATTR_CMN_OBJPERMANENTID`, `ATTR_CMN_PAROBJID` | They carry the same IDs as `link_id` and `parent_id`, in a structure whose meaning depends on the filesystem |
+| `ATTR_CMN_SCRIPT`, `ATTR_VOL_ENCODINGSUSED` | Text encoding hints that no current filesystem stores; the kernel never reports the second as returned |
+| `ATTR_FILE_CLUMPSIZE`, `ATTR_FILE_FILETYPE`, `ATTR_FILE_DATAEXTENTS`, `ATTR_FILE_RSRCEXTENTS` | Obsolete; the kernel always returns zero for the first and rejects requests for the others |
+| `ATTR_FILE_FORKCOUNT`, `ATTR_FILE_FORKLIST`, `ATTR_FILE_RSRCLENGTH`, `ATTR_FILE_RSRCALLOCSIZE`, `ATTR_FORK_*` | Fork information is out of scope |
+
+## Checking the catalogue against macOS
+
+Tests compare the table with two independent sources:
+
+- **The system header.** Each bit must equal its constant in the installed SDK's `<sys/attr.h>`.
+- **The running kernel.** Each attribute read on its own must occupy exactly the size of its value type's stored form, and reading neighbouring attributes together must place their values in the table's order.
+  Unsupported attributes still keep a slot, so sizes can be checked on any filesystem.
+
+A swap of two attributes of the same size is detectable only when their values differ, so order tests use objects chosen to give neighbours different values.
+
+A further test sets `changed_time` and checks that the call succeeds and the changed time does not become the value supplied.
+If a macOS release starts to honour it, that test fails and the documentation is corrected.
+
+## Decisions & Alternatives
+
+| Decision | Chosen | Alternatives Considered | Rationale |
+|----------|--------|------------------------|-----------|
+| Where facts live | One table macro | Trait implementations written by hand; a build script; a procedural macro | The caller's macro needs every row in order, which traits cannot list. A build script or procedural macro adds build cost and a second place to look. |
+| Source of accessor documentation | Doc comments on the row | Written on each marker, accessor, and setter; a link to the man page | One text cannot disagree with itself, and it shows in an editor where the caller is typing. |
+| Deprecated attributes | Rust's `#[deprecated]` on the row | A note in the documentation only; removing the attribute at once | The compiler warns only the callers affected and names the replacement, and existing code keeps compiling. |
+| Source of order | Row position | A number per attribute; sorting by bit | A number can disagree with the row. Bit order is wrong for volumes. |
+| Source of constants | `libc`, with local definitions only for what it lacks | All defined locally | Less to maintain. Values from either source are tested against the header. |
+| Structured value types | Library types | Types from the `libc` crate | Returning a `libc` type would make its version part of this library's public API. `zerocopy` traits cannot be implemented here for them, and some hide their contents or hold flags as plain integers. |
+| Return type of an accessor | Decided by the value type | A kind recorded beside each stored type; a hand-written accessor per variable-length attribute | One fact per row instead of two that must agree, and a new kind of value needs one trait implementation. |
+| Malformed variable-length reference | `None` | An error from the accessor; a panic | An error would put a `Result` in every string accessor for a case only a kernel fault can cause. |
+| Volume's supported attributes | Queried by attribute marker | Public flag types for each request field; leaving the attribute out | The markers already name every attribute, so flag types would be a second public vocabulary for the same things. |
+| Object type | Wrapped integer with constants | Enum | An unknown value would make an enum conversion fail or be undefined. |
+| Flag words | `bitflags` types that keep unknown bits, using system names | Plain integers; dropping unknown bits; names without prefixes | Callers get named, type-checked flags with no loss of what the kernel returned. Unprefixed names would collide. |
+| `ATTR_CMN_CHGTIME` | Settable, documented as ignored | Read-only | It is documented as settable, and the kernel may honour it in future. |
+| `ATTR_CMN_UUID` | Settable | Read-only, because `setattrlist(2)` omits it | It is in the header's `ATTR_CMN_SETMASK`, and the kernel applies it. |
+| Access control list | Readable as bytes, not settable | Settable from bytes; left out | It is the only settable attribute of variable length, so supporting it would complicate every settable type. Reading it uses the same path as names. |
+| `ATTR_FILE_DEVTYPE` | Read-only | Settable, as `setattrlist(2)` and the header allow | The kernel rejects every attempt with `EINVAL`, along with any other attributes set in the same call. |
+| Common attributes the kernel cannot supply for a volume | Compile error in a volume type | Always `None` | Follows the tenet preferring compile-time rejection. |
+| `finder_info` for volumes | Not allowed | Allowed | The kernel returns it only for HFS, where it holds boot data, and leaves out its slot if reading that data fails. |
+
+## Open Questions & Future Decisions
+
+### Deferred
+
+1. The oldest macOS version supported.
+   A kernel that does not know a requested bit rejects the whole request with `EINVAL`, so the answer decides whether any attribute needs its availability documented.
+2. In a bulk read where the kernel has no vnode for an entry, the source records `real_device_id` and `real_file_system_id` under the wrong bits.
+   They would then read as `None`.
+   Bulk reads on APFS and `/dev` return them correctly.
+
+## Relies on
+
+- Bits, value types, and the settable masks follow Apple's definitions (Apple, `<sys/attr.h>`; `getattrlist(2)` § Common Attributes through § Common Extended Attributes; `setattrlist(2)` § Description).
+  Unpinned until the tests above exist.
+- Order within each section, and which attributes keep a slot, follow the kernel's implementation (Apple, XNU `bsd/vfs/vfs_attrlist.c`).
+  Unpinned until the tests above exist.
+
+- Constants come from the `libc` crate (docs.rs).
+  Unpinned until the tests above exist.
+- Flag types keep unknown bits (`bitflags` crate, docs.rs § Externally defined flags).
+  Unpinned until the tests above exist.
+
+## References
+
+- `high-level-design` § System Design, § Buffer fields are private to the library, § The macros are declarative and build no new names, § Volumes have their own types, § Unsupported attributes keep their slot

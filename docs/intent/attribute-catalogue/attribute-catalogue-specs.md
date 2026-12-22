@@ -1,0 +1,70 @@
+# Attribute Catalogue Specs
+
+Design: `attribute-catalogue-design.md`.
+
+"The table" is the attribute table in the design's § The table.
+"Stored type" is the type occupying an attribute's slot in the kernel's buffer, and "value type" is the type recorded for the attribute in the table.
+
+## Table
+
+- [ ] **CAT-TABLE-001**: The catalogue shall define exactly the attributes listed in the design's § The table, each in the section, under the name, and with the value type given there.
+- [ ] **CAT-TABLE-002**: The catalogue shall give each attribute the bit that `<sys/attr.h>` defines for the constant listed beside it in the design's § The table.
+- [ ] **CAT-TABLE-003**: The catalogue shall order the attributes of each section as the kernel orders their slots in a buffer returned for a request that includes `ATTR_CMN_RETURNED_ATTRS` and `FSOPT_PACK_INVAL_ATTRS`.
+- [ ] **CAT-TABLE-004**: The stored type of each attribute shall have the size of the slot the kernel gives that attribute in a buffer returned for a request that includes `ATTR_CMN_RETURNED_ATTRS` and `FSOPT_PACK_INVAL_ATTRS`.
+- [ ] **CAT-TABLE-005**: The catalogue shall define a constant for `ATTR_VOL_INFO`, the bit macOS requires in every volume request, and shall not include it in the table, because it has no value to read.
+- [ ] **CAT-TABLE-006**: When the table macro is invoked with the path of another macro and a group of tokens, it shall invoke that macro once with those tokens and every row of the table in table order.
+- [ ] **CAT-TABLE-007**: The table macro shall expand successfully in a crate that depends on this library and does not depend on `libc`.
+- [ ] **CAT-TABLE-008**: The table macro shall be hidden from the public documentation.
+- [ ] **CAT-TABLE-009**: Each row of the table shall carry documentation that states what the attribute's value means, its unit where it has one, the system constant it corresponds to, and every restriction the design's § The table notes for it.
+- [ ] **CAT-TABLE-010**: The table macro shall pass each row's documentation, with the row, to the macro it invokes.
+
+## Attribute markers
+
+- [ ] **CAT-MARK-001**: The catalogue shall provide, for each attribute, a public marker type at the path `<section>::<name>` that gives the attribute's request field, bit, value type, and name.
+- [ ] **CAT-MARK-002**: When a module imports an attribute's marker type, code in that module shall still be able to bind a variable with the same name.
+- [ ] **CAT-MARK-003**: The catalogue shall mark as settable exactly the attributes noted "Settable" in the design's § The table.
+- [ ] **CAT-MARK-004**: The catalogue shall mark as allowed in bulk reads every common, directory, file, and extended attribute except those noted "Not in bulk" in the design's § The table, and no volume attribute.
+- [ ] **CAT-MARK-005**: The catalogue shall mark as allowed for volume types every volume attribute, every common attribute except those noted "Not for volumes" in the design's § The table, and no directory, file, or extended attribute.
+- [ ] **CAT-MARK-006**: If code requires an attribute to be settable, allowed in bulk reads, or allowed for volume types and the attribute is not, then compilation shall fail with a message that names the attribute and the use that is not allowed.
+- [ ] **CAT-MARK-007**: The public documentation of each attribute's marker type shall be the documentation carried by the attribute's row in the table.
+
+## Deprecation
+
+- [ ] **CAT-DEPR-001**: Where a row of the table is marked deprecated, the attribute's marker type shall be deprecated with the row's note.
+- [ ] **CAT-DEPR-002**: Where a row of the table is marked deprecated, the table macro shall pass the mark and its note, with the row, to the macro it invokes.
+- [ ] **CAT-DEPR-003**: Where a row of the table is marked deprecated, the catalogue shall treat the attribute in every other respect as it treats one that is not deprecated.
+- [ ] **CAT-DEPR-004**: When a crate invokes the table macro without naming a deprecated attribute's marker type, compilation of that crate shall produce no deprecation warning.
+
+## Reading a value from its slot
+
+- [ ] **CAT-VALUE-001**: When an attribute's value type is sized, decoding its slot shall yield a copy of the value in the slot.
+- [ ] **CAT-VALUE-002**: When an attribute's value type is `CStr`, decoding its slot shall yield a `&CStr` that borrows the bytes the slot's reference describes.
+- [ ] **CAT-VALUE-003**: When an attribute's value type is `[u8]`, decoding its slot shall yield a `&[u8]` that borrows exactly the bytes the slot's reference describes, including when there are none.
+- [ ] **CAT-VALUE-004**: The catalogue shall interpret the offset in a slot's reference as relative to the start of that reference.
+- [ ] **CAT-VALUE-005**: If any byte a slot's reference describes lies outside the bytes supplied as the entry's variable-length data, or computing its position overflows, then decoding a `CStr` or `[u8]` value shall yield `None`.
+- [ ] **CAT-VALUE-006**: If the bytes a slot's reference describes do not end with a NUL, or contain an earlier NUL, then decoding a `CStr` value shall yield `None`.
+
+## Value types
+
+- [ ] **CAT-TYPE-001**: Every stored type shall be convertible from any bytes of its size without failure and without changing any bit.
+- [ ] **CAT-TYPE-002**: Every sized value type shall implement `Copy`, `Debug`, `PartialEq`, and `Eq`.
+- [ ] **CAT-TYPE-003**: The value type of every settable attribute shall be convertible to bytes, giving the bytes the kernel expects for that attribute in a `setattrlist` buffer.
+- [ ] **CAT-TYPE-004**: `ObjectType` shall provide a constant for each code in the `enum vtype` of `<sys/vnode.h>`, with the system's name and value.
+- [ ] **CAT-TYPE-005**: When an `ObjectType` holds a code the library has no constant for, its `Debug` output shall show the numeric code.
+- [ ] **CAT-TYPE-006**: When asked whether an attribute is supported, `SupportedAttributes` shall return true exactly when the attribute's bit is set in the kernel's `validattr` field for the attribute's section.
+- [ ] **CAT-TYPE-007**: When asked whether an attribute is natively supported, `SupportedAttributes` shall return true exactly when the attribute's bit is set in the kernel's `nativeattr` field for the attribute's section.
+- [ ] **CAT-TYPE-008**: The public documentation of `SupportedAttributes` shall state that it gives the filesystem's own report, which may differ from what a read of a particular object returns.
+- [ ] **CAT-TYPE-009**: The type describing a reference to variable-length data shall have private fields and be hidden from the public documentation.
+- [ ] **CAT-TYPE-010**: The library's public API shall not include any type from the `libc` crate.
+
+## Flags
+
+- [ ] **CAT-FLAG-001**: Each flag type in the design's § Flags shall name exactly the bits § Flags assigns to it, each under the system's full constant name.
+- [ ] **CAT-FLAG-002**: Each named flag shall have the value the system header gives the constant of that name.
+- [ ] **CAT-FLAG-003**: When a flag value read from the kernel contains bits its type does not name, the flag value shall retain those bits.
+- [ ] **CAT-FLAG-004**: When a flag value containing bits its type does not name is converted to bytes for setting, those bits shall be included unchanged.
+- [ ] **CAT-FLAG-005**: When a flag value contains bits its type does not name, its `Debug` output shall show those bits in hexadecimal beside the names of the bits it does name.
+
+## Changed time
+
+- [ ] **CAT-CHANGED-001**: While macOS accepts a `changed_time` passed to `setattrlist` and discards it, the public documentation of `common::changed_time` shall state that setting it currently has no effect.
