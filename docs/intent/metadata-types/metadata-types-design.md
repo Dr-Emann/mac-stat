@@ -15,7 +15,8 @@ The reading component does that, and uses this one to choose what to request and
 
 A wrong offset would silently return another attribute's value, so offsets are never written by hand.
 They are computed from the catalogue, and every buffer is checked to be long enough for them before any accessor can use it.
-The component contains no `unsafe` code, so even a mistake here cannot read outside the entry.
+The component performs no unsafe operations: it has no `unsafe` blocks, so a mistake in its own code cannot read outside the entry.
+Nothing it generates in a caller's crate is `unsafe` either, so a crate that forbids unsafe code can declare types and read with them; how it stays sound without trusting the caller is covered under *Soundness of a declaration*.
 
 ## Declaring a type
 
@@ -95,6 +96,21 @@ Its counterpart for volumes is `DescribesVolumes`, and `BulkReadable` covers typ
 
 `Declaration` is the trait every declared type implements.
 It is public because it appears in the library's signatures, but its items are hidden from the documentation, as are the other generated implementations.
+
+### Soundness of a declaration
+
+`Declaration` carries the sizes the rest of the library computes with: `Common` and `Largest` are byte arrays whose lengths give the size of the common section and of the whole kernel buffer.
+A value of either smaller than the attributes need would let a read ask the kernel to write past the buffer, or an accessor read a slot the buffer does not hold.
+`metadata!` always sets them correctly, but a declarative macro can grant no privilege a hand-written implementation lacks, so the library cannot assume they are right.
+
+The library therefore checks them rather than trusting them.
+A library-defined blanket implementation gives every `Declaration` a constant that holds only if `Common` and `Largest` have exactly the sizes computed for the type's `DECLARED` attributes and `KIND`.
+The check that builds a `Metadata` evaluates that constant before it trusts an entry, and every read funnels through that check, so a declaration whose sizes disagree with its attributes fails to compile instead of causing undefined behaviour.
+The caller cannot override the blanket implementation, so the guarantee holds for a hand-written `Declaration` as much as for the macro's, and it needs no `unsafe` code, which keeps the library usable from a crate that forbids unsafe code.
+
+The other generated traits need no such check.
+`Declares`, `DescribesObjects`, and `DescribesVolumes` carry no size, and every read through them is guarded by the returned set and bounds-checked against the buffer, so a false implementation can give a wrong `None` or a wrong value but cannot read outside the entry.
+Only `Attribute` adds a requirement on its contents, and the catalogue seals it so that callers cannot implement it at all (`attribute-catalogue` § Attribute markers).
 
 ## Layout
 
@@ -243,6 +259,7 @@ Only the traits are visible to callers, because they appear in the signatures of
 | Checking where the slots end | Only that the entry is long enough | Comparing with the first reference, which points there on current macOS | The placement of variable-length data is not documented, so a macOS release could change it and make valid entries fail. |
 | Where a reference may point | Only after the last slot | Anywhere in the entry after the common slots | The wider range would let a corrupt reference return the contents of a slot. Keeping the position costs one word in `Metadata` and a comparison per string access. |
 | `name` in bulk reads | The type must declare it | Always request it for objects | A type used only for single reads would pay for a string it does not want. |
+| Soundness of a hand-written declaration | A library-enforced compile-time check that the sizes match the attributes | An `unsafe` trait; a sealed trait | A declarative macro has no privilege a hand-written implementation lacks, so a plain seal would not stop wrong sizes. An `unsafe` trait would, but its `unsafe impl` in the macro would break a caller crate that forbids unsafe code. The size check rejects a wrong declaration at compile time and needs no `unsafe`. |
 | Object type in `Debug` and accessors | Only if declared | Always, since it is always requested | A type shows and offers what its author listed. `file()` and `directory()` answer the common question without it. |
 | Place of the views | A `views` module | The top level | Callers rarely name them, and the top level lists what callers start from. |
 
@@ -254,7 +271,7 @@ Only the traits are visible to callers, because they appear in the signatures of
   Pinned by `debug_shows_what_is_declared` in `tests/metadata/objects.rs`, for order; documentation and deprecation are unpinned.
 - Slots are converted to values, and corrupt references rejected (`attribute-catalogue` § What an accessor returns, CAT-VALUE-001 to CAT-VALUE-006).
   Pinned by `references_to_slots_or_past_the_end_are_not_followed` in `tests/metadata/altered.rs`.
-- Rejected declarations and bulk use follow the attributes' markers (`attribute-catalogue` § Attribute markers, CAT-MARK-001, CAT-MARK-004, CAT-MARK-005, CAT-MARK-006).
+- Rejected declarations and bulk use follow the attributes' markers, which are sealed (`attribute-catalogue` § Attribute markers, CAT-MARK-001, CAT-MARK-004, CAT-MARK-005, CAT-MARK-006, CAT-MARK-008).
   Pinned by the documentation tests in `src/metadata/compile_fail.rs`.
 - Attributes are packed in order, aligned to 4 bytes, and present even when unsupported, and a reference's offset is relative to itself (Apple, `getattrlist(2)` § Attribute Buffer, and `FSOPT_PACK_INVAL_ATTRS` under its options).
   Pinned by `values_match_stat` in `tests/metadata/objects.rs` and `values_match_statfs` in `tests/metadata/volumes.rs`.

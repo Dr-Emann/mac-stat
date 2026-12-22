@@ -15,12 +15,22 @@ pub enum Section {
     Volume,
 }
 
+pub(crate) mod sealed {
+    /// Prevents any crate but this one from implementing the attribute traits.
+    ///
+    /// It is deliberately unnameable outside this crate, which is what seals the traits.
+    #[allow(unnameable_types)]
+    pub trait Sealed {}
+}
+
 /// An attribute that macOS can return.
 ///
 /// The types that implement this trait name attributes and have no values.
 /// They are found in the module for their section, such as
 /// [`file::data_length`](crate::file::data_length).
-pub trait Attribute {
+///
+/// The trait is sealed: only this library implements it, for the attributes in its catalogue.
+pub trait Attribute: sealed::Sealed {
     /// The attribute's name, as used in declarations.
     #[doc(hidden)]
     const NAME: &'static str;

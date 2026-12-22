@@ -324,6 +324,10 @@ Generated code reaches an attribute by path, using the name the caller wrote.
 Where an attribute can be requested is given by two marker traits: allowed in bulk, and allowed for volumes.
 Declaring an attribute where it is not allowed therefore fails to compile, with a message naming the attribute.
 
+The attribute trait and its two marker traits are sealed: only the library implements them, for the markers in this table.
+A caller cannot define a new attribute, nor claim that an attribute is allowed in bulk reads or for volumes when the catalogue does not, so the bits and slot sizes the layout trusts always come from the catalogue.
+The seal is a real restriction, not only the hiding of the traits' items, which would merely discourage naming them.
+
 ### Table macro
 
 The table is a macro, private to the library, that passes all its rows to another macro given by name, along with tokens that macro needs.
@@ -386,6 +390,7 @@ Documentation, the constants defined here because `libc` lacks them, and which a
 | `ATTR_FILE_DEVTYPE` | Read-only | Settable, as `setattrlist(2)` and the header allow | The kernel rejects every attempt with `EINVAL`, along with any other attributes set in the same call. |
 | Common attributes the kernel cannot supply for a volume | Compile error in a volume type | Always `None` | Follows the tenet preferring compile-time rejection. |
 | `finder_info` for volumes | Not allowed | Allowed | The kernel returns it only for HFS, where it holds boot data, and leaves out its slot if reading that data fails. |
+| The attribute traits | Sealed, implemented only in the library | Left open behind hidden items | Soundness must hold even through the hidden items, and the layout trusts each attribute's bit and slot size, so a caller must not define an attribute or re-mark one. |
 
 ## Open Questions & Future Decisions
 

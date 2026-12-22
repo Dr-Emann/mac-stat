@@ -33,6 +33,7 @@ They need speed close to hand-written C without writing `unsafe` code or learnin
 - Reading a directory in bulk makes no heap allocation per entry and copies no entry data after the kernel writes it.
 - Safe code cannot read uninitialized memory, read outside an entry, or get a value the kernel did not report as returned.
 - Safe code cannot cause undefined behaviour through any public item, including those hidden from the documentation.
+- A crate that denies or forbids unsafe code can use the whole library, including the `metadata!` macro, because nothing the macro generates is `unsafe`.
 - An entry too short for the expected layout, or a reference that leads outside an entry's variable-length data, produces an error or `None`, never a wrong value.
 - Declaring an unsupported combination of attributes is a compile error where the combination can be known at compile time.
 

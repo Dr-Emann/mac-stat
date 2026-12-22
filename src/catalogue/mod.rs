@@ -77,6 +77,8 @@ macro_rules! define_markers {
                     // The library's own use of a deprecated attribute is not worth a warning.
                     #[allow(deprecated)]
                     const _: () = {
+                        impl $crate::catalogue::attribute::sealed::Sealed for $name {}
+
                         impl $crate::Attribute for $name {
                             const NAME: &'static str = stringify!($name);
                             const SECTION: $crate::Section = section!($section);

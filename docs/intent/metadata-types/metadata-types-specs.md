@@ -40,6 +40,12 @@ An "object declaration" is a type declared with `metadata!` that has no `volume`
 - [x] **META-CHECK-006**: The library shall not reject an entry because of where its variable-length data lies.
 - [x] **META-CHECK-009**: The metadata types component shall contain no `unsafe` code.
 
+## Soundness
+
+- [x] **META-SOUND-001**: The library shall define, for every type that implements `Declaration` and by an implementation the declaring crate cannot override, a constant that evaluates without error only if the type's common-section byte array and largest-entry byte array each have exactly the size the library computes for the type's requested attributes (META-LAYOUT-001, META-LAYOUT-002, META-LAYOUT-005).
+- [x] **META-SOUND-002**: Building a `Metadata` from an entry's bytes shall evaluate the constant of META-SOUND-001 for the type, so that a `Declaration` whose byte-array sizes do not match its requested attributes fails to compile wherever a value of the type is read.
+- [x] **META-SOUND-003**: No code that `metadata!` generates in the caller's crate shall be `unsafe`, so that the macro can be used in a crate that denies or forbids unsafe code.
+
 ## Reading values
 
 - [x] **META-GET-001**: Each accessor shall return `None` when its attribute is not in the entry's returned set or is one META-CHECK-003 excludes, and otherwise the value in the attribute's slot, decoded as the catalogue defines (CAT-VALUE-001 to CAT-VALUE-006).

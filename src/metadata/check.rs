@@ -4,7 +4,7 @@ use std::{fmt, io};
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unalign};
 
 use super::declaration::{Declaration, Kind};
-use super::layout::{Masks, common_bits_before, section_size};
+use super::layout::{Masks, common_bits_before, common_size, largest_entry, section_size};
 use super::{Buffer, Metadata};
 use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS};
 use crate::types::ObjectType;
@@ -44,14 +44,37 @@ struct Header {
     returned: Unalign<Masks>,
 }
 
+/// Holds a constant that evaluates only if a declaration's byte-array sizes match its attributes.
+///
+/// The blanket implementation cannot be overridden by another crate, so the check holds for a
+/// hand-written `Declaration` as much as for the one `metadata!` writes, and needs no `unsafe`.
+// @spec META-SOUND-001
+trait SizesChecked {
+    const OK: ();
+}
+
+impl<D: Declaration> SizesChecked for D {
+    const OK: () = {
+        assert!(
+            size_of::<D::Common>() == common_size(D::DECLARED, D::KIND),
+            "the declaration's common-section array has the wrong size for its attributes",
+        );
+        assert!(
+            size_of::<D::Largest>() == largest_entry(D::DECLARED, D::KIND),
+            "the declaration's largest-entry array has the wrong size for its attributes",
+        );
+    };
+}
+
 /// Checks the bytes of an entry returned for a request for `D`'s attributes.
 ///
 /// Attributes whose position is unknown are removed from the entry's returned set.
-// @spec META-CHECK-001, META-CHECK-002, META-CHECK-005, META-CHECK-006
+// @spec META-CHECK-001, META-CHECK-002, META-CHECK-005, META-CHECK-006, META-SOUND-002
 pub fn check<D: Declaration>(
     bytes: &mut [u8],
     read: ReadKind,
 ) -> Result<Metadata<'_, D>, Mismatch> {
+    let () = <D as SizesChecked>::OK;
     let length = bytes.len();
     let Ok((header, _)) = Header::mut_from_prefix(bytes) else {
         return Err(Mismatch);

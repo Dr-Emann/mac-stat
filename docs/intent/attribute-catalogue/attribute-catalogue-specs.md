@@ -26,6 +26,7 @@ Design: `attribute-catalogue-design.md`.
 - [x] **CAT-MARK-005**: The catalogue shall mark as allowed for volume types every volume attribute, every common attribute except those noted "Not for volumes" in the design's § The table, and no directory, file, or extended attribute.
 - [x] **CAT-MARK-006**: If code requires an attribute to be allowed in bulk reads or allowed for volume types and the attribute is not, then compilation shall fail with a message that names the attribute and the use that is not allowed.
 - [x] **CAT-MARK-007**: The public documentation of each attribute's marker type shall be the documentation carried by the attribute's row in the table.
+- [x] **CAT-MARK-008**: The attribute trait and the two marker traits for bulk and volume use shall be sealed, so that no crate other than this one can implement any of them for any type.
 
 ## Deprecation
 
