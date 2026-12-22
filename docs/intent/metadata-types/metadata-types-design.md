@@ -93,7 +93,8 @@ where
 The bound `DescribesObjects` is needed because the compiler cannot infer it from the attribute's section.
 Its counterpart for volumes is `DescribesVolumes`, and `BulkReadable` covers types that can be used for bulk reads.
 
-The other generated implementations are hidden from the documentation.
+`Declaration` is the trait every declared type implements.
+It is public because it appears in the library's signatures, but its items are hidden from the documentation, as are the other generated implementations.
 
 ## Layout
 
@@ -153,6 +154,7 @@ An accessor:
 - returns `None` if the attribute's bit is not in the returned set;
 - otherwise reads the slot at a constant offset and converts it as the catalogue defines.
 
+The signature of an accessor names the type it returns, such as `Option<&'a CStr>` or `Option<u64>`, so that documentation and editors show it.
 Accessors take `self` by value and carry the documentation and any deprecation of the attribute's row.
 Strings and byte slices borrow from the buffer, not from the `Metadata` or view they were read through.
 
@@ -190,7 +192,7 @@ Locating a section happens once, when the view is created.
 
 ### Where the types are
 
-`Metadata` is at the library's top level, beside the macro and the traits a caller can require: `Declares`, `DescribesObjects`, `DescribesVolumes`, and `BulkReadable`.
+`Metadata` is at the library's top level, beside the macro and the traits a caller can require: `Declaration`, `Declares`, `DescribesObjects`, `DescribesVolumes`, and `BulkReadable`.
 The four views are in a `views` module.
 
 `Metadata` and the views are `Copy`, whatever the type parameter implements.

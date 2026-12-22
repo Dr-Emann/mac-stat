@@ -1,5 +1,3 @@
-use zerocopy::IntoBytes;
-
 use super::value::Value;
 
 /// The group an attribute belongs to, which decides where it is requested and returned.
@@ -24,19 +22,23 @@ pub enum Section {
 /// [`file::data_length`](crate::file::data_length).
 pub trait Attribute {
     /// The attribute's name, as used in declarations.
+    #[doc(hidden)]
     const NAME: &'static str;
     /// The section the attribute belongs to.
+    #[doc(hidden)]
     const SECTION: Section;
     /// The bit that requests the attribute within its section.
+    #[doc(hidden)]
     const BIT: u32;
     /// What the attribute holds.
+    #[doc(hidden)]
     type Value: Value + ?Sized;
 }
 
 /// An attribute that can be set.
-// @spec CAT-MARK-003, CAT-MARK-006, CAT-TYPE-003
+// @spec CAT-MARK-003, CAT-MARK-006
 #[diagnostic::on_unimplemented(message = "the attribute `{Self}` cannot be set")]
-pub trait Settable: Attribute<Value: IntoBytes> {}
+pub trait Settable: Attribute {}
 
 /// An attribute that can be read for every entry of a directory at once.
 // @spec CAT-MARK-004, CAT-MARK-006

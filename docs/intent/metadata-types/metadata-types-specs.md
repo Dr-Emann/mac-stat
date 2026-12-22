@@ -27,8 +27,8 @@ An "object declaration" is a type declared with `metadata!` that has no `volume`
 - [x] **META-LAYOUT-002**: The attributes requested for a volume declaration shall be those declared, `ATTR_CMN_RETURNED_ATTRS`, and `ATTR_VOL_INFO`.
 - [x] **META-LAYOUT-003**: Each accessor shall read its attribute from the position at which the kernel places it in an entry returned for the type's requested attributes with `FSOPT_PACK_INVAL_ATTRS`.
 - [x] **META-LAYOUT-004**: The accessors of a type shall read from the same positions whether the entry came from a single read or a bulk read.
-- [ ] **META-LAYOUT-005**: The library shall give the largest size an entry of a declared type can have, as a constant: its length field, returned set, and common slots; the larger of its directory and file slots, or its volume slots; its extended slots; and the largest variable-length data of each declared attribute (CAT-TABLE-012), rounded up to a multiple of 4.
-- [ ] **META-LAYOUT-006**: `metadata!` shall give each declared type a byte array type of the size META-LAYOUT-005 gives.
+- [x] **META-LAYOUT-005**: The library shall give the largest size an entry of a declared type can have, as a constant: its length field, returned set, and common slots; the larger of its directory and file slots, or its volume slots; its extended slots; and the largest variable-length data of each declared attribute (CAT-TABLE-012), rounded up to a multiple of 4.
+- [x] **META-LAYOUT-006**: `metadata!` shall give each declared type a byte array type of the size META-LAYOUT-005 gives.
 
 ## Checking a buffer
 
@@ -46,6 +46,7 @@ An "object declaration" is a type declared with `metadata!` that has no `volume`
 - [x] **META-GET-002**: If a reference in an entry describes bytes that are not wholly after the entry's last slot and within the entry, then the accessor for its attribute shall return `None`.
 - [x] **META-GET-007**: Where META-GET-002 applies to an entry returned without its object type, the entry's last slot shall be its last common slot.
 - [x] **META-GET-008**: The library shall make available to its reading component the error code the kernel returned for an entry of an object declaration.
+- [x] **META-GET-009**: The public signature of each accessor shall name the type it returns without referring to a trait's associated type.
 - [x] **META-GET-003**: If code calls the accessor of an attribute its type does not declare, then compilation shall fail with a message that names the type and the attribute.
 - [x] **META-GET-004**: A string or byte slice returned by an accessor shall remain usable after the `Metadata` or view it was read through is dropped, for as long as the buffer is borrowed.
 - [x] **META-GET-005**: Each accessor shall carry the documentation and any deprecation of its attribute's row in the catalogue.

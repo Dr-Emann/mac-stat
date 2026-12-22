@@ -170,13 +170,13 @@ Every request takes its masks from the declared type and passes these options:
 ## Relies on
 
 - The masks to request, the check of an entry, the error code, and the bounds on a type come from the metadata types (`metadata-types` § How the reading component uses this one, META-LAYOUT-001, META-LAYOUT-002, META-CHECK-001 to META-CHECK-006, META-GET-008, META-DECL-007, META-DECL-008, META-DECL-011).
-  Unpinned.
+  Pinned by `every_method_reads_the_right_object` in `tests/reading/single.rs`, `an_unreadable_entry_does_not_affect_the_others` in `tests/reading/altered.rs`, and the documentation tests in `src/reading/compile_fail.rs`.
 - The size of the largest possible entry decides the size of a buffer (`metadata-types` § Layout, META-LAYOUT-005, META-LAYOUT-006).
-  Unpinned.
+  Pinned by `a_path_of_the_greatest_length_fits` and `a_long_access_control_list_fits` in `tests/reading/single.rs`.
 - How the calls report size, errors, and the end of a directory (Apple, `getattrlist(2)` § Description, § Return Values, § Errors; `getattrlistbulk(2)` § Description, § Return Values).
-  Unpinned.
+  Pinned by `failures_are_reported` in `tests/reading/single.rs` and `directories_are_read_completely_with_one_buffer` in `tests/reading/bulk.rs`.
 - The longest path accepted (Apple, `PATH_MAX` in `<sys/syslimits.h>`, and `ENAMETOOLONG` in `getattrlist(2)` § Errors).
-  Unpinned.
+  Pinned by `failures_are_reported` in `tests/reading/single.rs`.
 
 ## References
 

@@ -4,13 +4,20 @@
 
 mod catalogue;
 mod metadata;
+mod reading;
 
 // @spec CAT-TYPE-010
-pub use catalogue::attribute::{AllowedForVolumes, AllowedInBulk, Attribute, Section, Settable};
+pub(crate) use catalogue::attribute::Section;
+pub use catalogue::attribute::{AllowedForVolumes, AllowedInBulk, Attribute, Settable};
 pub use catalogue::{common, directory, extended, file, volume};
 
 pub use metadata::Metadata;
-pub use metadata::declaration::{BulkReadable, Declares, DescribesObjects, DescribesVolumes};
+pub use metadata::declaration::{
+    BulkReadable, Declaration, Declares, DescribesObjects, DescribesVolumes,
+};
+// @spec READ-API-001
+pub use reading::buffer::Buffer;
+pub use reading::bulk::BulkBuffer;
 
 /// The types of attribute values.
 // @spec CAT-TYPE-013
@@ -30,14 +37,23 @@ pub mod views {
     pub use crate::metadata::views::{Directory, Extended, File, Volume};
 }
 
-/// Items that this library's macros need to reach from other crates.
+/// Reading the entries of a directory with a [`BulkBuffer`].
+// @spec READ-API-001
+pub mod bulk {
+    pub use crate::reading::bulk::{Batch, Entries, EntryError};
+}
+
+/// Items that this library's macros and tests need to reach from other crates.
 #[doc(hidden)]
 pub mod __private {
+    pub use crate::catalogue::attribute::Section;
     pub use crate::catalogue::constants::ATTR_VOL_INFO;
     pub use crate::catalogue::rows::{Access, Row, Slot, rows};
     pub use crate::catalogue::value::{AttributeReference, Value};
     pub use crate::metadata::check::{Mismatch, ReadKind, check};
-    pub use crate::metadata::declaration::{AllAllowedInBulk, Declaration, Kind, require_volumes};
+    pub use crate::metadata::declaration::{AllAllowedInBulk, Kind, require_volumes};
     pub use crate::metadata::error_code;
-    pub use crate::metadata::layout::{Masks, common_size, requested};
+    pub use crate::metadata::layout::{Masks, common_size, largest_entry, requested};
+    pub use crate::reading::bulk::batch;
+    pub use crate::reading::system::{checked_length, metadata_or_error};
 }

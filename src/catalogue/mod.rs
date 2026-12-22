@@ -10,9 +10,24 @@ pub(crate) mod table;
 pub(crate) mod types;
 pub(crate) mod value;
 
+use attribute::Attribute;
+use zerocopy::IntoBytes;
+
+/// Fails to compile unless the values of `A` can be converted to bytes, as setting them requires.
+// @spec CAT-TYPE-003
+const fn require_bytes<A: Attribute<Value: IntoBytes>>() {}
+
+macro_rules! value_type {
+    ({$value:ty}) => {
+        $value
+    };
+}
+
 macro_rules! mark {
     (settable $name:ident) => {
         impl $crate::Settable for $name {}
+
+        const _: () = $crate::catalogue::require_bytes::<$name>();
     };
     (bulk $name:ident) => {
         impl $crate::AllowedInBulk for $name {}
@@ -50,7 +65,7 @@ use section;
 // @spec CAT-MARK-001, CAT-MARK-002, CAT-MARK-007, CAT-DEPR-001, CAT-DEPR-003
 macro_rules! define_markers {
     ({} $($section:ident {
-        $($(#[$meta:meta])* $name:ident: $constant:ident => $value:ty [$($mark:ident)*];)*
+        $($(#[$meta:meta])* $name:ident: $constant:ident => $value:tt [$($mark:ident)*];)*
     })*) => {
         $(
             #[doc = concat!("Attributes in the ", stringify!($section), " section.")]
@@ -67,7 +82,7 @@ macro_rules! define_markers {
                             const NAME: &'static str = stringify!($name);
                             const SECTION: $crate::Section = section!($section);
                             const BIT: u32 = $crate::catalogue::constants::$constant;
-                            type Value = $value;
+                            type Value = value_type!($value);
                         }
                         marks!($name [$($mark)*]);
                     };

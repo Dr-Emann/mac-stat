@@ -213,10 +213,25 @@ macro_rules! view {
     (volume $a:lifetime $D:ident) => { Volume<$a, $D> };
 }
 
+/// Expands to the type an accessor returns for a value type, so that documentation shows the type
+/// itself rather than an expression for it.
+// @spec META-GET-009
+macro_rules! returned {
+    ($a:lifetime {::core::ffi::CStr}) => {
+        &$a::core::ffi::CStr
+    };
+    ($a:lifetime {[u8]}) => {
+        &$a[u8]
+    };
+    ($a:lifetime {$value:ty}) => {
+        $value
+    };
+}
+
 // @spec META-GET-003, META-GET-005, META-DEBUG-003
 macro_rules! define_accessors {
     ({} $($section:ident {
-        $($(#[$meta:meta])* $name:ident: $constant:ident => $value:ty [$($mark:ident)*];)*
+        $($(#[$meta:meta])* $name:ident: $constant:ident => $value:tt [$($mark:ident)*];)*
     })*) => {
         $(
             #[allow(deprecated)]
@@ -224,7 +239,7 @@ macro_rules! define_accessors {
                 $(
                     $(#[$meta])*
                     #[inline]
-                    pub fn $name(self) -> Option<<$value as Value>::Output<'a>>
+                    pub fn $name(self) -> Option<returned!('a $value)>
                     where
                         D: Declares<crate::$section::$name>,
                     {

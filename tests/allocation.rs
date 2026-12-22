@@ -1,0 +1,51 @@
+//! Counts allocations, which needs an allocator of its own.
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+use std::fs::File;
+
+use mac_stat::{Buffer, BulkBuffer, metadata};
+
+struct Counting;
+
+thread_local! {
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+}
+
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        ALLOCATIONS.set(ALLOCATIONS.get() + 1);
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(pointer, layout) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+metadata! { struct Entry { common { name, file_id } } }
+
+// @spec READ-MEM-003
+#[test]
+fn reads_do_not_allocate() {
+    let directories = [File::open("/").unwrap(), File::open("/dev").unwrap()];
+    let mut buffer = Buffer::<Entry>::new();
+    let mut bulk = BulkBuffer::<Entry>::new();
+    let before = ALLOCATIONS.get();
+    let mut count = 0;
+    for directory in &directories {
+        assert!(buffer.read_at(directory, ".").unwrap().name().is_some());
+        let mut entries = bulk.read_directory(directory);
+        while let Some(batch) = entries.next_batch().unwrap() {
+            for entry in batch {
+                assert!(entry.unwrap().file_id().is_some());
+                count += 1;
+            }
+        }
+    }
+    assert!(count > 100, "{count}");
+    assert_eq!(ALLOCATIONS.get(), before);
+}

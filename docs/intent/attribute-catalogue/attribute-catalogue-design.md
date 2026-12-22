@@ -296,6 +296,7 @@ The public documentation says that setting it currently has no effect.
 
 Each attribute has a public marker type in its section's module, such as `file::data_length`.
 It implements a trait giving the attribute's bit, value type, and name.
+Those items are hidden from the documentation, because callers only name attributes.
 Markers are empty enums, which are never constructed and, unlike unit structs, do not stop a caller who imports one from using its name for a variable.
 Generated code reaches an attribute by path, using the name the caller wrote.
 

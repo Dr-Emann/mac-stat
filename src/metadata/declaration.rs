@@ -12,18 +12,26 @@ pub enum Kind {
     Volumes,
 }
 
-/// A type declared with [`metadata!`](crate::metadata!).
+/// A type declared with [`metadata!`](crate::metadata!), which implements this trait for it.
 #[diagnostic::on_unimplemented(message = "`{Self}` was not declared with `metadata!`")]
 pub trait Declaration {
     /// The type's name.
+    #[doc(hidden)]
     const NAME: &'static str;
     /// What the type describes.
+    #[doc(hidden)]
     const KIND: Kind;
     /// The attributes the type declares.
+    #[doc(hidden)]
     const DECLARED: Masks;
     /// Bytes of the size of the common section.
+    #[doc(hidden)]
     type Common: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
+    /// Bytes of the size of the largest possible entry.
+    #[doc(hidden)]
+    type Largest;
     /// The declared attributes, as nested pairs ending in `()`.
+    #[doc(hidden)]
     type Attributes;
 }
 
@@ -68,16 +76,17 @@ impl AllAllowedInBulk for () {}
 impl<A: AllowedInBulk, Rest: AllAllowedInBulk> AllAllowedInBulk for (A, Rest) {}
 
 /// A declared type that can be used for bulk reads.
+///
+/// [`metadata!`](crate::metadata!) implements this for a type that declares
+/// [`name`](crate::common::name) and only attributes that are [`AllowedInBulk`].
 // @spec META-DECL-007, META-DECL-008
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be used for bulk reads",
     note = "a type for bulk reads must declare `name`, describe files and directories, and declare no paths"
 )]
-pub trait BulkReadable:
-    DescribesObjects + Declares<common::name> + Declaration<Attributes: AllAllowedInBulk>
-{
-}
+pub trait BulkReadable: DescribesObjects + Declares<common::name> {}
 
+#[doc(hidden)]
 impl<D> BulkReadable for D where
     D: DescribesObjects + Declares<common::name> + Declaration<Attributes: AllAllowedInBulk>
 {
@@ -120,6 +129,7 @@ pub const fn require_volumes<A: AllowedForVolumes>() {}
 /// }
 /// ```
 // @spec META-DECL-001, META-DECL-003, META-DECL-004, META-DECL-005, META-DECL-009, META-DECL-010
+// @spec META-LAYOUT-006
 #[macro_export]
 macro_rules! metadata {
     (@attributes) => { () };
@@ -156,7 +166,7 @@ macro_rules! metadata {
         // The set of attributes is the one place that names each without allowing deprecation, so
         // a deprecated attribute gives one warning.
         const _: () = {
-            impl $crate::__private::Declaration for $name {
+            impl $crate::Declaration for $name {
                 const NAME: &'static str = ::core::stringify!($name);
                 const KIND: $crate::__private::Kind = $crate::metadata!(@kind $($section)*);
                 const DECLARED: $crate::__private::Masks = $crate::__private::Masks::EMPTY
@@ -164,8 +174,15 @@ macro_rules! metadata {
                 type Common = [
                     u8;
                     $crate::__private::common_size(
-                        <$name as $crate::__private::Declaration>::DECLARED,
-                        <$name as $crate::__private::Declaration>::KIND,
+                        <$name as $crate::Declaration>::DECLARED,
+                        <$name as $crate::Declaration>::KIND,
+                    )
+                ];
+                type Largest = [
+                    u8;
+                    $crate::__private::largest_entry(
+                        <$name as $crate::Declaration>::DECLARED,
+                        <$name as $crate::Declaration>::KIND,
                     )
                 ];
                 #[allow(deprecated)]

@@ -7,9 +7,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use mac_stat::__private::{ATTR_VOL_INFO, Access, Row, Slot, rows};
+use mac_stat::__private::{ATTR_VOL_INFO, Access, Row, Section, Slot, rows};
 use mac_stat::types::ObjectType;
-use mac_stat::{Attribute, Section, common};
+use mac_stat::{Attribute, common};
 use zerocopy::FromBytes;
 
 const SECTIONS: [Section; 5] = [

@@ -1,0 +1,108 @@
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::os::unix::ffi::OsStringExt;
+use std::os::unix::fs::{MetadataExt, symlink};
+use std::path::Path;
+
+use mac_stat::types::ObjectType;
+use mac_stat::{BulkBuffer, metadata};
+
+use crate::empty_directory;
+
+metadata! {
+    struct Entry {
+        common { name, object_type, file_id, modified_time }
+        file { data_length }
+    }
+}
+
+/// Returns the file ID of each entry by name, and the number of batches they came in.
+fn read(buffer: &mut BulkBuffer<Entry>, path: &Path) -> (BTreeMap<Vec<u8>, u64>, usize) {
+    let directory = File::open(path).unwrap();
+    let mut entries = buffer.read_directory(&directory);
+    let (mut ids, mut batches) = (BTreeMap::new(), 0);
+    while let Some(batch) = entries.next_batch().unwrap() {
+        batches += 1;
+        for entry in batch {
+            let entry = entry.unwrap();
+            let name = entry.name().unwrap().to_bytes().to_vec();
+            assert_eq!(ids.insert(name, entry.file_id().unwrap()), None);
+        }
+    }
+    assert!(entries.next_batch().unwrap().is_none());
+    (ids, batches)
+}
+
+fn expected(path: &Path) -> BTreeMap<Vec<u8>, u64> {
+    let entries = fs::read_dir(path).unwrap().map(|entry| {
+        let entry = entry.unwrap();
+        let id = fs::symlink_metadata(entry.path()).unwrap().ino();
+        (entry.file_name().into_vec(), id)
+    });
+    entries.collect()
+}
+
+// @spec READ-BULK-002, READ-BULK-003, READ-BULK-004, READ-BULK-006, READ-BULK-007
+#[test]
+fn directories_are_read_completely_with_one_buffer() {
+    let many = empty_directory("many");
+    for index in 0..300 {
+        fs::write(many.join(format!("a file with number {index}")), "").unwrap();
+    }
+    symlink("missing", many.join("link")).unwrap();
+    let few = empty_directory("few");
+    fs::create_dir(few.join("inner")).unwrap();
+    let empty = empty_directory("empty");
+
+    // Too small for an entry, so it is raised to the smallest size that works.
+    let mut small = BulkBuffer::<Entry>::with_capacity(1);
+    for path in [&many, &few, &empty] {
+        assert_eq!(read(&mut small, path).0, expected(path));
+    }
+    let (_, small_batches) = read(&mut small, &many);
+    let (ids, batches) = read(&mut BulkBuffer::new(), &many);
+    assert_eq!(ids, expected(&many));
+    assert!(batches < small_batches, "{batches} {small_batches}");
+}
+
+// @spec READ-BULK-005, READ-BULK-013, READ-BULK-014
+#[test]
+fn entries_of_a_batch_can_be_used_together() {
+    let root = empty_directory("together");
+    for (name, content) in [("a", "1"), ("b", "22"), ("c", "333")] {
+        fs::write(root.join(name), content).unwrap();
+    }
+    symlink("a", root.join("d")).unwrap();
+    let directory = File::open(&root).unwrap();
+    let mut buffer = BulkBuffer::<Entry>::new();
+    let mut entries = buffer.read_directory(&directory);
+    let batch = entries.next_batch().unwrap().unwrap();
+    let mut batch: Vec<_> = batch.map(Result::unwrap).collect();
+    batch.sort_by_key(|entry| entry.name());
+    let found: Vec<_> = batch
+        .iter()
+        .map(|entry| {
+            (
+                entry.name().unwrap(),
+                entry.file().unwrap().data_length().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(found[..3], [(c"a", 1), (c"b", 2), (c"c", 3)]);
+    assert_eq!(batch[3].object_type(), Some(ObjectType::VLNK));
+
+    let directory = File::open(&root).unwrap();
+    let mut entries = buffer.read_directory(&directory);
+    // This batch is dropped before any of its entries are read.
+    assert!(entries.next_batch().unwrap().is_some());
+    assert!(entries.next_batch().unwrap().is_none());
+}
+
+// @spec READ-ERR-001
+#[test]
+fn reading_something_other_than_a_directory_fails() {
+    let file = File::open("/dev/null").unwrap();
+    let mut buffer = BulkBuffer::<Entry>::new();
+    let error = buffer.read_directory(&file).next_batch().unwrap_err();
+    assert_eq!(error.raw_os_error(), Some(libc::ENOTDIR));
+}

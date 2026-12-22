@@ -42,3 +42,12 @@ pub(crate) const VOL_CAP_INT_RENAME_SECLUDE: u32 = 0x0020_0000;
 pub(crate) const VOL_CAP_INT_ATTRIBUTION_TAG: u32 = 0x0040_0000;
 pub(crate) const VOL_CAP_INT_PUNCHHOLE: u32 = 0x0080_0000;
 pub(crate) const VOL_CAP_INT_BARRIERFSYNC: u32 = 0x0100_0000;
+
+/// The system's limit for a path, including its NUL.
+pub(crate) const LONGEST_PATH: usize = libc::PATH_MAX as usize;
+
+const KAUTH_ACL_MAX_ENTRIES: usize = 128;
+/// The size of a `kauth_filesec`: a magic number, two UUIDs, an entry count, and flags, followed by
+/// entries that each hold a UUID, flags, and rights.
+pub(crate) const LARGEST_ACCESS_CONTROL_LIST: usize =
+    4 + 2 * 16 + 4 + 4 + KAUTH_ACL_MAX_ENTRIES * (16 + 4 + 4);

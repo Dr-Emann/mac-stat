@@ -7,8 +7,8 @@ use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use mac_stat::__private::{Declaration, Masks, Mismatch, ReadKind, check, requested};
-use mac_stat::{BulkReadable, Metadata};
+use mac_stat::__private::{Masks, Mismatch, ReadKind, check, requested};
+use mac_stat::{BulkReadable, Declaration, Metadata};
 
 const PACK_INVAL_ATTRS: u32 = 0x8;
 const ATTR_CMN_EXTENDED: u32 = 0x20;

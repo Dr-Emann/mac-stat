@@ -7,6 +7,8 @@ use crate::catalogue::constants::{
 use crate::catalogue::rows::rows;
 use crate::{Attribute, Section};
 
+/// The size of an entry's length and returned set.
+const HEADER_SIZE: usize = size_of::<u32>() + size_of::<Masks>();
 const ERROR_SIZE: usize = size_of::<u32>();
 
 /// A set of attributes, laid out as the kernel's `attribute_set_t`.
@@ -102,6 +104,38 @@ pub const fn common_size(declared: Masks, kind: Kind) -> usize {
         Kind::Objects => ERROR_SIZE + size,
         Kind::Volumes => size,
     }
+}
+
+/// Returns the largest size of the data that a section's references lead to.
+const fn largest_data(section: Section, requested: Masks) -> usize {
+    let requested = requested.section(section);
+    let rows = rows(section);
+    let mut size = 0;
+    let mut index = 0;
+    while index < rows.len() {
+        let row = rows[index];
+        if requested & row.bit != 0 {
+            size += row.largest_data.next_multiple_of(4);
+        }
+        index += 1;
+    }
+    size
+}
+
+/// Returns the largest size an entry of a declaration can have.
+// @spec META-LAYOUT-005
+pub const fn largest_entry(declared: Masks, kind: Kind) -> usize {
+    let requested = requested_for(declared, kind);
+    let directory = size_before(Section::Directory, requested, None);
+    let file = size_before(Section::File, requested, None);
+    HEADER_SIZE
+        + common_size(declared, kind)
+        + if directory > file { directory } else { file }
+        + size_before(Section::Extended, requested, None)
+        + size_before(Section::Volume, requested, None)
+        + largest_data(Section::Common, requested)
+        + largest_data(Section::Extended, requested)
+        + largest_data(Section::Volume, requested)
 }
 
 /// Returns the size of a section other than the common one.
