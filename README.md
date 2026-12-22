@@ -118,3 +118,7 @@ mac-stat = "0.1"
 
 The library is tested only on the newest version of macOS.
 An older version rejects a request that includes an attribute it does not have, so types and changes that use only attributes it does have should work there.
+
+## License
+
+Licensed under either the [Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0) or the [MIT license](https://opensource.org/licenses/MIT), at your option.

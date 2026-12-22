@@ -2,6 +2,17 @@
 name = "mac-stat"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.93"
+description = "Fast, safe access to file, directory, and volume attributes on macOS"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+keywords = ["macos", "metadata", "getattrlist", "filesystem", "stat"]
+categories = ["filesystem", "os::macos-apis"]
+include = ["/src", "/tests", "/README.md", "/LICENSE-*"]
+
+[package.metadata.docs.rs]
+default-target = "aarch64-apple-darwin"
+targets = ["x86_64-apple-darwin"]
 
 [dependencies]
 bitflags = "2"
