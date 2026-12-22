@@ -252,15 +252,15 @@ Only the traits are visible to callers, because they appear in the signatures of
 ## Relies on
 
 - Offsets and section sizes come from the attributes' order, bits, slot sizes, and slot kinds (`attribute-catalogue` § Attribute lists, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-011).
-  Unpinned.
+  Pinned by `an_attribute_has_the_same_value_whatever_else_is_declared` in `tests/metadata/objects.rs`.
 - Accessors and `Debug` are generated from the table, with each row's documentation and deprecation (`attribute-catalogue` § Table macro, CAT-TABLE-006, CAT-TABLE-010, CAT-DEPR-002).
-  Unpinned.
+  Pinned by `debug_shows_what_is_declared` in `tests/metadata/objects.rs`, for order; documentation and deprecation are unpinned.
 - Slots are converted to values, and corrupt references rejected (`attribute-catalogue` § What an accessor returns, CAT-VALUE-001 to CAT-VALUE-006).
-  Unpinned.
+  Pinned by `references_to_slots_or_past_the_end_are_not_followed` in `tests/metadata/altered.rs`.
 - Rejected declarations and bulk use follow the attributes' markers (`attribute-catalogue` § Attribute markers, CAT-MARK-001, CAT-MARK-004, CAT-MARK-005, CAT-MARK-006).
-  Unpinned.
+  Pinned by the documentation tests in `src/metadata/compile_fail.rs`.
 - Attributes are packed in order, aligned to 4 bytes, and present even when unsupported, and a reference's offset is relative to itself (Apple, `getattrlist(2)` § Attribute Buffer, and `FSOPT_PACK_INVAL_ATTRS` under its options).
-  Unpinned.
+  Pinned by `values_match_stat` in `tests/metadata/objects.rs` and `values_match_statfs` in `tests/metadata/volumes.rs`.
 - The slot of missing Finder information may be absent in a single read (Apple, XNU `bsd/vfs/vfs_attrlist.c`).
   Unpinned.
 - Byte conversions for a type with an unsized tail (`zerocopy` crate, docs.rs).

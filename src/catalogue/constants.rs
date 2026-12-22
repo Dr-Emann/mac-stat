@@ -3,6 +3,7 @@
 // A definition below takes precedence if `libc` later adds a constant of the same name.
 pub(crate) use libc::*;
 
+pub(crate) const ATTR_CMN_ERROR: u32 = 0x2000_0000;
 pub(crate) const ATTR_CMNEXT_ATTRIBUTION_TAG: u32 = 0x0000_0800;
 pub(crate) const ATTR_CMNEXT_CLONE_REFCNT: u32 = 0x0000_1000;
 
