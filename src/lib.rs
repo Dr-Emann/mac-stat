@@ -1,6 +1,9 @@
 #![doc = include_str!("../README.md")]
 #![warn(missing_docs, unnameable_types, unreachable_pub)]
 
+#[cfg(not(target_os = "macos"))]
+compile_error!("mac-stat works only on macOS");
+
 mod catalogue;
 mod metadata;
 mod reading;

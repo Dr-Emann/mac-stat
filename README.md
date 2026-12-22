@@ -104,6 +104,16 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
+## Platforms
+
+The library compiles only for macOS.
+A project that also builds for other systems can depend on it for macOS alone:
+
+```toml
+[target.'cfg(target_os = "macos")'.dependencies]
+mac-stat = "0.1"
+```
+
 ## macOS versions
 
 The library is tested only on the newest version of macOS.
