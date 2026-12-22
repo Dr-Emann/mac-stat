@@ -6,11 +6,12 @@ use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::SystemTime;
 
 use mac_stat::__private::{ATTR_VOL_INFO, Access, Row, Section, Slot, rows};
-use mac_stat::types::ObjectType;
+use mac_stat::types::{ObjectType, Timespec};
 use mac_stat::{Attribute, common};
-use zerocopy::FromBytes;
+use zerocopy::{FromBytes, IntoBytes};
 
 const SECTIONS: [Section; 5] = [
     Section::Common,
@@ -307,4 +308,27 @@ fn the_kernel_still_ignores_changed_time() {
         before, after,
         "macOS now honours changed_time: update its documentation"
     );
+}
+
+// @spec CAT-TYPE-014, CAT-TYPE-016
+#[test]
+fn the_kernel_and_system_time_agree_on_times() {
+    let file = objects("system-time").file;
+    let bit = common::modified_time::BIT;
+    for (seconds, nanoseconds) in [
+        (1_000_000_000, 123_456_789),
+        (5, 1_500_000_000),
+        (0, -100_000_000),
+        (-2, 500_000_000),
+    ] {
+        let time = Timespec {
+            seconds,
+            nanoseconds,
+        };
+        assert_eq!(set(&file, bit, time.as_bytes()), Ok(()));
+        let modified = fs::metadata(&file).unwrap().modified().unwrap();
+        assert_eq!(SystemTime::from(time), modified, "{time:?}");
+        let read = read(&file, Section::Common, bit);
+        assert_eq!(Timespec::from(modified).as_bytes(), read, "{time:?}");
+    }
 }

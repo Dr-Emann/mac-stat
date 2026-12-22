@@ -204,6 +204,27 @@ Types the system defines as structures, or whose values are a set of named codes
 | `VolumeCapabilities` | `vol_capabilities_attr_t` | Format and interface flags the volume has, and which of them are valid |
 | `SupportedAttributes` | `vol_attributes_attr_t` | Two private `AttributeSet`: supported, and natively supported |
 
+### Times
+
+A `Timespec` stands for the point `seconds` plus `nanoseconds` from the Unix epoch, whatever the two fields hold.
+Half a second before 1970 can therefore be written as -1 second and 500,000,000 nanoseconds, or as 0 seconds and -500,000,000 nanoseconds.
+The kernel reads times the same way when setting them, and APFS returns `nanoseconds` between 0 and 999,999,999.
+
+`Timespec` converts to and from the standard library's `SystemTime`, so callers can compare a time with the current one, or set it from one, without handling times before 1970 themselves:
+
+```rust
+let age = SystemTime::now().duration_since(modified_time.into())?;
+let changes = Changes::new().modified_time(SystemTime::now().into());
+```
+
+Neither conversion can fail or lose precision.
+On macOS a `SystemTime` holds the same range of seconds as a `Timespec`, to the nanosecond.
+A `Timespec` can pass the end of that range only when its `nanoseconds` amount to a second or more, or are negative, and its `seconds` are already at the limit, about 292 billion years from 1970.
+Its seconds then stay at the limit.
+
+Converting from a `SystemTime` always gives `nanoseconds` between 0 and 999,999,999, so that the results order correctly.
+Values with `nanoseconds` outside that range still order by their fields.
+
 ### Flags
 
 A value whose bits the system names is a `bitflags` type:
@@ -355,6 +376,8 @@ Documentation, the constants defined here because `libc` lacks them, and which a
 | Return type of an accessor | Decided by the value type | A kind recorded beside each stored type; a hand-written accessor per variable-length attribute | One fact per row instead of two that must agree, and a new kind of value needs one trait implementation. |
 | Malformed variable-length reference | `None` | An error from the accessor; a panic | An error would put a `Result` in every string accessor for a case only a kernel fault can cause. |
 | Volume's supported attributes | Queried by attribute marker | Public flag types for each request field; leaving the attribute out | The markers already name every attribute, so flag types would be a second public vocabulary for the same things. |
+| Converting `Timespec` to `SystemTime` | `From`, keeping the seconds at the limit if they would pass it | `TryFrom`; `From` that panics; rejecting `nanoseconds` outside 0 to 999,999,999 | Every time the kernel returns converts exactly, so an error would be a case that every caller handles and none meets. A panic could be caused by a corrupt filesystem. The kernel accepts any `nanoseconds`, so rejecting some would disagree with it. |
+| Times returned by accessors | `Timespec` | `SystemTime` | An accessor returns what the kernel wrote with no conversion, and a caller who wants a `SystemTime` asks for one. |
 | Object type | Wrapped integer with constants | Enum | An unknown value would make an enum conversion fail or be undefined. |
 | Flag words | `bitflags` types that keep unknown bits, using system names | Plain integers; dropping unknown bits; names without prefixes | Callers get named, type-checked flags with no loss of what the kernel returned. Unprefixed names would collide. |
 | `ATTR_CMN_CHGTIME` | Settable, documented as ignored | Read-only | It is documented as settable, and the kernel may honour it in future. |
@@ -385,6 +408,10 @@ Documentation, the constants defined here because `libc` lacks them, and which a
   Unpinned.
 - Flag types keep unknown bits (`bitflags` crate, docs.rs § Externally defined flags).
   Pinned by `unknown_bits_are_kept_and_printed` in `tests/catalogue/flags.rs`.
+- A `SystemTime` on macOS holds any `i64` number of seconds from 1970, to the nanosecond (Rust standard library, `std::time::SystemTime`, whose documentation leaves the range to the platform).
+  Pinned by `times_convert_to_and_from_system_time` in `tests/catalogue/values.rs`.
+- The kernel takes a time as the sum of its seconds and nanoseconds (observed on APFS; Apple does not document it).
+  Pinned by `the_kernel_and_system_time_agree_on_times` in `tests/catalogue/kernel.rs`.
 
 ## References
 

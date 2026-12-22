@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::ffi::CStr;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mac_stat::__private::{AttributeReference, Value};
 use mac_stat::types::{
@@ -189,6 +190,51 @@ fn times_order_by_seconds_then_nanoseconds() {
     assert!(time(1, 999) < time(2, 0));
     assert!(time(2, 0) < time(2, 1));
     assert!(time(-1, 0) < time(0, 0));
+}
+
+// @spec CAT-TYPE-014, CAT-TYPE-016
+#[test]
+fn times_convert_to_and_from_system_time() {
+    let after = |seconds, nanoseconds| UNIX_EPOCH + Duration::new(seconds, nanoseconds);
+    let before = |seconds, nanoseconds| UNIX_EPOCH - Duration::new(seconds, nanoseconds);
+    let limit = i64::MAX.unsigned_abs();
+    for (seconds, nanoseconds, expected) in [
+        (0, 0, UNIX_EPOCH),
+        (5, 999_999_999, after(5, 999_999_999)),
+        (-1, 0, before(1, 0)),
+        (-1, 999_999_999, before(0, 1)),
+        (-2, 500_000_000, before(1, 500_000_000)),
+        (i64::MAX, 999_999_999, after(limit, 999_999_999)),
+        (i64::MIN, 0, before(limit + 1, 0)),
+        (i64::MIN, 1, before(limit, 999_999_999)),
+    ] {
+        let time = Timespec {
+            seconds,
+            nanoseconds,
+        };
+        assert_eq!(SystemTime::from(time), expected, "{time:?}");
+        assert_eq!(Timespec::from(expected), time);
+    }
+}
+
+// @spec CAT-TYPE-014, CAT-TYPE-015
+#[test]
+fn any_nanoseconds_are_added_to_the_seconds() {
+    for (from, to) in [
+        ((0, -100_000_000), (-1, 900_000_000)),
+        ((5, 1_000_000_000), (6, 0)),
+        ((-5, 1_500_000_000), (-4, 500_000_000)),
+        ((0, i64::MAX), (9_223_372_036, 854_775_807)),
+        ((0, i64::MIN), (-9_223_372_037, 145_224_192)),
+        ((i64::MAX, 1_000_000_005), (i64::MAX, 5)),
+        ((i64::MIN, -1), (i64::MIN, 999_999_999)),
+    ] {
+        let [from, to] = [from, to].map(|(seconds, nanoseconds)| Timespec {
+            seconds,
+            nanoseconds,
+        });
+        assert_eq!(Timespec::from(SystemTime::from(from)), to, "{from:?}");
+    }
 }
 
 // @spec CAT-TYPE-012

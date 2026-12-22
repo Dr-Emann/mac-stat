@@ -57,6 +57,10 @@ Design: `attribute-catalogue-design.md`.
 - [x] **CAT-TYPE-011**: `Timespec` values shall be ordered by seconds and then by nanoseconds.
 - [x] **CAT-TYPE-012**: The default value of every flag type, `CapabilitySet`, `VolumeCapabilities`, and `SupportedAttributes` shall have no bit set.
 - [x] **CAT-TYPE-013**: The structures and flag types the catalogue defines as attribute values shall be public in the library's `types` module and not at its top level.
+- [x] **CAT-TYPE-014**: `Timespec` shall convert to `SystemTime` through `From`, giving the point `seconds` plus `nanoseconds` from the Unix epoch, for any `nanoseconds`, including negative values and values of a second or more.
+- [x] **CAT-TYPE-015**: If the whole seconds of a `Timespec`'s sum fall outside the range of an `i64`, then its conversion to `SystemTime` shall use the nearest `i64` number of seconds, and shall not panic.
+- [x] **CAT-TYPE-016**: `SystemTime` shall convert to `Timespec` through `From`, giving the same point in time with `nanoseconds` from 0 to 999,999,999, including for times before the Unix epoch.
+- [x] **CAT-TYPE-017**: The public documentation of `Timespec` shall state that it stands for the sum of its fields, and that values with `nanoseconds` outside 0 to 999,999,999 do not order by the time they stand for.
 
 ## Flags
 

@@ -1,4 +1,5 @@
 use std::fmt;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
@@ -6,8 +7,26 @@ use super::attribute::{Attribute, Section};
 use super::flags::{FormatCapabilities, InterfaceCapabilities};
 use super::value::sized_values;
 
-/// A point in time, as an offset from the Unix epoch.
-// @spec CAT-TYPE-011
+/// A point in time: the sum of `seconds` and `nanoseconds`, counted from the Unix epoch.
+///
+/// Converts to and from [`SystemTime`].
+///
+/// Values are ordered by `seconds` and then by `nanoseconds`.
+/// This is the order of the times they stand for only if `nanoseconds` is from 0 to 999,999,999,
+/// as it is after converting from a [`SystemTime`].
+///
+/// # Examples
+///
+/// ```
+/// use std::time::{Duration, SystemTime, UNIX_EPOCH};
+///
+/// use mac_stat::types::Timespec;
+///
+/// let time = Timespec::from(UNIX_EPOCH - Duration::from_millis(500));
+/// assert_eq!(time, Timespec { seconds: -1, nanoseconds: 500_000_000 });
+/// assert!(SystemTime::from(time) < SystemTime::now());
+/// ```
+// @spec CAT-TYPE-011, CAT-TYPE-017
 #[derive(
     Debug,
     Clone,
@@ -27,7 +46,65 @@ pub struct Timespec {
     /// Whole seconds since the epoch, negative for earlier times.
     pub seconds: i64,
     /// Nanoseconds to add to `seconds`.
+    ///
+    /// May be negative, or a second or more.
     pub nanoseconds: i64,
+}
+
+impl Timespec {
+    /// Returns the same time with `nanoseconds` from 0 to 999,999,999, or `seconds` at its limit if
+    /// the time is beyond it.
+    const fn normalized(self) -> Self {
+        const SECOND: i64 = 1_000_000_000;
+        let Self {
+            seconds,
+            nanoseconds,
+        } = self;
+        Self {
+            seconds: seconds.saturating_add(nanoseconds.div_euclid(SECOND)),
+            nanoseconds: nanoseconds.rem_euclid(SECOND),
+        }
+    }
+}
+
+// @spec CAT-TYPE-014, CAT-TYPE-015
+impl From<Timespec> for SystemTime {
+    /// Converts exactly, except that a time more than `i64::MAX` seconds from the epoch keeps its
+    /// seconds at that limit.
+    fn from(time: Timespec) -> Self {
+        let Timespec {
+            seconds,
+            nanoseconds,
+        } = time.normalized();
+        let whole = Duration::from_secs(seconds.unsigned_abs());
+        let whole = if seconds < 0 {
+            UNIX_EPOCH - whole
+        } else {
+            UNIX_EPOCH + whole
+        };
+        whole + Duration::from_nanos(nanoseconds.unsigned_abs())
+    }
+}
+
+// @spec CAT-TYPE-016
+impl From<SystemTime> for Timespec {
+    /// Converts exactly, with `nanoseconds` from 0 to 999,999,999.
+    fn from(time: SystemTime) -> Self {
+        match time.duration_since(UNIX_EPOCH) {
+            Ok(after) => Self {
+                seconds: 0_i64.saturating_add_unsigned(after.as_secs()),
+                nanoseconds: i64::from(after.subsec_nanos()),
+            },
+            Err(error) => {
+                let before = error.duration();
+                Self {
+                    seconds: 0_i64.saturating_sub_unsigned(before.as_secs()),
+                    nanoseconds: -i64::from(before.subsec_nanos()),
+                }
+                .normalized()
+            }
+        }
+    }
 }
 
 /// An identifier for a mounted filesystem.

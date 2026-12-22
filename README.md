@@ -93,16 +93,20 @@ fn main() -> std::io::Result<()> {
 `Changes` collects attributes and sets them in one call:
 
 ```rust,no_run
+use std::time::SystemTime;
+
 use mac_stat::Changes;
-use mac_stat::types::{FileFlags, Timespec};
+use mac_stat::types::FileFlags;
 
 fn main() -> std::io::Result<()> {
-    let time = Timespec { seconds: 1_000_000_000, nanoseconds: 0 };
-    let changes = Changes::new().modified_time(time).flags(FileFlags::UF_HIDDEN);
+    let now = SystemTime::now();
+    let changes = Changes::new().modified_time(now.into()).flags(FileFlags::UF_HIDDEN);
     changes.apply("notes.txt")?;
     Ok(())
 }
 ```
+
+Times are read and set as `Timespec`, which converts to and from `SystemTime`.
 
 ## Examples
 
