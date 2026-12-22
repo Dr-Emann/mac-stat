@@ -270,6 +270,9 @@ macro_rules! catalogue {
             /// Corresponds to `ATTR_CMNEXT_LINKID`.
             /// Unlike [`file_id`](crate::common::file_id), it differs between hard links to the
             /// same file.
+            ///
+            /// Where the filesystem has no such numbers, such as `/dev`, this is the same as the file
+            /// ID if that is requested as well, and zero if not.
             link_id: ATTR_CMNEXT_LINKID => u64 [bulk];
             /// The object's full path without firmlinks, which join the system and data volumes.
             ///

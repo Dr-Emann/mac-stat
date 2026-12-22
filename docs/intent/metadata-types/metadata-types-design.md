@@ -84,11 +84,14 @@ Everything else about the layout is computed in the library.
 ```rust
 fn is_large<D>(entry: Metadata<'_, D>) -> bool
 where
-    D: Declares<file::data_length>,
+    D: DescribesObjects + Declares<file::data_length>,
 {
     entry.file().and_then(|file| file.data_length()).is_some_and(|length| length > 1 << 30)
 }
 ```
+
+The bound `DescribesObjects` is needed because the compiler cannot infer it from the attribute's section.
+Its counterpart for volumes is `DescribesVolumes`, and `BulkReadable` covers types that can be used for bulk reads.
 
 The other generated implementations are hidden from the documentation.
 
@@ -103,7 +106,7 @@ A buffer is described by one generic type, private to the library:
 | common | Known at compile time | The error code, for types that describe objects, then the common attributes |
 | tail | The rest | The remaining sections, then variable-length data |
 
-Every field can be read at any address that is a multiple of 4.
+Every field can be read at any address, so the buffer does not have to be aligned.
 
 The set requested from the kernel is the set declared, plus the object type and error code for types that describe objects, and `ATTR_VOL_INFO` for types that describe volumes.
 The object type and error code take space whether or not the caller declared them, and callers can read the object type only if they declared it.
@@ -119,7 +122,7 @@ The extended section follows it, so its position is one of two constants.
 `Metadata` is built only by the library, from the bytes of one entry and whether they came from a single or a bulk read.
 Building it establishes everything the accessors rely on:
 
-1. The bytes are aligned to 4, their number equals the entry's own length field, and they reach at least the end of the common section.
+1. The number of bytes equals the entry's own length field, and the bytes reach at least the end of the common section.
 2. If the object type of an object was not returned, no directory, file, or extended attribute was returned either.
    This is the state of a bulk entry the kernel could not read.
 3. If Finder information was requested in a single read but not returned, the attributes after it are removed from the returned set.
@@ -176,7 +179,7 @@ A reference that fails the check gives `None`, so a corrupt one can never return
 | `volume()` | `Volume<'_, D>` | — |
 
 `directory()`, `file()`, and `extended()` exist only for types that describe objects, and `volume()` only for types that describe volumes.
-Calling one on the wrong kind of type fails to compile with a message saying which kind it is.
+Calling one on the wrong kind of type fails to compile with a message saying what the type does not describe.
 
 A type that declares no attributes in a section can still call its method, so `file()` and `directory()` also answer what kind of object an entry is.
 
@@ -185,7 +188,7 @@ Locating a section happens once, when the view is created.
 
 ### Where the types are
 
-`Metadata` and `Declares` are at the library's top level, beside the macro.
+`Metadata` is at the library's top level, beside the macro and the traits a caller can require: `Declares`, `DescribesObjects`, `DescribesVolumes`, and `BulkReadable`.
 The four views are in a `views` module.
 
 `Metadata` and the views are `Copy`, whatever the type parameter implements.

@@ -1,0 +1,132 @@
+//! Checks entries altered to be ones the kernel rarely or never returns.
+
+use mac_stat::__private::{ReadKind, error_code};
+use mac_stat::{Attribute, common, metadata};
+
+use crate::kernel::{Entry, directory, single};
+
+metadata! {
+    struct Listed {
+        common { name, file_id, finder_info, owner_id }
+        directory { entry_count }
+        file { data_length }
+        extended { clone_id }
+    }
+}
+
+const LENGTH: usize = 0;
+const RETURNED_COMMON: usize = 4;
+const RETURNED_FILE: usize = 16;
+const RETURNED_EXTENDED: usize = 20;
+const ERROR: usize = 24;
+const NAME: usize = 28;
+/// The name, object type, Finder information, owner, and file ID follow the error code, and the
+/// file's length and clone ID come last.
+const SLOTS_END: usize = NAME + 8 + 4 + 32 + 4 + 8 + 8 + 8;
+const ATTR_CMN_ERROR: u32 = 0x2000_0000;
+
+fn file(name: &str) -> Entry {
+    single::<Listed>(&directory(name).join("file.txt"))
+}
+
+fn remove(entry: &mut Entry, at: usize, bit: u32) {
+    entry.set_word(at, entry.word(at) & !bit);
+}
+
+/// Makes the entry look like one the kernel could not read.
+fn make_unreadable(entry: &mut Entry) {
+    entry.read = ReadKind::Bulk;
+    entry.set_word(RETURNED_COMMON, common::name::BIT | ATTR_CMN_ERROR);
+    entry.set_word(RETURNED_FILE, 0);
+    entry.set_word(RETURNED_EXTENDED, 0);
+    entry.set_word(ERROR, 13);
+}
+
+// @spec META-CHECK-001, META-CHECK-005
+#[test]
+fn entries_of_the_wrong_length_are_rejected() {
+    for length in [0, 3, 23, NAME, SLOTS_END - 4] {
+        let mut entry = file("length");
+        entry.bytes.truncate(length);
+        if length >= 4 {
+            entry.set_word(LENGTH, length as u32);
+        }
+        assert!(entry.check::<Listed>().is_err(), "{length}");
+    }
+    let mut entry = file("length");
+    entry.set_word(LENGTH, entry.word(LENGTH) + 4);
+    assert!(entry.check::<Listed>().is_err());
+}
+
+// @spec META-CHECK-002, META-GET-008
+#[test]
+fn an_unreadable_entry_has_only_its_name_and_error() {
+    let mut entry = file("unreadable");
+    make_unreadable(&mut entry);
+    {
+        let entry = entry.check::<Listed>().unwrap();
+        assert_eq!(entry.name(), Some(c"file.txt"));
+        assert_eq!(error_code(entry), Some(13));
+        assert_eq!(entry.file_id(), None);
+        assert!(entry.file().is_none() && entry.directory().is_none());
+        assert_eq!(entry.extended().clone_id(), None);
+    }
+
+    entry.set_word(RETURNED_EXTENDED, 1);
+    assert!(entry.check::<Listed>().is_err());
+}
+
+// @spec META-CHECK-003, META-CHECK-004
+#[test]
+fn missing_finder_information_hides_later_values_only_in_single_reads() {
+    let mut entry = file("finder");
+    remove(&mut entry, RETURNED_COMMON, common::finder_info::BIT);
+    {
+        let entry = entry.check::<Listed>().unwrap();
+        assert_eq!(entry.name(), Some(c"file.txt"));
+        assert_eq!(entry.finder_info(), None);
+        assert_eq!((entry.owner_id(), entry.file_id()), (None, None));
+        assert_eq!(entry.file().unwrap().data_length(), None);
+        assert_eq!(entry.extended().clone_id(), None);
+    }
+
+    let mut entry = file("finder");
+    entry.read = ReadKind::Bulk;
+    remove(&mut entry, RETURNED_COMMON, common::finder_info::BIT);
+    let entry = entry.check::<Listed>().unwrap();
+    assert_eq!(entry.finder_info(), None);
+    assert!(entry.owner_id().is_some() && entry.file_id().is_some());
+    assert_eq!(entry.file().unwrap().data_length(), Some(5));
+    assert!(entry.extended().clone_id().is_some());
+}
+
+// @spec META-GET-002, META-GET-007
+#[test]
+fn references_to_slots_or_past_the_end_are_not_followed() {
+    let end = file("references").bytes.len();
+    for target in [0, NAME, SLOTS_END - 4, end] {
+        let mut entry = file("references");
+        // Every byte is NUL-terminated on its own, so only its position can be rejected.
+        entry.bytes[SLOTS_END - 4] = 0;
+        entry.set_word(NAME, (target as i32 - NAME as i32) as u32);
+        entry.set_word(NAME + 4, 1);
+        assert_eq!(entry.check::<Listed>().unwrap().name(), None, "{target}");
+    }
+
+    let mut entry = file("references");
+    make_unreadable(&mut entry);
+    entry.set_word(NAME, 8);
+    entry.bytes[NAME + 8] = 0;
+    entry.set_word(NAME + 4, 1);
+    assert_eq!(entry.check::<Listed>().unwrap().name(), None);
+}
+
+// @spec META-CHECK-006
+#[test]
+fn a_gap_before_the_variable_length_data_is_accepted() {
+    let mut entry = file("gap");
+    entry.bytes.splice(SLOTS_END..SLOTS_END, [0xff; 8]);
+    entry.set_word(LENGTH, entry.word(LENGTH) + 8);
+    entry.set_word(NAME, entry.word(NAME) + 8);
+    assert_eq!(entry.check::<Listed>().unwrap().name(), Some(c"file.txt"));
+}

@@ -3,6 +3,7 @@
 #![warn(missing_docs, unnameable_types, unreachable_pub)]
 
 mod catalogue;
+mod metadata;
 
 // @spec CAT-TYPE-010
 pub use catalogue::attribute::{AllowedForVolumes, AllowedInBulk, Attribute, Section, Settable};

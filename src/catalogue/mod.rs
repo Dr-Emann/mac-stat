@@ -1,6 +1,8 @@
 //! The single description of every attribute the library supports.
 
 pub(crate) mod attribute;
+#[cfg(doctest)]
+mod compile_fail;
 pub(crate) mod constants;
 pub(crate) mod flags;
 pub(crate) mod rows;

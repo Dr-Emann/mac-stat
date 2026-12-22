@@ -1,0 +1,69 @@
+//! Reads mounted volumes.
+
+use std::ffi::{CStr, CString};
+use std::mem::MaybeUninit;
+use std::path::Path;
+
+use mac_stat::metadata;
+
+use crate::kernel::single;
+
+metadata! {
+    struct Volume {
+        volume {
+            owner, file_system_type_name, uuid, mounted_device, mount_flags, name, mount_point,
+            size, file_system_type,
+        }
+        common { device_id, file_system_id }
+    }
+}
+
+metadata! { struct VolumeName { volume { name } } }
+
+fn statfs(path: &str) -> libc::statfs {
+    let path = CString::new(path).unwrap();
+    let mut stat = MaybeUninit::uninit();
+    assert_eq!(unsafe { libc::statfs(path.as_ptr(), stat.as_mut_ptr()) }, 0);
+    unsafe { stat.assume_init() }
+}
+
+// @spec META-LAYOUT-002, META-VIEW-003
+#[test]
+fn values_match_statfs() {
+    for path in ["/", "/dev", "/System/Volumes/Data"] {
+        let stat = statfs(path);
+        let mut entry = single::<Volume>(Path::new(path));
+        let entry = entry.check::<Volume>().unwrap();
+        let volume = entry.volume();
+        let string = |chars: &[libc::c_char]| unsafe { CStr::from_ptr(chars.as_ptr()) }.to_owned();
+        assert_eq!(volume.file_system_type(), Some(stat.f_type));
+        assert_eq!(
+            volume.size(),
+            Some((stat.f_blocks * u64::from(stat.f_bsize)) as i64)
+        );
+        assert_eq!(
+            volume.mount_point(),
+            Some(string(&stat.f_mntonname).as_c_str())
+        );
+        assert_eq!(
+            volume.mounted_device(),
+            Some(string(&stat.f_mntfromname).as_c_str())
+        );
+        assert_eq!(
+            volume.file_system_type_name(),
+            Some(string(&stat.f_fstypename).as_c_str())
+        );
+        assert_eq!(volume.owner(), Some(stat.f_owner));
+        assert_eq!(
+            entry.file_system_id().unwrap().parts[0],
+            entry.device_id().unwrap()
+        );
+    }
+}
+
+// @spec META-GET-001
+#[test]
+fn a_volume_without_a_name_can_be_read() {
+    let mut entry = single::<VolumeName>(Path::new("/dev"));
+    assert_eq!(entry.check::<VolumeName>().unwrap().volume().name(), None);
+}

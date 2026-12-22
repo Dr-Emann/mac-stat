@@ -19,7 +19,7 @@ An "object declaration" is a type declared with `metadata!` that has no `volume`
 - [ ] **META-DECL-008**: If a type is used for a bulk read and does not declare `common::name`, then compilation shall fail with a message that names `name`.
 - [ ] **META-DECL-009**: When a `metadata!` declaration lists a deprecated attribute, compilation shall produce exactly one deprecation warning for that attribute at the declaration.
 - [ ] **META-DECL-010**: `metadata!` shall work in a crate that depends on this library and on none of its dependencies.
-- [ ] **META-DECL-011**: `Declares<A>` shall be public and implemented for exactly the attributes a type declares, so that a function generic over `D: Declares<A>` can call the accessor of `A` on `Metadata<'_, D>` or on the view for `A`'s section.
+- [ ] **META-DECL-011**: `Declares<A>` shall be public and implemented for exactly the attributes a type declares, and `DescribesObjects` and `DescribesVolumes` shall be public and implemented for object declarations and volume declarations respectively, so that a function generic over a type with these bounds can call the accessor of `A` on `Metadata<'_, D>` or on the view for `A`'s section.
 
 ## Layout
 
@@ -30,7 +30,7 @@ An "object declaration" is a type declared with `metadata!` that has no `volume`
 
 ## Checking a buffer
 
-- [ ] **META-CHECK-001**: If an entry's bytes are not aligned to 4, differ in number from the entry's length field, or end before the last common slot, then building a `Metadata` from them shall yield the mismatch error.
+- [ ] **META-CHECK-001**: If an entry's bytes differ in number from the entry's length field, or end before the last common slot, then building a `Metadata` from them shall yield the mismatch error.
 - [ ] **META-CHECK-002**: If an entry of an object declaration was returned without its object type but with a directory, file, or extended attribute, then building a `Metadata` from it shall yield the mismatch error.
 - [ ] **META-CHECK-003**: When an entry from a single read was requested with `finder_info` and returned without it, every accessor for an attribute that follows `finder_info` in the kernel's order shall return `None`, and accessors for earlier attributes shall be unaffected.
 - [ ] **META-CHECK-004**: When an entry from a bulk read was requested with `finder_info` and returned without it, the accessors for other attributes shall be unaffected.
@@ -43,6 +43,7 @@ An "object declaration" is a type declared with `metadata!` that has no `volume`
 - [ ] **META-GET-001**: Each accessor shall return `None` when its attribute is not in the entry's returned set or is one META-CHECK-003 excludes, and otherwise the value in the attribute's slot, decoded as the catalogue defines (CAT-VALUE-001 to CAT-VALUE-006).
 - [ ] **META-GET-002**: If a reference in an entry describes bytes that are not wholly after the entry's last slot and within the entry, then the accessor for its attribute shall return `None`.
 - [ ] **META-GET-007**: Where META-GET-002 applies to an entry returned without its object type, the entry's last slot shall be its last common slot.
+- [ ] **META-GET-008**: The library shall make available to its reading component the error code the kernel returned for an entry of an object declaration.
 - [ ] **META-GET-003**: If code calls the accessor of an attribute its type does not declare, then compilation shall fail with a message that names the type and the attribute.
 - [ ] **META-GET-004**: A string or byte slice returned by an accessor shall remain usable after the `Metadata` or view it was read through is dropped, for as long as the buffer is borrowed.
 - [ ] **META-GET-005**: Each accessor shall carry the documentation and any deprecation of its attribute's row in the catalogue.
@@ -54,7 +55,7 @@ An "object declaration" is a type declared with `metadata!` that has no `volume`
 - [ ] **META-VIEW-002**: `file()` shall return a view when the entry's object type was returned and is not `VDIR`, and otherwise `None`.
 - [ ] **META-VIEW-003**: `extended()` on an object declaration, and `volume()` on a volume declaration, shall always return a view.
 - [ ] **META-VIEW-004**: `directory()`, `file()`, and `extended()` shall be callable on every object declaration, including one that declares no attribute in that section.
-- [ ] **META-VIEW-005**: If code calls `directory()`, `file()`, or `extended()` on a volume declaration, or `volume()` on an object declaration, then compilation shall fail with a message that names the type and says which kind it is.
+- [ ] **META-VIEW-005**: If code calls `directory()`, `file()`, or `extended()` on a volume declaration, or `volume()` on an object declaration, then compilation shall fail with a message that names the type and says what it does not describe.
 - [ ] **META-VIEW-006**: The views `Directory`, `File`, `Extended`, and `Volume` shall be public in the library's `views` module and not at its top level.
 
 ## Debug output
