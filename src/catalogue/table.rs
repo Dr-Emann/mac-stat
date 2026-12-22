@@ -7,14 +7,9 @@
 ///
 /// The order of the rows decides where values are read from, and is not always the order of the
 /// constants' bits.
-// @spec CAT-TABLE-001, CAT-TABLE-002, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-006, CAT-TABLE-007
-// @spec CAT-TABLE-008, CAT-TABLE-009, CAT-TABLE-010, CAT-DEPR-002, CAT-DEPR-004
-//
-// Rust re-exports a macro to other crates only if it has `#[macro_export]`, which also places it
-// at the crate root. Use it through the `catalogue` re-exports instead.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __catalogue {
+// @spec CAT-TABLE-001, CAT-TABLE-002, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-006, CAT-TABLE-009
+// @spec CAT-TABLE-010, CAT-DEPR-002
+macro_rules! catalogue {
     ($($callback:ident)::+ ! { $($tokens:tt)* }) => { $($callback)::+! { { $($tokens)* }
         common {
             /// The object's name, without its path.
@@ -442,4 +437,4 @@ macro_rules! __catalogue {
     } };
 }
 
-pub use __catalogue as catalogue;
+pub(crate) use catalogue;

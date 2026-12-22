@@ -166,7 +166,7 @@ The text is the library's own, based on `getattrlist(2)` and `setattrlist(2)` ra
 
 A row can be marked with Rust's `#[deprecated]` attribute and a note.
 The mark travels with the row's documentation to the marker, accessor, and setter, so a caller is warned both where they declare the attribute and where they use it.
-Callers who do not name a deprecated attribute see no warning, although the code generated for them includes every row.
+Callers who do not name a deprecated attribute see no warning.
 
 An attribute is marked when Apple deprecates it or this library intends to remove it.
 It keeps working until it is removed.
@@ -304,11 +304,14 @@ Declaring an attribute where it is not allowed therefore fails to compile, with 
 
 ### Table macro
 
-The table is a hidden exported macro that passes all its rows to another macro given by name, along with tokens that macro needs.
-The library uses it to define the attribute markers and section views.
-The declaration macros use it to generate per-section structs containing every row in kernel order, whichever attributes the caller requested.
+The table is a macro, private to the library, that passes all its rows to another macro given by name, along with tokens that macro needs.
+The library uses it to define the attribute markers, the accessors, and the attribute lists.
 
-The hidden macro has to be exported because it expands in the caller's crate, but it is not part of the public API.
+### Attribute lists
+
+For each section the catalogue has a list of its attributes in kernel order, usable in constant evaluation.
+An entry gives the attribute's name, bit, slot size, whether the slot holds a value or a reference, and whether the attribute can be set.
+Positions and sizes within a buffer are computed from these lists.
 
 ## Attributes left out
 
@@ -338,7 +341,7 @@ Documentation, the constants defined here because `libc` lacks them, and which a
 
 | Decision | Chosen | Alternatives Considered | Rationale |
 |----------|--------|------------------------|-----------|
-| Where facts live | One table macro | Trait implementations written by hand; a build script; a procedural macro | The caller's macro needs every row in order, which traits cannot list. A build script or procedural macro adds build cost and a second place to look. |
+| Where facts live | One table macro | Trait implementations written by hand; a build script; a procedural macro | Offsets depend on every row in order, which traits cannot list. A build script or procedural macro adds build cost and a second place to look. |
 | Source of accessor documentation | Doc comments on the row | Written on each marker, accessor, and setter; a link to the man page | One text cannot disagree with itself, and it shows in an editor where the caller is typing. |
 | Deprecated attributes | Rust's `#[deprecated]` on the row | A note in the documentation only; removing the attribute at once | The compiler warns only the callers affected and names the replacement, and existing code keeps compiling. |
 | Source of order | Row position | A number per attribute; sorting by bit | A number can disagree with the row. Bit order is wrong for volumes. |

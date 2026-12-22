@@ -3,6 +3,7 @@
 pub(crate) mod attribute;
 pub(crate) mod constants;
 pub(crate) mod flags;
+pub(crate) mod rows;
 pub(crate) mod table;
 pub(crate) mod types;
 pub(crate) mod value;
@@ -42,6 +43,7 @@ macro_rules! section {
         $crate::Section::Volume
     };
 }
+use section;
 
 // @spec CAT-MARK-001, CAT-MARK-002, CAT-MARK-007, CAT-DEPR-001, CAT-DEPR-003
 macro_rules! define_markers {

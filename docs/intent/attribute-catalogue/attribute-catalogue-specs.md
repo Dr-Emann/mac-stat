@@ -13,10 +13,9 @@ Design: `attribute-catalogue-design.md`.
 - [x] **CAT-TABLE-004**: The stored type of each attribute shall have the size of the slot the kernel gives that attribute in a buffer returned for a request that includes `ATTR_CMN_RETURNED_ATTRS` and `FSOPT_PACK_INVAL_ATTRS`.
 - [x] **CAT-TABLE-005**: The catalogue shall define a constant for `ATTR_VOL_INFO`, the bit macOS requires in every volume request, and shall not include it in the table, because it has no value to read.
 - [x] **CAT-TABLE-006**: When the table macro is invoked with the path of another macro and a group of tokens, it shall invoke that macro once with those tokens and every row of the table in table order.
-- [x] **CAT-TABLE-007**: The table macro shall expand successfully in a crate that depends on this library and does not depend on `libc`.
-- [x] **CAT-TABLE-008**: The table macro shall be hidden from the public documentation.
 - [x] **CAT-TABLE-009**: Each row of the table shall carry documentation that states what the attribute's value means, its unit where it has one, the system constant it corresponds to, and every restriction the design's § The table notes for it.
 - [x] **CAT-TABLE-010**: The table macro shall pass each row's documentation, with the row, to the macro it invokes.
+- [x] **CAT-TABLE-011**: The catalogue shall provide, for each section, a list usable in constant evaluation that gives, for every attribute of the section in table order, its name, its bit, the size of its stored type, whether its slot holds a value or a reference to variable-length data, and whether it can be set.
 
 ## Attribute markers
 
@@ -33,7 +32,6 @@ Design: `attribute-catalogue-design.md`.
 - [x] **CAT-DEPR-001**: Where a row of the table is marked deprecated, the attribute's marker type shall be deprecated with the row's note.
 - [x] **CAT-DEPR-002**: Where a row of the table is marked deprecated, the table macro shall pass the mark and its note, with the row, to the macro it invokes.
 - [x] **CAT-DEPR-003**: Where a row of the table is marked deprecated, the catalogue shall treat the attribute in every other respect as it treats one that is not deprecated.
-- [x] **CAT-DEPR-004**: When a crate invokes the table macro without naming a deprecated attribute's marker type, compilation of that crate shall produce no deprecation warning.
 
 ## Reading a value from its slot
 

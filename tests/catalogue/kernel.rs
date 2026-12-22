@@ -7,13 +7,18 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use mac_stat::__private::ATTR_VOL_INFO;
+use mac_stat::__private::{ATTR_VOL_INFO, Access, Row, Slot, rows};
 use mac_stat::types::ObjectType;
 use mac_stat::{Attribute, Section, common};
 use zerocopy::FromBytes;
 
-use crate::table::{Row, Slot, rows};
-
+const SECTIONS: [Section; 5] = [
+    Section::Common,
+    Section::Directory,
+    Section::File,
+    Section::Extended,
+    Section::Volume,
+];
 const HEADER: usize = 24;
 const RETURNED_ATTRS: u32 = 0x8000_0000;
 const PACK_INVAL_ATTRS: u32 = 0x8;
@@ -76,7 +81,7 @@ fn read(path: &Path, section: Section, bits: u32) -> Vec<u8> {
 fn value<'a>(row: &Row, bytes: &'a [u8], at: usize) -> Option<&'a [u8]> {
     let slot = bytes.get(at..at + row.size)?;
     match row.slot {
-        Slot::Fixed => Some(slot),
+        Slot::Value => Some(slot),
         Slot::Reference => {
             let offset = i32::from_ne_bytes(slot[..4].try_into().unwrap());
             let length = u32::from_ne_bytes(slot[4..].try_into().unwrap()) as usize;
@@ -195,19 +200,21 @@ fn paths_for(section: Section, objects: &Objects) -> Vec<PathBuf> {
     }
 }
 
-// @spec CAT-TABLE-004
+// @spec CAT-TABLE-004, CAT-TABLE-011
 #[test]
 fn stored_types_have_the_size_of_the_kernels_slots() {
     let objects = objects("slot-sizes");
-    for row in rows() {
-        for path in paths_for(row.section, &objects) {
-            let bytes = read(&path, row.section, row.bit);
-            let size = match row.slot {
-                Slot::Fixed => bytes.len(),
-                // Variable-length data starts where the only slot ends.
-                Slot::Reference => i32::from_ne_bytes(bytes[..4].try_into().unwrap()) as usize,
-            };
-            assert_eq!(size, row.size, "{} of {}", row.constant, path.display());
+    for section in SECTIONS {
+        for path in paths_for(section, &objects) {
+            for row in rows(section) {
+                let bytes = read(&path, section, row.bit);
+                let size = match row.slot {
+                    Slot::Value => bytes.len(),
+                    // Variable-length data starts where the only slot ends.
+                    Slot::Reference => i32::from_ne_bytes(bytes[..4].try_into().unwrap()) as usize,
+                };
+                assert_eq!(size, row.size, "{} of {}", row.name, path.display());
+            }
         }
     }
 }
@@ -216,9 +223,8 @@ fn stored_types_have_the_size_of_the_kernels_slots() {
 #[test]
 fn rows_are_in_the_order_the_kernel_packs_them() {
     let objects = objects("order");
-    let rows = rows();
-    for section in rows.chunk_by(|a, b| a.section == b.section) {
-        for path in paths_for(section[0].section, &objects) {
+    for section in SECTIONS {
+        for path in paths_for(section, &objects) {
             // Free space and similar values can change between two reads.
             let mut mismatched = None;
             for _ in 0..50 {
@@ -234,15 +240,14 @@ fn rows_are_in_the_order_the_kernel_packs_them() {
 
 /// Returns the first row whose value, read alone, is not at the table's position when the whole
 /// section is read together.
-fn first_mismatch(section: &[Row], path: &Path) -> Option<&'static str> {
-    let kind = section[0].section;
-    let all = section.iter().fold(0, |bits, row| bits | row.bit);
-    let together = read(path, kind, all);
+fn first_mismatch(section: Section, path: &Path) -> Option<&'static str> {
+    let all = rows(section).iter().fold(0, |bits, row| bits | row.bit);
+    let together = read(path, section, all);
     let mut at = 0;
-    for row in section {
-        let alone = read(path, kind, row.bit);
+    for row in rows(section) {
+        let alone = read(path, section, row.bit);
         if value(row, &together, at) != value(row, &alone, 0) {
-            return Some(row.constant);
+            return Some(row.name);
         }
         at += row.size;
     }
@@ -273,22 +278,18 @@ fn object_types_match_real_objects() {
 #[test]
 fn settable_values_read_from_a_file_can_be_set_as_bytes() {
     let objects = objects("settable");
-    for row in rows() {
-        if !row.settable {
-            continue;
+    for row in rows(Section::Common) {
+        match row.access {
+            Access::Settable => {}
+            Access::ReadOnly => continue,
         }
-        let before = read(&objects.file, row.section, row.bit);
-        assert_eq!(
-            set(&objects.file, row.bit, &before),
-            Ok(()),
-            "{}",
-            row.constant
-        );
+        let before = read(&objects.file, Section::Common, row.bit);
+        assert_eq!(set(&objects.file, row.bit, &before), Ok(()), "{}", row.name);
         if row.name == "changed_time" {
             continue;
         }
-        let after = read(&objects.file, row.section, row.bit);
-        assert_eq!(before, after, "{}", row.constant);
+        let after = read(&objects.file, Section::Common, row.bit);
+        assert_eq!(before, after, "{}", row.name);
     }
 }
 

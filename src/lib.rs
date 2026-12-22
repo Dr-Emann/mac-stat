@@ -24,6 +24,6 @@ pub mod types {
 #[doc(hidden)]
 pub mod __private {
     pub use crate::catalogue::constants::ATTR_VOL_INFO;
-    pub use crate::catalogue::table::catalogue;
+    pub use crate::catalogue::rows::{Access, Row, Slot, rows};
     pub use crate::catalogue::value::{AttributeReference, Value};
 }
