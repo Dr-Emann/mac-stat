@@ -1,0 +1,270 @@
+---
+parent: high-level-design
+prefix: META
+---
+
+# Metadata Types
+
+## Context and Design Philosophy
+
+This component turns a list of attribute names into typed access to a buffer the kernel wrote.
+It owns the `metadata!` macro, the layout computed from a declaration, the check that a buffer has that layout, the accessors, and `Debug` output.
+
+It makes no system calls.
+The reading component does that, and uses this one to choose what to request and to check what comes back.
+
+A wrong offset would silently return another attribute's value, so offsets are never written by hand.
+They are computed from the catalogue, and every buffer is checked against them before any accessor can use it.
+The component contains no `unsafe` code, so even a mistake here cannot read outside the entry.
+
+## Declaring a type
+
+```rust
+mac_stat::metadata! {
+    /// What the indexer needs to know about each file.
+    pub struct Entry {
+        common { name, modified_time, file_id }
+        file { data_length }
+        extended { clone_id }
+    }
+}
+
+mac_stat::metadata! {
+    struct Disk {
+        common { device_id, created_time }
+        volume { name, space_available }
+    }
+}
+```
+
+One macro declares both kinds of type.
+A type with a `volume` section describes volumes, and its common attributes are those of the volume's root directory; any other type describes objects, meaning files, directories, and everything else with a path.
+
+The sections are `common`, `directory`, `file`, `extended`, and `volume`.
+Sections, and attributes within them, may be listed in any order.
+Attributes and documentation written on the declaration are kept on the generated type.
+
+The generated type is an empty enum that is never constructed.
+It exists to be a type parameter, as in `Metadata<'_, Entry>`.
+
+### Rejected declarations
+
+Each of these fails to compile:
+
+| Declaration | Message |
+|-------------|---------|
+| An attribute the section does not have | The compiler's own, naming the attribute |
+| An attribute listed twice | Conflicting implementations, naming the attribute and the type |
+| `volume` together with `directory`, `file`, or `extended` attributes | "the attribute `data_length` cannot be read for a volume" |
+| `volume` together with a common attribute the kernel cannot supply for volumes | The same |
+
+A type can be used for bulk reads if every attribute it declares is allowed in them and it declares `name`, which macOS requires in every bulk request.
+A type that does not meet this is still valid, and is rejected only where it is used for a bulk read, with a message naming the attribute.
+
+A deprecated attribute causes one warning where it is declared and one at each use.
+
+### What the macro generates
+
+For the declaration, the macro implements traits that give:
+
+- the set of attributes declared, as one mask per section;
+- the type's name, for `Debug`;
+- a byte array type with the size of the common section;
+- which attributes are declared, one implementation of `Declares` per attribute;
+- whether the type describes objects or volumes;
+- a list of the attributes as types, which lets a bulk read require that every one is allowed in it.
+
+The size of the common section has to come from the macro, because stable Rust cannot use a generic parameter's constant as an array length.
+Everything else about the layout is computed in the library.
+
+### Functions over several types
+
+`Declares` is public, so a function can accept any type that has the attributes it needs:
+
+```rust
+fn is_large<D>(entry: Metadata<'_, D>) -> bool
+where
+    D: Declares<file::data_length>,
+{
+    entry.file().and_then(|file| file.data_length()).is_some_and(|length| length > 1 << 30)
+}
+```
+
+The other generated implementations are hidden from the documentation.
+
+## Layout
+
+A buffer is described by one generic type, private to the library:
+
+| Field | Size | Content |
+|-------|------|---------|
+| length | 4 | The entry's total length |
+| returned set | 20 | One mask each for common, volume, directory, file, and extended attributes |
+| common | Known at compile time | The error code, for types that describe objects, then the common attributes |
+| tail | The rest | The remaining sections, then variable-length data |
+
+Every field can be read at any address that is a multiple of 4.
+
+The set requested from the kernel is the set declared, plus the object type and error code for types that describe objects, and `ATTR_VOL_INFO` for types that describe volumes.
+The object type and error code take space whether or not the caller declared them, and callers can read the object type only if they declared it.
+
+Within a section, an attribute's offset is the sum of the slot sizes of the requested attributes before it in the catalogue's order.
+Slot sizes are all multiples of 4, so there is no padding to account for.
+
+The first section in the tail is the volume section, or the directory or file section according to the object type.
+The extended section follows it, so its position is one of two constants.
+
+## Checking a buffer
+
+`Metadata` is built only by the library, from the bytes of one entry and whether they came from a single or a bulk read.
+Building it establishes everything the accessors rely on:
+
+1. The bytes are aligned to 4, their number equals the entry's own length field, and they reach at least the end of the common section.
+2. If the object type of an object was not returned, no directory, file, or extended attribute was returned either.
+   This is the state of a bulk entry the kernel could not read.
+3. If Finder information was requested in a single read but not returned, the attributes after it are removed from the returned set.
+   The kernel then skips its slot, so their positions are unknown; in a bulk read it keeps the slot.
+4. The slots end where the layout says they do.
+   The kernel writes variable-length data immediately after the last slot, in the same order as the slots, so the first returned reference points to the end of the slots.
+   When no reference was returned, the entry's length is the end.
+   If the object type is unknown, the end must be the one for a directory or the one for any other object.
+
+After check 3 removes attributes, no reference may be left to show where the slots end.
+Check 4 is then skipped, and no accessor needs the answer.
+
+`Metadata` keeps the position found by check 4, so that accessors can tell slots from variable-length data.
+
+A buffer that fails a check is reported to the reading component as a mismatch.
+For check 4, the mismatch includes the expected and actual positions.
+
+Check 4 cannot see a slot the kernel skipped, because the kernel decides where the slots end before filling them.
+Check 3 covers the one known case.
+
+## Reading values
+
+### Accessors
+
+Every attribute has one accessor, named after it, generated from the catalogue.
+Common attributes are methods of `Metadata`; the rest are methods of the view for their section.
+
+An accessor:
+
+- compiles only if the type declares the attribute, and otherwise the message is "`Entry` does not declare the attribute `flags`";
+- returns `None` if the attribute's bit is not in the returned set;
+- otherwise reads the slot at a constant offset and converts it as the catalogue defines.
+
+Accessors take `self` by value and carry the documentation and any deprecation of the attribute's row.
+Strings and byte slices borrow from the buffer, not from the `Metadata` or view they were read through.
+
+### Strings and byte slices
+
+The slot of a name, path, or access control list does not hold the value.
+It holds a reference: how far away the value is, and how long it is.
+The values themselves are at the end of the entry, after all the slots:
+
+```text
+[header] [common slots] [file slots] [extended slots] ["notes.txt" ...]
+              |                                         ^
+              +---- name: 60 bytes from here, 10 long --+
+```
+
+Before following a reference, an accessor checks that the bytes it describes lie after the last slot and within the entry.
+A reference that fails the check gives `None`, so a corrupt one can never return the contents of a slot.
+
+### Section views
+
+| Method on `Metadata` | Returns | `None` when |
+|----------------------|---------|-------------|
+| `directory()` | `Option<Directory<'_, D>>` | The object is not a directory, or its type is unknown |
+| `file()` | `Option<File<'_, D>>` | The object is a directory, or its type is unknown |
+| `extended()` | `Extended<'_, D>` | — |
+| `volume()` | `Volume<'_, D>` | — |
+
+`directory()`, `file()`, and `extended()` exist only for types that describe objects, and `volume()` only for types that describe volumes.
+Calling one on the wrong kind of type fails to compile with a message saying which kind it is.
+
+A type that declares no attributes in a section can still call its method, so `file()` and `directory()` also answer what kind of object an entry is.
+
+A view holds the bytes from the start of its section, that section's returned mask, and where the variable-length data starts.
+Locating a section happens once, when the view is created.
+
+### Where the types are
+
+`Metadata` and `Declares` are at the library's top level, beside the macro.
+The four views are in a `views` module.
+
+`Metadata` and the views are `Copy`, whatever the type parameter implements.
+
+### Debug
+
+`Debug` shows the declaration's name and every declared attribute, in the catalogue's order:
+
+```text
+Entry {
+    name: Some("notes.txt"),
+    file_id: Some(296568467),
+    directory: None,
+    file: Some(File { data_length: Some(1024) }),
+    extended: Extended { clone_id: Some(296568467) },
+}
+```
+
+An attribute that was not returned shows as `None`.
+A section appears only if the type declares an attribute in it.
+Each view has the same output on its own.
+
+## How the reading component uses this one
+
+The reading component makes the system calls, and this one knows the layout, so a read passes between them:
+
+1. The reading component asks which attributes to request for the caller's type, and gets one mask per section.
+2. It calls the kernel with those masks and receives the bytes of an entry.
+3. It passes the bytes back, with whether they came from a single or a bulk read, and gets a checked `Metadata` or a mismatch.
+
+It also needs two things that are not part of that exchange:
+
+- Traits it can require of the caller's type, so that using a type for the wrong kind of read does not compile: one for types that describe objects, one for types that describe volumes, and one for types that can be used for bulk reads.
+- The error code of a bulk entry the kernel could not read.
+
+Only the traits are visible to callers, because they appear in the signatures of public functions.
+
+## Decisions & Alternatives
+
+| Decision | Chosen | Alternatives Considered | Rationale |
+|----------|--------|------------------------|-----------|
+| Telling volume types apart | By the presence of a `volume` section | A second macro; a keyword | The section already says it, and a type without volume attributes reads the same values through an ordinary read. |
+| Form of the generated type | Empty enum | Unit struct; a struct with the attributes as fields | It cannot be constructed, so it cannot be mistaken for the metadata. Fields would suggest values that are not there. |
+| Volume restrictions | Checked at the declaration | Checked where the type is read | The declaration can never be useful, so the error belongs there. |
+| Bulk restrictions | Checked at the bulk read | A keyword marking types for bulk use | The same type may be valid for single reads. |
+| Offsets | `const` functions over the catalogue's lists | `offset_of!` on generated structs | The compiled code is the same, and generated structs would need the whole catalogue exported to callers' crates. |
+| Attributes after a skipped slot | Removed from the returned set once | A flag checked by each accessor; an error for the whole entry | Accessors already check the returned set, so there is no further cost, and the attributes before the slot stay readable. |
+| Where a reference may point | Only after the last slot | Anywhere in the entry after the common slots | The wider range would let a corrupt reference return the contents of a slot. Keeping the position costs one word in `Metadata` and a comparison per string access. |
+| `name` in bulk reads | The type must declare it | Always request it for objects | A type used only for single reads would pay for a string it does not want. |
+| Object type in `Debug` and accessors | Only if declared | Always, since it is always requested | A type shows and offers what its author listed. `file()` and `directory()` answer the common question without it. |
+| Place of the views | A `views` module | The top level | Callers rarely name them, and the top level lists what callers start from. |
+
+## Open Questions & Future Decisions
+
+### Deferred
+
+1. How a caller sees the error code of a bulk entry the kernel could not read.
+   The reading component decides whether such an entry is an error from the iterator or a `Metadata` with little in it.
+
+## Relies on
+
+- Offsets and section sizes come from the attributes' order, bits, slot sizes, and slot kinds (`attribute-catalogue` § Attribute lists, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-011).
+  Unpinned.
+- Accessors and `Debug` are generated from the table, with each row's documentation and deprecation (`attribute-catalogue` § Table macro, CAT-TABLE-006, CAT-TABLE-010, CAT-DEPR-002).
+  Unpinned.
+- Slots are converted to values, and corrupt references rejected (`attribute-catalogue` § What an accessor returns, CAT-VALUE-001 to CAT-VALUE-006).
+  Unpinned.
+- Rejected declarations and bulk use follow the attributes' markers (`attribute-catalogue` § Attribute markers, CAT-MARK-001, CAT-MARK-004, CAT-MARK-005, CAT-MARK-006).
+  Unpinned.
+- The kernel's order of slots and variable-length data, its size for the fixed part, and its treatment of missing Finder information (Apple, XNU `bsd/vfs/vfs_attrlist.c`).
+  Unpinned.
+- Byte conversions for a type with an unsized tail (`zerocopy` crate, docs.rs).
+  Unpinned.
+
+## References
+
+- `high-level-design` § System Design, § Metadata is a view of the kernel buffer, § The macros are declarative and build no new names, § Buffer fields are private to the library, § Accessors follow the sections, § Volumes have their own types, § Object type decides which section is present, § The layout is checked at runtime
