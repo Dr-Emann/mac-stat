@@ -31,7 +31,7 @@ They need speed close to hand-written C without writing `unsafe` code or learnin
 - Reading a declared attribute costs no more than equivalent hand-written C.
 - Reading a directory in bulk makes no heap allocation per entry and copies no entry data after the kernel writes it.
 - Safe code cannot read uninitialized memory, read outside an entry, or get a value the kernel did not report as returned.
-- A buffer that does not match the expected layout produces an error, never a wrong value.
+- A buffer that does not match the expected layout produces an error or `None`, never a wrong value.
 - Declaring an unsupported combination of attributes is a compile error where the combination can be known at compile time.
 
 ## Non-Goals

@@ -9,7 +9,7 @@ prefix: CAT
 
 The attribute catalogue is the single description of every attribute the library supports.
 Request masks, buffer layouts, accessors, `Debug` output, and settable types are all generated from it, so a mistake here becomes a wrong value everywhere.
-For that reason each fact is stated once, and the facts are tested against the system header and the running kernel.
+For that reason each fact is stated once, and the facts are tested against the running kernel.
 
 The catalogue describes attributes.
 It does not know how a buffer is laid out as a whole, make system calls, or define the macros callers use.
@@ -222,8 +222,14 @@ Each flag keeps the system's full name, as in `FileFlags::UF_HIDDEN`.
 Prefixes carry meaning: `UF_IMMUTABLE` and `SF_IMMUTABLE` are different flags.
 
 Bits the library does not name are kept, both when reading and when setting, so a value read from one file and set on another is unchanged.
-`Debug` shows them in hexadecimal.
+`Debug` gives the type's name and its flags, with unnamed bits in hexadecimal, as in `FileFlags(UF_HIDDEN | 0x40000000)`; a value with no bits set shows `0x0`.
 Only constants with a single bit are named, once each: combined masks such as `UF_SETTABLE`, older aliases such as `S_IREAD`, and the file type in `S_IFMT` are left out.
+
+The kernel includes the file type in `access_mask`: a regular file with mode 644 has the value `0o100644`.
+Those bits are kept like any other unnamed bits, and the kernel ignores them when setting.
+`AccessMask::ACCESSPERMS` is a constant for `0o777`, so `mask & AccessMask::ACCESSPERMS` gives only the read, write, and execute permissions.
+It is not one of the type's named flags, so `Debug` lists permissions one by one.
+The documentation of `access_mask` tells callers to mask before comparing with `==`.
 
 `object_tag` and `data_protection_class` are codes rather than sets of bits, and stay integers.
 
@@ -240,7 +246,7 @@ The value type decides, so an accessor needs no case for any particular attribut
 A trait implemented by every value type names its stored type and its returned type, and converts one to the other given the slot's position and the entry's variable-length data.
 It is the only code that follows an `AttributeReference`.
 
-A reference that points outside the entry's variable-length data, or a string that is not terminated by its only NUL, yields `None`.
+A reference that starts or ends outside the entry's variable-length data, even one with no length, or a string that is not terminated by its only NUL, yields `None`.
 The conversion checks this on every access, so a corrupt reference cannot cause a read outside the entry.
 
 Strings are `CStr` rather than `str` because the kernel does not guarantee that every filesystem supplies valid UTF-8, and checking costs time the caller may not want to spend.
@@ -268,6 +274,7 @@ Every stored type accepts any bit pattern, because the kernel may return values 
 `ObjectType` is therefore a wrapped integer rather than an enum.
 
 Every stored type is `Copy`, implements `Debug` and equality, and can be converted from bytes by `zerocopy`.
+Values that callers receive by copy can also be hashed, so IDs can be map keys, and `Timespec` is ordered from earlier to later.
 Settable types can also be converted to bytes, which requires that they contain no padding.
 
 ### Changed time
@@ -307,16 +314,18 @@ The hidden macro has to be exported because it expands in the caller's crate, bu
 
 ## Checking the catalogue against macOS
 
-Tests compare the table with two independent sources:
-
-- **The system header.** Each bit must equal its constant in the installed SDK's `<sys/attr.h>`.
-- **The running kernel.** Each attribute read on its own must occupy exactly the size of its value type's stored form, and reading neighbouring attributes together must place their values in the table's order.
-  Unsupported attributes still keep a slot, so sizes can be checked on any filesystem.
+Tests compare the table with the running kernel.
+Each attribute read on its own must occupy exactly the size of its value type's stored form, and reading a whole section together must place every value in the table's order.
+A wrong bit, size, or position therefore shows up as a mismatch.
+Unsupported attributes still keep a slot, so sizes can be checked on any filesystem.
 
 A swap of two attributes of the same size is detectable only when their values differ, so order tests use objects chosen to give neighbours different values.
+The pairs that stay equal, such as free and available space, are checked only against the kernel source.
 
 A further test sets `changed_time` and checks that the call succeeds and the changed time does not become the value supplied.
 If a macOS release starts to honour it, that test fails and the documentation is corrected.
+
+Documentation, the constants defined here because `libc` lacks them, and which attributes and restrictions the table lists are checked by review rather than by tests.
 
 ## Decisions & Alternatives
 
@@ -326,7 +335,7 @@ If a macOS release starts to honour it, that test fails and the documentation is
 | Source of accessor documentation | Doc comments on the row | Written on each marker, accessor, and setter; a link to the man page | One text cannot disagree with itself, and it shows in an editor where the caller is typing. |
 | Deprecated attributes | Rust's `#[deprecated]` on the row | A note in the documentation only; removing the attribute at once | The compiler warns only the callers affected and names the replacement, and existing code keeps compiling. |
 | Source of order | Row position | A number per attribute; sorting by bit | A number can disagree with the row. Bit order is wrong for volumes. |
-| Source of constants | `libc`, with local definitions only for what it lacks | All defined locally | Less to maintain. Values from either source are tested against the header. |
+| Source of constants | `libc`, with local definitions only for what it lacks | All defined locally | Less to maintain. Attribute bits from either source are tested against the kernel. |
 | Structured value types | Library types | Types from the `libc` crate | Returning a `libc` type would make its version part of this library's public API. `zerocopy` traits cannot be implemented here for them, and some hide their contents or hold flags as plain integers. |
 | Return type of an accessor | Decided by the value type | A kind recorded beside each stored type; a hand-written accessor per variable-length attribute | One fact per row instead of two that must agree, and a new kind of value needs one trait implementation. |
 | Malformed variable-length reference | `None` | An error from the accessor; a panic | An error would put a `Result` in every string accessor for a case only a kernel fault can cause. |
@@ -353,14 +362,14 @@ If a macOS release starts to honour it, that test fails and the documentation is
 ## Relies on
 
 - Bits, value types, and the settable masks follow Apple's definitions (Apple, `<sys/attr.h>`; `getattrlist(2)` § Common Attributes through § Common Extended Attributes; `setattrlist(2)` § Description).
-  Unpinned until the tests above exist.
+  Pinned by `stored_types_have_the_size_of_the_kernels_slots` and `settable_values_read_from_a_file_can_be_set_as_bytes` in `tests/catalogue/kernel.rs`.
 - Order within each section, and which attributes keep a slot, follow the kernel's implementation (Apple, XNU `bsd/vfs/vfs_attrlist.c`).
-  Unpinned until the tests above exist.
+  Pinned by `rows_are_in_the_order_the_kernel_packs_them` and `stored_types_have_the_size_of_the_kernels_slots` in `tests/catalogue/kernel.rs`.
 
 - Constants come from the `libc` crate (docs.rs).
-  Unpinned until the tests above exist.
+  Attribute bits are pinned by the kernel tests above; flag values are unpinned.
 - Flag types keep unknown bits (`bitflags` crate, docs.rs § Externally defined flags).
-  Unpinned until the tests above exist.
+  Pinned by `unknown_bits_are_kept_and_printed` in `tests/catalogue/flags.rs`.
 
 ## References
 

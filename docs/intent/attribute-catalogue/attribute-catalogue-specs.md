@@ -39,15 +39,15 @@ Design: `attribute-catalogue-design.md`.
 
 - [ ] **CAT-VALUE-001**: When an attribute's value type is sized, decoding its slot shall yield a copy of the value in the slot.
 - [ ] **CAT-VALUE-002**: When an attribute's value type is `CStr`, decoding its slot shall yield a `&CStr` that borrows the bytes the slot's reference describes.
-- [ ] **CAT-VALUE-003**: When an attribute's value type is `[u8]`, decoding its slot shall yield a `&[u8]` that borrows exactly the bytes the slot's reference describes, including when there are none.
+- [ ] **CAT-VALUE-003**: When an attribute's value type is `[u8]`, decoding its slot shall yield a `&[u8]` that borrows exactly the bytes the slot's reference describes, which may be none.
 - [ ] **CAT-VALUE-004**: The catalogue shall interpret the offset in a slot's reference as relative to the start of that reference.
-- [ ] **CAT-VALUE-005**: If any byte a slot's reference describes lies outside the bytes supplied as the entry's variable-length data, or computing its position overflows, then decoding a `CStr` or `[u8]` value shall yield `None`.
+- [ ] **CAT-VALUE-005**: If the start or end of the bytes a slot's reference describes lies outside the bytes supplied as the entry's variable-length data, even when the reference has no length, or computing either position overflows, then decoding a `CStr` or `[u8]` value shall yield `None`.
 - [ ] **CAT-VALUE-006**: If the bytes a slot's reference describes do not end with a NUL, or contain an earlier NUL, then decoding a `CStr` value shall yield `None`.
 
 ## Value types
 
 - [ ] **CAT-TYPE-001**: Every stored type shall be convertible from any bytes of its size without failure and without changing any bit.
-- [ ] **CAT-TYPE-002**: Every sized value type shall implement `Copy`, `Debug`, `PartialEq`, and `Eq`.
+- [ ] **CAT-TYPE-002**: Every sized value type shall implement `Copy`, `Debug`, `PartialEq`, `Eq`, and `Hash`.
 - [ ] **CAT-TYPE-003**: The value type of every settable attribute shall be convertible to bytes, giving the bytes the kernel expects for that attribute in a `setattrlist` buffer.
 - [ ] **CAT-TYPE-004**: `ObjectType` shall provide a constant for each code in the `enum vtype` of `<sys/vnode.h>`, with the system's name and value.
 - [ ] **CAT-TYPE-005**: When an `ObjectType` holds a code the library has no constant for, its `Debug` output shall show the numeric code.
@@ -56,14 +56,18 @@ Design: `attribute-catalogue-design.md`.
 - [ ] **CAT-TYPE-008**: The public documentation of `SupportedAttributes` shall state that it gives the filesystem's own report, which may differ from what a read of a particular object returns.
 - [ ] **CAT-TYPE-009**: The type describing a reference to variable-length data shall have private fields and be hidden from the public documentation.
 - [ ] **CAT-TYPE-010**: The library's public API shall not include any type from the `libc` crate.
+- [ ] **CAT-TYPE-011**: `Timespec` values shall be ordered by seconds and then by nanoseconds.
 
 ## Flags
 
 - [ ] **CAT-FLAG-001**: Each flag type in the design's § Flags shall name exactly the bits § Flags assigns to it, each under the system's full constant name.
-- [ ] **CAT-FLAG-002**: Each named flag shall have the value the system header gives the constant of that name.
+- [ ] **CAT-FLAG-002**: Each named flag shall have a single bit, equal to the value the system header gives the constant of that name.
 - [ ] **CAT-FLAG-003**: When a flag value read from the kernel contains bits its type does not name, the flag value shall retain those bits.
 - [ ] **CAT-FLAG-004**: When a flag value containing bits its type does not name is converted to bytes for setting, those bits shall be included unchanged.
 - [ ] **CAT-FLAG-005**: When a flag value contains bits its type does not name, its `Debug` output shall show those bits in hexadecimal beside the names of the bits it does name.
+- [ ] **CAT-FLAG-006**: The `Debug` output of a flag value shall be the type's name followed by its flags in parentheses, or by `(0x0)` when no bit is set.
+- [ ] **CAT-FLAG-007**: `AccessMask` shall provide a constant `ACCESSPERMS` with the value `0o777` that is not one of its named flags.
+- [ ] **CAT-FLAG-008**: The public documentation of `common::access_mask` shall state that the value includes the file type, and that callers should mask it with `ACCESSPERMS` before comparing permissions.
 
 ## Changed time
 
