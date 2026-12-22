@@ -31,7 +31,7 @@ They need speed close to hand-written C without writing `unsafe` code or learnin
 - Reading a declared attribute costs no more than equivalent hand-written C.
 - Reading a directory in bulk makes no heap allocation per entry and copies no entry data after the kernel writes it.
 - Safe code cannot read uninitialized memory, read outside an entry, or get a value the kernel did not report as returned.
-- A buffer that does not match the expected layout produces an error or `None`, never a wrong value.
+- An entry too short for the expected layout, or a reference that leads outside an entry's variable-length data, produces an error or `None`, never a wrong value.
 - Declaring an unsupported combination of attributes is a compile error where the combination can be known at compile time.
 
 ## Non-Goals
@@ -171,13 +171,15 @@ The cost is 8 bytes per entry.
 In a bulk read, an entry the kernel could not read has no object type returned.
 Only its name and error are meaningful: `file()` and `directory()` return `None`, as does every other attribute.
 
-### The layout is checked at runtime
+### The layout rests on documented rules
 
-The kernel reveals the size of an entry's fixed part, as the position of the first variable-length value or, when there is none, as the total length.
-The library compares this with the size it expects for the object type and reports a mismatch as an error.
+The library computes where each attribute is from what `getattrlist(2)` promises: attributes are packed in a fixed order, each is aligned to 4 bytes, and with `FSOPT_PACK_INVAL_ATTRS` every requested attribute is present.
 
-The check cannot detect a requested attribute whose slot the kernel skipped.
-Attributes known to carry that risk are restricted instead: paths are excluded from bulk reads, and when Finder information is not returned from a single-file read, everything after it is treated as unavailable.
+At runtime it checks that an entry is long enough for the slots the type expects, and that every reference leads to bytes after those slots and within the entry.
+It does not compare the layout with where the kernel happened to put variable-length data, because the position of that data is not documented and could change.
+An unexpected layout of sufficient length would therefore go unnoticed at runtime, so tests compare the layout with the running kernel.
+
+Two cases where a slot may be missing are handled separately: paths are excluded from bulk reads, and when Finder information is not returned from a single-file read, everything after it is treated as unavailable.
 
 ### The buffer is uninitialized until the kernel fills it
 

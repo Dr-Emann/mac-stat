@@ -14,7 +14,7 @@ It makes no system calls.
 The reading component does that, and uses this one to choose what to request and to check what comes back.
 
 A wrong offset would silently return another attribute's value, so offsets are never written by hand.
-They are computed from the catalogue, and every buffer is checked against them before any accessor can use it.
+They are computed from the catalogue, and every buffer is checked to be long enough for them before any accessor can use it.
 The component contains no `unsafe` code, so even a mistake here cannot read outside the entry.
 
 ## Declaring a type
@@ -38,7 +38,7 @@ mac_stat::metadata! {
 ```
 
 One macro declares both kinds of type.
-A type with a `volume` section describes volumes, and its common attributes are those of the volume's root directory; any other type describes objects, meaning files, directories, and everything else with a path.
+A type with a `volume` section, even an empty one, describes volumes, and its common attributes are those of the volume's root directory; any other type describes objects, meaning files, directories, and everything else with a path.
 
 The sections are `common`, `directory`, `file`, `extended`, and `volume`.
 Sections, and attributes within them, may be listed in any order.
@@ -124,21 +124,16 @@ Building it establishes everything the accessors rely on:
    This is the state of a bulk entry the kernel could not read.
 3. If Finder information was requested in a single read but not returned, the attributes after it are removed from the returned set.
    The kernel then skips its slot, so their positions are unknown; in a bulk read it keeps the slot.
-4. The slots end where the layout says they do.
-   The kernel writes variable-length data immediately after the last slot, in the same order as the slots, so the first returned reference points to the end of the slots.
-   When no reference was returned, the entry's length is the end.
-   If the object type is unknown, the end must be the one for a directory or the one for any other object.
+4. The entry is long enough to hold every slot the layout has for its object type.
 
-After check 3 removes attributes, no reference may be left to show where the slots end.
-Check 4 is then skipped, and no accessor needs the answer.
-
-`Metadata` keeps the position found by check 4, so that accessors can tell slots from variable-length data.
+`Metadata` keeps the position where the slots end, so that accessors can tell slots from variable-length data.
+The position comes from the layout, not from the buffer.
+When the object type is unknown, no attribute after the common section was returned, and the position is the end of the common section.
 
 A buffer that fails a check is reported to the reading component as a mismatch.
-For check 4, the mismatch includes the expected and actual positions.
 
-Check 4 cannot see a slot the kernel skipped, because the kernel decides where the slots end before filling them.
-Check 3 covers the one known case.
+The checks cannot tell that the kernel arranged the slots differently within an entry of sufficient length.
+Tests compare the layout with the running kernel instead.
 
 ## Reading values
 
@@ -238,6 +233,7 @@ Only the traits are visible to callers, because they appear in the signatures of
 | Bulk restrictions | Checked at the bulk read | A keyword marking types for bulk use | The same type may be valid for single reads. |
 | Offsets | `const` functions over the catalogue's lists | `offset_of!` on generated structs | The compiled code is the same, and generated structs would need the whole catalogue exported to callers' crates. |
 | Attributes after a skipped slot | Removed from the returned set once | A flag checked by each accessor; an error for the whole entry | Accessors already check the returned set, so there is no further cost, and the attributes before the slot stay readable. |
+| Checking where the slots end | Only that the entry is long enough | Comparing with the first reference, which points there on current macOS | The placement of variable-length data is not documented, so a macOS release could change it and make valid entries fail. |
 | Where a reference may point | Only after the last slot | Anywhere in the entry after the common slots | The wider range would let a corrupt reference return the contents of a slot. Keeping the position costs one word in `Metadata` and a comparison per string access. |
 | `name` in bulk reads | The type must declare it | Always request it for objects | A type used only for single reads would pay for a string it does not want. |
 | Object type in `Debug` and accessors | Only if declared | Always, since it is always requested | A type shows and offers what its author listed. `file()` and `directory()` answer the common question without it. |
@@ -260,11 +256,13 @@ Only the traits are visible to callers, because they appear in the signatures of
   Unpinned.
 - Rejected declarations and bulk use follow the attributes' markers (`attribute-catalogue` § Attribute markers, CAT-MARK-001, CAT-MARK-004, CAT-MARK-005, CAT-MARK-006).
   Unpinned.
-- The kernel's order of slots and variable-length data, its size for the fixed part, and its treatment of missing Finder information (Apple, XNU `bsd/vfs/vfs_attrlist.c`).
+- Attributes are packed in order, aligned to 4 bytes, and present even when unsupported, and a reference's offset is relative to itself (Apple, `getattrlist(2)` § Attribute Buffer, and `FSOPT_PACK_INVAL_ATTRS` under its options).
+  Unpinned.
+- The slot of missing Finder information may be absent in a single read (Apple, XNU `bsd/vfs/vfs_attrlist.c`).
   Unpinned.
 - Byte conversions for a type with an unsized tail (`zerocopy` crate, docs.rs).
   Unpinned.
 
 ## References
 
-- `high-level-design` § System Design, § Metadata is a view of the kernel buffer, § The macros are declarative and build no new names, § Buffer fields are private to the library, § Accessors follow the sections, § Volumes have their own types, § Object type decides which section is present, § The layout is checked at runtime
+- `high-level-design` § System Design, § Metadata is a view of the kernel buffer, § The macros are declarative and build no new names, § Buffer fields are private to the library, § Accessors follow the sections, § Volumes have their own types, § Object type decides which section is present, § The layout rests on documented rules

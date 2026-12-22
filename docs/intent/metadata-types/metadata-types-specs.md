@@ -2,7 +2,7 @@
 
 Design: `metadata-types-design.md`.
 
-An "object declaration" is a type declared with `metadata!` that has no `volume` section, and a "volume declaration" is one that has.
+An "object declaration" is a type declared with `metadata!` that has no `volume` section, and a "volume declaration" is one that has, even if the section is empty.
 "Object type" always means the kind of file system object, the attribute `common::object_type`.
 "Requested attributes" are the declared attributes plus those the library adds, as META-LAYOUT-001 and META-LAYOUT-002 state.
 "The mismatch error" is the error that building a `Metadata` from an entry's bytes yields when the bytes do not have the expected layout.
@@ -34,16 +34,15 @@ An "object declaration" is a type declared with `metadata!` that has no `volume`
 - [ ] **META-CHECK-002**: If an entry of an object declaration was returned without its object type but with a directory, file, or extended attribute, then building a `Metadata` from it shall yield the mismatch error.
 - [ ] **META-CHECK-003**: When an entry from a single read was requested with `finder_info` and returned without it, every accessor for an attribute that follows `finder_info` in the kernel's order shall return `None`, and accessors for earlier attributes shall be unaffected.
 - [ ] **META-CHECK-004**: When an entry from a bulk read was requested with `finder_info` and returned without it, the accessors for other attributes shall be unaffected.
-- [ ] **META-CHECK-005**: If the slots of an entry do not end at the position the type's layout gives for the entry's object type, or the one position it gives for a volume declaration, then building a `Metadata` from it shall yield the mismatch error with the expected and actual positions.
-- [ ] **META-CHECK-006**: If an entry of an object declaration was returned without its object type and its slots end neither where they would for a directory nor where they would for any other object, then building a `Metadata` from it shall yield the mismatch error.
-- [ ] **META-CHECK-007**: For META-CHECK-005 and META-CHECK-006, the end of an entry's slots shall be the position its first returned reference points to, or the entry's length when no reference was returned.
-- [ ] **META-CHECK-008**: Where META-CHECK-003 applies and no returned reference precedes `finder_info`, META-CHECK-005 and META-CHECK-006 shall not apply.
+- [ ] **META-CHECK-005**: If an entry whose object type was returned, or an entry of a volume declaration, ends before the last slot its layout has, then building a `Metadata` from it shall yield the mismatch error.
+- [ ] **META-CHECK-006**: The library shall not reject an entry because of where its variable-length data lies.
 - [ ] **META-CHECK-009**: The metadata types component shall contain no `unsafe` code.
 
 ## Reading values
 
-- [ ] **META-GET-001**: Each accessor shall return `None` when its attribute is not in the entry's returned set, and otherwise the value in the attribute's slot, decoded as the catalogue defines (CAT-VALUE-001 to CAT-VALUE-006).
+- [ ] **META-GET-001**: Each accessor shall return `None` when its attribute is not in the entry's returned set or is one META-CHECK-003 excludes, and otherwise the value in the attribute's slot, decoded as the catalogue defines (CAT-VALUE-001 to CAT-VALUE-006).
 - [ ] **META-GET-002**: If a reference in an entry describes bytes that are not wholly after the entry's last slot and within the entry, then the accessor for its attribute shall return `None`.
+- [ ] **META-GET-007**: Where META-GET-002 applies to an entry returned without its object type, the entry's last slot shall be its last common slot.
 - [ ] **META-GET-003**: If code calls the accessor of an attribute its type does not declare, then compilation shall fail with a message that names the type and the attribute.
 - [ ] **META-GET-004**: A string or byte slice returned by an accessor shall remain usable after the `Metadata` or view it was read through is dropped, for as long as the buffer is borrowed.
 - [ ] **META-GET-005**: Each accessor shall carry the documentation and any deprecation of its attribute's row in the catalogue.

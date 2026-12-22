@@ -325,7 +325,7 @@ Positions and sizes within a buffer are computed from these lists.
 ## Checking the catalogue against macOS
 
 Tests compare the table with the running kernel.
-Each attribute read on its own must occupy exactly the size of its value type's stored form, and reading a whole section together must place every value in the table's order.
+Each attribute whose slot holds its value must, read on its own, occupy exactly the size of its value type's stored form, and reading a whole section together must place every value in the table's order.
 A wrong bit, size, or position therefore shows up as a mismatch.
 Unsupported attributes still keep a slot, so sizes can be checked on any filesystem.
 
