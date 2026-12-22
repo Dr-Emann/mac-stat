@@ -104,6 +104,17 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
+## Examples
+
+The `examples` directory has complete programs:
+
+- `list` lists a directory with sizes and permissions.
+- `disk_usage` adds up the space used by a directory tree, reusing one buffer.
+- `volume` describes a volume and what it supports.
+- `hide` changes one flag of a file and keeps the others.
+
+Run one with `cargo run --example list -- /Applications`.
+
 ## Platforms
 
 The library compiles only for macOS.
