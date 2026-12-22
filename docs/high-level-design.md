@@ -13,9 +13,9 @@ Hand-written parsers either get these rules wrong or pay for a decoding pass tha
 ## Approach
 
 The caller names the attributes they want in a macro.
-From that declaration the macro generates a family of types: a type with the name the caller chose, which stands for the declaration, and a hidden struct for each section of attributes it uses.
+From that declaration the macro generates a type with the name the caller chose, which stands for the declaration and carries the set of attributes it names.
 A read returns the library's own `Metadata` type with the caller's type as its parameter, such as `Metadata<'_, Entry>`.
-It borrows the buffer the kernel wrote, whose layout those types describe.
+It borrows the buffer the kernel wrote, whose layout the library computes from that set at compile time.
 Accessors are grouped by the kind of object they apply to.
 Reading an attribute is a check of the returned-attributes bitset and a load from the buffer the kernel wrote; there is no decoding pass.
 
@@ -73,9 +73,9 @@ graph TD
 ### Buffer layout
 
 ```text
-file:       [length | returned set | common] [file section]      [extended section] [names, paths]
-directory:  [length | returned set | common] [directory section] [extended section] [names, paths]
-volume:     [length | returned set | common] [volume section]                       [names, paths]
+file:       [length | returned set | error | common] [file section]      [extended section] [names, paths]
+directory:  [length | returned set | error | common] [directory section] [extended section] [names, paths]
+volume:     [length | returned set | common]         [volume section]                       [names, paths]
 ```
 
 The library describes one entry's buffer as a fixed header and common section followed by an unsized tail of bytes.
@@ -83,7 +83,8 @@ The remaining sections are found within the tail, so a reference to the buffer c
 `Metadata` holds that reference.
 A section the type does not request takes no space.
 
-The macro generates one hidden struct per section the type declares, matching the kernel's layout for the attributes requested in it.
+The position of an attribute within its section is the total size of the requested attributes that precede it in the catalogue.
+The library computes it while compiling the caller's crate, so it is a constant in the compiled program.
 
 ### Access by section
 
@@ -112,10 +113,11 @@ Computing every offset from the returned set on each access avoids both but make
 
 The macros are `macro_rules!` macros, and every name they use is either one the caller wrote or one the library defines.
 The name of an attribute is also the name of a catalogue item, so the macro looks up its bit and value type by path.
-Per-section structs are generated in an anonymous scope, where fixed names cannot collide.
+The macro expands to little more than the set of attributes the caller named.
+The library turns that set into positions and sizes with `const` functions over the catalogue, so the order in which the caller lists attributes does not affect the layout, and the catalogue does not have to be visible to other crates.
 
-Each per-section struct has a field for every catalogue attribute in that section, in kernel order, and a field for an attribute that was not requested has zero size.
-The order in which the caller lists attributes therefore does not affect the layout.
+Generating a struct per section in the caller's crate would let the compiler lay out the fields, but every declaration would repeat the whole catalogue, and the macro holding the catalogue would have to be exported.
+The compiled accessors are the same.
 
 A procedural macro could sort attributes, build names, and give more precise errors, but needs a second crate and slows every dependent's build.
 Joining identifiers in a declarative macro needs an unstable language feature or another dependency.
@@ -159,10 +161,12 @@ Reading one through a path that is not a mount point describes the volume contai
 The kernel writes the directory section for directories and the file section for everything else.
 The returned set cannot stand in for the object type: `/dev` returns no bits for a request of only `ATTR_DIR_ENTRYCOUNT`, yet the section's 4 bytes are present.
 
-The library therefore requests the object type itself, whether or not the caller declared it, in two cases:
+Every read except a volume read therefore requests the object type, whether or not the caller declared it.
+It determines whether each section is present and where the extended section starts, and without it a bulk read does not use the filesystem's native implementation.
 
-- when a type declares file or directory attributes, because it determines whether each section is present and where the extended section starts;
-- in every bulk read, because without it the kernel does not use the filesystem's native bulk implementation.
+Every read except a volume read also requests the error code that a bulk read reports for each entry.
+Both values occupy space in the buffer, so requesting them always, rather than only where they are needed, gives a type one layout for single and bulk reads.
+The cost is 8 bytes per entry.
 
 In a bulk read, an entry the kernel could not read has no object type returned.
 Only its name and error are meaningful: `file()` and `directory()` return `None`, as does every other attribute.
