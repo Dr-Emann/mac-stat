@@ -232,6 +232,7 @@ A type or a `Changes` whose attributes an older version has therefore works ther
 ## Success Metrics
 
 - Bulk-reading a large directory is within 5% of an equivalent C program.
+  `benches/reading.rs` measures this against the same system calls made directly.
 - Optimized accessors for common attributes compile to a bit test and a load.
 - Layout tests pass on the newest macOS version against APFS and `/dev`, including a request whose section is present with no bits returned.
 

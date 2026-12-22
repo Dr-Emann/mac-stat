@@ -8,7 +8,7 @@ license = "MIT OR Apache-2.0"
 readme = "README.md"
 keywords = ["macos", "metadata", "getattrlist", "filesystem", "stat"]
 categories = ["filesystem", "os::macos-apis"]
-include = ["/src", "/examples", "/tests", "/README.md", "/LICENSE-*"]
+include = ["/src", "/examples", "/tests", "/benches", "/README.md", "/LICENSE-*"]
 
 [package.metadata.docs.rs]
 default-target = "aarch64-apple-darwin"
@@ -18,3 +18,13 @@ targets = ["x86_64-apple-darwin"]
 bitflags = "2"
 libc = "0.2"
 zerocopy = { version = "0.8", features = ["derive"] }
+
+[dev-dependencies]
+criterion = { version = "0.8", default-features = false }
+
+[lib]
+bench = false
+
+[[bench]]
+name = "reading"
+harness = false
