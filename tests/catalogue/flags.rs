@@ -1,13 +1,15 @@
 use std::fmt::Debug;
 
 use bitflags::Flags;
-use mac_stat::{
+use mac_stat::types::{
     AccessMask, ExtendedFlags, ExtendedMountFlags, FileFlags, FormatCapabilities,
     InterfaceCapabilities, MountFlags, MountStatus, UserAccess,
 };
 use zerocopy::{FromBytes, Immutable, IntoBytes};
 
-fn check_unknown_bits<F: Flags + FromBytes + IntoBytes + Immutable + Debug + Copy>(name: &str) {
+fn check_unknown_bits<F: Flags + FromBytes + IntoBytes + Immutable + Debug + Copy + Default>(
+    name: &str,
+) {
     let ones = vec![0xff; size_of::<F>()];
     let value = F::read_from_bytes(&ones).unwrap();
     assert_eq!(value.as_bytes(), ones);
@@ -20,9 +22,10 @@ fn check_unknown_bits<F: Flags + FromBytes + IntoBytes + Immutable + Debug + Cop
         assert!(text.contains(flag.name()), "{text}");
     }
     assert_eq!(format!("{:?}", F::empty()), format!("{name}(0x0)"));
+    assert!(F::default().is_empty());
 }
 
-// @spec CAT-FLAG-003, CAT-FLAG-004, CAT-FLAG-005, CAT-FLAG-006
+// @spec CAT-FLAG-003, CAT-FLAG-004, CAT-FLAG-005, CAT-FLAG-006, CAT-TYPE-012
 #[test]
 fn unknown_bits_are_kept_and_printed() {
     check_unknown_bits::<FileFlags>("FileFlags");

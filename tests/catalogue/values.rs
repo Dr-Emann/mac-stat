@@ -2,11 +2,12 @@ use std::collections::HashSet;
 use std::ffi::CStr;
 
 use mac_stat::__private::{AttributeReference, Value};
-use mac_stat::{
-    AccessMask, Attribute, ExtendedFlags, ExtendedMountFlags, FileFlags, FileSystemId, MountFlags,
-    MountStatus, ObjectType, SupportedAttributes, Timespec, UserAccess, VolumeCapabilities, common,
-    directory, extended, file, volume,
+use mac_stat::types::{
+    AccessMask, CapabilitySet, ExtendedFlags, ExtendedMountFlags, FileFlags, FileSystemId,
+    MountFlags, MountStatus, ObjectType, SupportedAttributes, Timespec, UserAccess,
+    VolumeCapabilities,
 };
+use mac_stat::{Attribute, common, directory, extended, file, volume};
 use zerocopy::{FromBytes, Immutable, IntoBytes};
 
 /// Decodes a reference placed at the start of a tail that is `tail` followed by nothing else.
@@ -188,4 +189,22 @@ fn times_order_by_seconds_then_nanoseconds() {
     assert!(time(1, 999) < time(2, 0));
     assert!(time(2, 0) < time(2, 1));
     assert!(time(-1, 0) < time(0, 0));
+}
+
+// @spec CAT-TYPE-012
+#[test]
+fn default_capabilities_and_support_are_empty() {
+    let VolumeCapabilities {
+        capabilities,
+        valid,
+    } = VolumeCapabilities::default();
+    assert_eq!(capabilities, CapabilitySet::default());
+    assert_eq!(valid, CapabilitySet::default());
+    assert!(capabilities.as_bytes().iter().all(|byte| *byte == 0));
+    assert!(
+        SupportedAttributes::default()
+            .as_bytes()
+            .iter()
+            .all(|byte| *byte == 0)
+    );
 }

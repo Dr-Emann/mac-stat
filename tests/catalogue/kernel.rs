@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use mac_stat::__private::ATTR_VOL_INFO;
-use mac_stat::{Attribute, ObjectType, Section, common};
+use mac_stat::types::ObjectType;
+use mac_stat::{Attribute, Section, common};
 use zerocopy::FromBytes;
 
 use crate::table::{Row, Slot, rows};

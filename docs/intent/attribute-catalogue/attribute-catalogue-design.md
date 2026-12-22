@@ -176,6 +176,8 @@ No attribute in the table is currently deprecated.
 
 Integers use the size and signedness of the C type in the system header or man page: `off_t` is `i64`, `dev_t` is `i32`, and `uid_t` and `gid_t` are `u32`.
 
+The structures and flag types defined here are public in a `types` module, so that the library's top level lists only the items callers start from.
+
 ### Constants from `libc`
 
 Constants come from the `libc` crate wherever it has them.
@@ -275,6 +277,11 @@ Every stored type accepts any bit pattern, because the kernel may return values 
 
 Every stored type is `Copy`, implements `Debug` and equality, and can be converted from bytes by `zerocopy`.
 Values that callers receive by copy can also be hashed, so IDs can be map keys, and `Timespec` is ordered from earlier to later.
+
+Flag types, `VolumeCapabilities`, `CapabilitySet`, and `SupportedAttributes` implement `Default`, giving a value with no bits set.
+Each is a set, so its default is the empty set.
+`Timespec`, `FileSystemId`, and `ObjectType` do not, because their zero is a specific time, an identifier, or a code rather than the absence of a value.
+
 Settable types can also be converted to bytes, which requires that they contain no padding.
 
 ### Changed time

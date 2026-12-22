@@ -47,7 +47,7 @@ macro_rules! collect_rows {
 // @spec CAT-TABLE-006, CAT-MARK-001
 pub fn rows() -> Vec<Row> {
     let mut rows = Vec::new();
-    mac_stat::__catalogue!(collect_rows! { rows });
+    mac_stat::__private::catalogue!(collect_rows! { rows });
     rows
 }
 
