@@ -107,7 +107,9 @@ It converts to `std::io::Error`, which keeps the system's error code but not the
 
 A `BulkBuffer` is on the heap, because it is too large for the stack.
 `new` makes one of 32 KB, and `with_capacity` one of another size.
-With either, a size too small for the largest possible entry of the type is raised to that size, so a read cannot fail because one entry does not fit.
+With either, a size too small for the largest possible entry of the type and its padding is raised to that size, so a read cannot fail because one entry does not fit.
+The kernel starts every entry of a bulk read at a multiple of 8 bytes, so an entry can be followed by up to 4 bytes of padding, which its length includes.
+Apple does not document what happens when an entry fits but its padding does not, so the smallest size leaves room for both.
 
 ### Mount points
 
@@ -195,6 +197,8 @@ Tests check only that impossible lengths are rejected.
   Pinned by `failures_are_reported` in `tests/reading/single.rs` and `directories_are_read_completely_with_one_buffer` in `tests/reading/bulk.rs`.
 - The entries of a bulk read follow one another, each starting with its length, and every request must include the returned-attributes set and the name (Apple, `getattrlistbulk(2)` § Description).
   The format is pinned by `directories_are_read_completely_with_one_buffer` in `tests/reading/bulk.rs`; which attributes are required is unpinned.
+- Every entry of a bulk read starts at a multiple of 8 bytes, which decides the smallest size of a `BulkBuffer` (Apple, `getattrlistbulk(2)` § Description).
+  Unpinned.
 - A bulk read that fails leaves the open directory's position where it was (Apple, XNU `bsd/vfs/vfs_attrlist.c`; the man page does not say so).
   Pinned by `a_failed_batch_can_be_tried_again` in `tests/reading/bulk.rs`.
 - The longest path accepted (Apple, `PATH_MAX` in `<sys/syslimits.h>`, and `ENAMETOOLONG` in `getattrlist(2)` § Errors).
