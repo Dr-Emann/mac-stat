@@ -118,7 +118,7 @@ fn a_failed_batch_can_be_tried_again() {
     assert!(names.len() < expected.len());
 
     // The kernel checks permission on every call, even for a directory that is already open.
-    fs::set_permissions(&root, Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(&root, Permissions::from_mode(0o000)).unwrap();
     let error = entries.next_batch().map(|_| ()).unwrap_err();
     fs::set_permissions(&root, Permissions::from_mode(0o700)).unwrap();
     assert_eq!(error.raw_os_error(), Some(libc::EACCES));
