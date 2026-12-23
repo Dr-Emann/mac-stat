@@ -39,7 +39,7 @@ Unless the notes say otherwise, an attribute is read-only, available in bulk rea
 
 | Name | Constant | Value type | Notes |
 |------|----------|-------------|-------|
-| `name` | `ATTR_CMN_NAME` | `CStr` | |
+| `name` | `ATTR_CMN_NAME` | `CStr` | Not for volumes |
 | `device_id` | `ATTR_CMN_DEVID` | `i32` | |
 | `file_system_id` | `ATTR_CMN_FSID` | `FileSystemId` | |
 | `object_type` | `ATTR_CMN_OBJTYPE` | `ObjectType` | Not for volumes |
@@ -143,6 +143,16 @@ This section's kernel order differs from its bit order: `space_used` follows `sp
 
 macOS requires the `ATTR_VOL_INFO` bit in every volume request, but the bit has no slot in the buffer and no value to read.
 The catalogue therefore defines it as an internal constant rather than a row in the table, so callers never see it.
+
+## A kernel bug excludes `name` from volume types
+
+A volume request that asks for `ATTR_CMN_NAME` together with an owner, group, permission, or flags attribute faults the kernel when it is made against an object that is not the volume's root: the kernel copies the object's name to a null buffer and takes a data abort.
+It was observed on macOS 27.0.1 (Darwin 27.0.0, APFS) and is a defect in the system, not a limit of these calls.
+The reproducer must never be run, because it panics the machine.
+
+A volume read can target any path, and the catalogue cannot know which object a caller will read, so `name` is not available to volume types at all.
+That is stricter than the known trigger, which also needs one of the other attributes, and so is safe against partner attributes that have not been tested.
+A volume type reads the volume's own name through the volume section's `name` (`ATTR_VOL_NAME`), which is unaffected.
 
 ## Names
 
@@ -390,6 +400,7 @@ Documentation, the constants defined here because `libc` lacks them, and which a
 | `ATTR_FILE_DEVTYPE` | Read-only | Settable, as `setattrlist(2)` and the header allow | The kernel rejects every attempt with `EINVAL`, along with any other attributes set in the same call. |
 | Common attributes the kernel cannot supply for a volume | Compile error in a volume type | Always `None` | Follows the tenet preferring compile-time rejection. |
 | `finder_info` for volumes | Not allowed | Allowed | The kernel returns it only for HFS, where it holds boot data, and leaves out its slot if reading that data fails. |
+| `name` for a volume type | Compile error | Allowed; a runtime error; two system calls that avoid the pair | A macOS kernel bug faults on the combination, and the declared type fixes it, so compile-time rejection follows the tenet. Forbidding `name` outright is defensive against untested partner attributes and steers callers to the volume section's `name`. |
 | The attribute traits | Sealed, implemented only in the library | Left open behind hidden items | Soundness must hold even through the hidden items, and the layout trusts each attribute's bit and slot size, so a caller must not define an attribute or re-mark one. |
 
 ## Open Questions & Future Decisions
@@ -417,6 +428,8 @@ Documentation, the constants defined here because `libc` lacks them, and which a
   Pinned by `times_convert_to_and_from_system_time` in `tests/catalogue/values.rs`.
 - The kernel takes a time as the sum of its seconds and nanoseconds (observed on APFS; Apple does not document it).
   Pinned by `the_kernel_and_system_time_agree_on_times` in `tests/catalogue/kernel.rs`.
+- A volume request combining `ATTR_CMN_NAME` with an owner, group, permission, or flags common attribute faults the kernel against a non-root object (observed on macOS 27.0.1; Darwin 27.0.0, APFS).
+  Unpinned: it cannot be tested without panicking the machine, and the reproducer is kept out of the repository.
 
 ## References
 

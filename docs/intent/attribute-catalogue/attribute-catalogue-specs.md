@@ -28,6 +28,10 @@ Design: `attribute-catalogue-design.md`.
 - [x] **CAT-MARK-007**: The public documentation of each attribute's marker type shall be the documentation carried by the attribute's row in the table.
 - [x] **CAT-MARK-008**: The attribute trait and the two marker traits for bulk and volume use shall be sealed, so that no crate other than this one can implement any of them for any type.
 
+## Avoiding a kernel defect
+
+- [x] **CAT-SAFE-001**: The catalogue shall not permit a volume type to request `common::name` (CAT-MARK-005), so that the library never issues the volume request that faults the kernel (design § A kernel bug excludes `name` from volume types).
+
 ## Deprecation
 
 - [x] **CAT-DEPR-001**: Where a row of the table is marked deprecated, the attribute's marker type shall be deprecated with the row's note.

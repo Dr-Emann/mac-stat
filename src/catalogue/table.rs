@@ -16,7 +16,11 @@ macro_rules! catalogue {
             /// The object's name, without its path.
             ///
             /// Corresponds to `ATTR_CMN_NAME`.
-            name: ATTR_CMN_NAME => {::core::ffi::CStr} [bulk volumes];
+            ///
+            /// Cannot be requested by a volume type, because a bug in macOS faults the kernel when
+            /// a volume request asks for it against an object that is not the volume's root.
+            /// Read a volume's own name through [`volume::name`](crate::volume::name).
+            name: ATTR_CMN_NAME => {::core::ffi::CStr} [bulk];
             /// The device number of the device the object's volume is mounted on.
             ///
             /// Corresponds to `ATTR_CMN_DEVID`, and to `st_dev` in the result of `stat`.

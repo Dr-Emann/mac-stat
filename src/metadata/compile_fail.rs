@@ -119,3 +119,11 @@ struct VolumeOfObject;
 /// ```
 // @spec META-SOUND-001, META-SOUND-002
 struct UnsoundDeclaration;
+
+/// A volume type cannot declare the common `name`, which avoids a macOS kernel bug.
+///
+/// ```compile_fail,E0277
+/// mac_stat::metadata! { struct Disk { volume { size } common { name } } }
+/// ```
+// @spec CAT-SAFE-001
+struct CommonNameInVolume;
