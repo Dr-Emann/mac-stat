@@ -1,6 +1,6 @@
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-use super::layout::Masks;
+use crate::catalogue::types::AttributeSet;
 use crate::{AllowedForVolumes, AllowedInBulk, common};
 
 /// What a declared type describes.
@@ -23,7 +23,7 @@ pub trait Declaration {
     const KIND: Kind;
     /// The attributes the type declares.
     #[doc(hidden)]
-    const DECLARED: Masks;
+    const DECLARED: AttributeSet;
     /// Bytes of the size of the common section.
     #[doc(hidden)]
     type Common: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
@@ -169,8 +169,9 @@ macro_rules! metadata {
             impl $crate::Declaration for $name {
                 const NAME: &'static str = ::core::stringify!($name);
                 const KIND: $crate::__private::Kind = $crate::metadata!(@kind $($section)*);
-                const DECLARED: $crate::__private::Masks = $crate::__private::Masks::EMPTY
-                    $($(.with::<$crate::$section::$attribute>())*)*;
+                const DECLARED: $crate::__private::AttributeSet =
+                    $crate::__private::AttributeSet::EMPTY
+                        $($(.with::<$crate::$section::$attribute>())*)*;
                 type Common = [
                     u8;
                     $crate::__private::common_size(

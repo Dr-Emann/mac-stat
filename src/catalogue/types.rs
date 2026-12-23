@@ -207,6 +207,61 @@ pub struct CapabilitySet {
     reserved: [u32; 2],
 }
 
+/// A set of attributes, laid out as the kernel's `attribute_set_t`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, FromBytes, IntoBytes, KnownLayout, Immutable,
+)]
+#[repr(C)]
+pub struct AttributeSet {
+    /// Attributes in the common section.
+    pub common: u32,
+    /// Attributes in the volume section.
+    pub volume: u32,
+    /// Attributes in the directory section.
+    pub directory: u32,
+    /// Attributes in the file section.
+    pub file: u32,
+    /// Attributes in the extended section.
+    pub extended: u32,
+}
+
+impl AttributeSet {
+    /// The set with no attributes.
+    pub const EMPTY: Self = Self {
+        common: 0,
+        volume: 0,
+        directory: 0,
+        file: 0,
+        extended: 0,
+    };
+
+    /// Returns the set with the attribute `A` added.
+    pub const fn with<A: Attribute>(mut self) -> Self {
+        match A::SECTION {
+            Section::Common => self.common |= A::BIT,
+            Section::Volume => self.volume |= A::BIT,
+            Section::Directory => self.directory |= A::BIT,
+            Section::File => self.file |= A::BIT,
+            Section::Extended => self.extended |= A::BIT,
+        }
+        self
+    }
+
+    pub(crate) const fn section(self, section: Section) -> u32 {
+        match section {
+            Section::Common => self.common,
+            Section::Volume => self.volume,
+            Section::Directory => self.directory,
+            Section::File => self.file,
+            Section::Extended => self.extended,
+        }
+    }
+
+    const fn contains<A: Attribute>(self) -> bool {
+        self.section(A::SECTION) & A::BIT != 0
+    }
+}
+
 /// The attributes a volume reports that it supports.
 ///
 /// This is the filesystem's own report, and may differ from what it returns for a particular
@@ -219,21 +274,8 @@ pub struct CapabilitySet {
 )]
 #[repr(C)]
 pub struct SupportedAttributes {
-    valid: [u32; 5],
-    native: [u32; 5],
-}
-
-/// Returns whether `fields`, laid out as the kernel's `attribute_set_t`, contains the bit of `A`.
-fn contains<A: Attribute>(fields: [u32; 5]) -> bool {
-    let [common, volume, directory, file, extended] = fields;
-    let bits = match A::SECTION {
-        Section::Common => common,
-        Section::Volume => volume,
-        Section::Directory => directory,
-        Section::File => file,
-        Section::Extended => extended,
-    };
-    bits & A::BIT != 0
+    valid: AttributeSet,
+    native: AttributeSet,
 }
 
 impl SupportedAttributes {
@@ -251,14 +293,14 @@ impl SupportedAttributes {
     /// ```
     // @spec CAT-TYPE-006
     pub fn supports<A: Attribute>(self) -> bool {
-        contains::<A>(self.valid)
+        self.valid.contains::<A>()
     }
 
     /// Returns whether the volume reports that its format stores the attribute `A` itself, rather
     /// than the system emulating it.
     // @spec CAT-TYPE-007
     pub fn supports_natively<A: Attribute>(self) -> bool {
-        contains::<A>(self.native)
+        self.native.contains::<A>()
     }
 }
 

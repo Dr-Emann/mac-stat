@@ -7,9 +7,10 @@ use crate::catalogue::constants::{
     AT_FDCWD, ATTR_BIT_MAP_COUNT, FSOPT_ATTR_CMN_EXTENDED, FSOPT_NOFOLLOW, FSOPT_PACK_INVAL_ATTRS,
     FSOPT_REPORT_FULLSIZE, attrlist, fgetattrlist, getattrlistat, getattrlistbulk,
 };
+use crate::catalogue::types::AttributeSet;
 use crate::metadata::check::{ReadKind, check};
 use crate::metadata::declaration::Declaration;
-use crate::metadata::layout::{Masks, requested};
+use crate::metadata::layout::requested;
 use crate::target::{Links, Target};
 
 const OPTIONS: u32 = FSOPT_PACK_INVAL_ATTRS | FSOPT_ATTR_CMN_EXTENDED;
@@ -17,7 +18,7 @@ const SINGLE_OPTIONS: u32 = OPTIONS | FSOPT_REPORT_FULLSIZE;
 
 // @spec READ-REQ-001
 fn request<D: Declaration>() -> attrlist {
-    let Masks {
+    let AttributeSet {
         common,
         volume,
         directory,

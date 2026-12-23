@@ -17,11 +17,12 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unalign};
 use crate::catalogue::constants::ATTR_CMN_ERROR;
 use crate::catalogue::rows::Slot;
 use crate::catalogue::table;
+use crate::catalogue::types::AttributeSet;
 use crate::catalogue::value::Value;
 use crate::types::ObjectType;
 use crate::{Attribute, Section, common};
 use declaration::{Declaration, Declares, DescribesObjects, DescribesVolumes};
-use layout::{Masks, offset, section_size};
+use layout::{offset, section_size};
 use views::{Directory, Extended, File, View, Volume};
 
 /// One entry, as the kernel writes it.
@@ -29,7 +30,7 @@ use views::{Directory, Extended, File, View, Volume};
 #[repr(C)]
 struct Buffer<D: Declaration> {
     length: Unalign<u32>,
-    returned: Unalign<Masks>,
+    returned: Unalign<AttributeSet>,
     common: D::Common,
     /// The slots of the other sections, then variable-length data.
     variable: [u8],
@@ -182,7 +183,7 @@ impl<D: Declaration> Debug for Metadata<'_, D> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut output = f.debug_struct(D::NAME);
         self.debug_attributes(&mut output);
-        let Masks {
+        let AttributeSet {
             common: _,
             volume,
             directory,

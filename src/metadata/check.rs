@@ -4,9 +4,10 @@ use std::{fmt, io};
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unalign};
 
 use super::declaration::{Declaration, Kind};
-use super::layout::{Masks, common_bits_before, common_size, largest_entry, section_size};
+use super::layout::{common_bits_before, common_size, largest_entry, section_size};
 use super::{Buffer, Metadata};
 use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS};
+use crate::catalogue::types::AttributeSet;
 use crate::types::ObjectType;
 use crate::{Attribute, Section, common};
 
@@ -41,7 +42,7 @@ impl From<Mismatch> for io::Error {
 #[repr(C)]
 struct Header {
     length: Unalign<u32>,
-    returned: Unalign<Masks>,
+    returned: Unalign<AttributeSet>,
 }
 
 /// Holds a constant that evaluates only if a declaration's byte-array sizes match its attributes.
@@ -105,7 +106,7 @@ pub fn check<D: Declaration>(
 /// A single read that does not return Finder information leaves out its slot, although the slots of
 /// other attributes are kept.
 // @spec META-CHECK-003, META-CHECK-004
-fn locatable<D: Declaration>(returned: Masks, read: ReadKind) -> Masks {
+fn locatable<D: Declaration>(returned: AttributeSet, read: ReadKind) -> AttributeSet {
     let finder_info = common::finder_info::BIT;
     let slot_is_missing =
         D::DECLARED.common & finder_info != 0 && returned.common & finder_info == 0;
@@ -116,9 +117,9 @@ fn locatable<D: Declaration>(returned: Masks, read: ReadKind) -> Masks {
                     | ATTR_CMN_RETURNED_ATTRS
                     | ATTR_CMN_ERROR
             };
-            Masks {
+            AttributeSet {
                 common: returned.common & kept,
-                ..Masks::EMPTY
+                ..AttributeSet::EMPTY
             }
         }
         ReadKind::Single | ReadKind::Bulk => returned,
@@ -132,7 +133,7 @@ fn slots_end<D: Declaration>(metadata: Metadata<'_, D>) -> Result<usize, Mismatc
         Kind::Objects => {}
     }
     let Some(object_type) = metadata.attribute::<common::object_type>() else {
-        let Masks {
+        let AttributeSet {
             common: _,
             volume: _,
             directory,

@@ -7,7 +7,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use mac_stat::__private::{Masks, Mismatch, ReadKind, check, requested};
+use mac_stat::__private::{AttributeSet, Mismatch, ReadKind, check, requested};
 use mac_stat::{BulkReadable, Declaration, Metadata};
 
 const PACK_INVAL_ATTRS: u32 = 0x8;
@@ -35,7 +35,7 @@ impl Entry {
 }
 
 fn request<D: Declaration>() -> libc::attrlist {
-    let Masks {
+    let AttributeSet {
         common,
         volume,
         directory,

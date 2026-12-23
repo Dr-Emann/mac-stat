@@ -267,6 +267,8 @@ Only the traits are visible to callers, because they appear in the signatures of
 
 - Offsets and section sizes come from the attributes' order, bits, slot sizes, and slot kinds (`attribute-catalogue` § Attribute lists, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-011, CAT-TABLE-012).
   Pinned by `an_attribute_has_the_same_value_whatever_else_is_declared` in `tests/metadata/objects.rs`.
+- The set of attributes declared, requested, and returned is held in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).
+  Pinned by `values_match_stat` in `tests/metadata/objects.rs`.
 - Accessors and `Debug` are generated from the table, with each row's documentation and deprecation (`attribute-catalogue` § Table macro, CAT-TABLE-006, CAT-TABLE-010, CAT-DEPR-002).
   Pinned by `debug_shows_what_is_declared` in `tests/metadata/objects.rs`, for order; documentation and deprecation are unpinned.
 - Slots are converted to values, and corrupt references rejected (`attribute-catalogue` § What an accessor returns, CAT-VALUE-001 to CAT-VALUE-006).
