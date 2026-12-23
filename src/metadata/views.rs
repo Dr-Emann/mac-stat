@@ -3,8 +3,8 @@ use std::marker::PhantomData;
 
 use zerocopy::{FromBytes, Immutable, IntoBytes};
 
-use super::declaration::Declaration;
 use super::layout::offset;
+use super::selection::Selection;
 use super::variable_data;
 use crate::catalogue::rows::{Row, Slot, rows};
 use crate::catalogue::value::Value;
@@ -29,28 +29,28 @@ const fn holds_only_values(rows: &[Row]) -> bool {
     true
 }
 
-/// The slots of a section, whose size is that of `S`.
-pub(super) struct Slots<'a, D, S> {
+/// The slots of a section, whose size is that of `T`.
+pub(super) struct Slots<'a, S, T> {
     returned: u32,
-    slots: &'a S,
-    declaration: PhantomData<fn() -> D>,
+    slots: &'a T,
+    selection: PhantomData<fn() -> S>,
 }
 
-impl<D, S> Clone for Slots<'_, D, S> {
+impl<S, T> Clone for Slots<'_, S, T> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<D, S> Copy for Slots<'_, D, S> {}
+impl<S, T> Copy for Slots<'_, S, T> {}
 
-impl<'a, D: Declaration, S: IntoBytes + Immutable> Slots<'a, D, S> {
+impl<'a, S: Selection, T: IntoBytes + Immutable> Slots<'a, S, T> {
     #[inline]
-    pub(super) fn new(returned: u32, slots: &'a S) -> Self {
+    pub(super) fn new(returned: u32, slots: &'a T) -> Self {
         Self {
             returned,
             slots,
-            declaration: PhantomData,
+            selection: PhantomData,
         }
     }
 
@@ -60,41 +60,41 @@ impl<'a, D: Declaration, S: IntoBytes + Immutable> Slots<'a, D, S> {
         let Self {
             returned,
             slots,
-            declaration: _,
+            selection: _,
         } = self;
         if returned & A::BIT == 0 {
             return None;
         }
-        let at = const { offset::<D, A>() };
+        let at = const { offset::<S, A>() };
         let (stored, _) = FromBytes::read_from_prefix(slots.as_bytes().get(at..)?).ok()?;
         A::Value::decode(stored, 0, &[])
     }
 }
 
 /// A section other than the common one, and everything after it.
-pub(super) struct View<'a, D> {
+pub(super) struct View<'a, S> {
     returned: u32,
     bytes: &'a [u8],
     slots_end: usize,
-    declaration: PhantomData<fn() -> D>,
+    selection: PhantomData<fn() -> S>,
 }
 
-impl<D> Clone for View<'_, D> {
+impl<S> Clone for View<'_, S> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<D> Copy for View<'_, D> {}
+impl<S> Copy for View<'_, S> {}
 
-impl<'a, D: Declaration> View<'a, D> {
+impl<'a, S: Selection> View<'a, S> {
     #[inline]
     pub(super) fn new(returned: u32, bytes: &'a [u8], slots_end: usize) -> Self {
         Self {
             returned,
             bytes,
             slots_end,
-            declaration: PhantomData,
+            selection: PhantomData,
         }
     }
 
@@ -105,12 +105,12 @@ impl<'a, D: Declaration> View<'a, D> {
             returned,
             bytes,
             slots_end,
-            declaration: _,
+            selection: _,
         } = self;
         if returned & A::BIT == 0 {
             return None;
         }
-        let at = const { offset::<D, A>() };
+        let at = const { offset::<S, A>() };
         let (stored, _) = FromBytes::read_from_prefix(bytes.get(at..)?).ok()?;
         let slot = at.cast_signed() - slots_end.cast_signed();
         A::Value::decode(stored, slot, variable_data::<A>(bytes, slots_end)?)
@@ -118,23 +118,23 @@ impl<'a, D: Declaration> View<'a, D> {
 }
 
 macro_rules! views {
-    ($($(#[$meta:meta])* $name:ident<$a:lifetime, $D:ident>($contents:ty);)*) => {
+    ($($(#[$meta:meta])* $name:ident<$a:lifetime, $S:ident>($contents:ty);)*) => {
         $(
             $(#[$meta])*
             ///
             /// An accessor returns [`None`] if the system did not supply the attribute.
             // @spec META-GET-006
-            pub struct $name<$a, $D: Declaration>(pub(super) $contents);
+            pub struct $name<$a, $S: Selection>(pub(super) $contents);
 
-            impl<D: Declaration> Clone for $name<'_, D> {
+            impl<S: Selection> Clone for $name<'_, S> {
                 fn clone(&self) -> Self {
                     *self
                 }
             }
 
-            impl<D: Declaration> Copy for $name<'_, D> {}
+            impl<S: Selection> Copy for $name<'_, S> {}
 
-            impl<'a, D: Declaration> $name<'a, D> {
+            impl<'a, S: Selection> $name<'a, S> {
                 #[inline]
                 pub(super) fn attribute<A: Attribute>(
                     self,
@@ -144,7 +144,7 @@ macro_rules! views {
             }
 
             // @spec META-DEBUG-003
-            impl<D: Declaration> Debug for $name<'_, D> {
+            impl<S: Selection> Debug for $name<'_, S> {
                 fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                     let mut output = f.debug_struct(stringify!($name));
                     self.debug_attributes(&mut output);
@@ -157,11 +157,11 @@ macro_rules! views {
 
 views! {
     /// The attributes of a directory that other objects do not have.
-    Directory<'a, D>(Slots<'a, D, D::Directory>);
+    Directory<'a, S>(Slots<'a, S, S::Directory>);
     /// The attributes of anything other than a directory.
-    File<'a, D>(Slots<'a, D, D::File>);
+    File<'a, S>(Slots<'a, S, S::File>);
     /// The extended attributes of an object.
-    Extended<'a, D>(View<'a, D>);
+    Extended<'a, S>(View<'a, S>);
     /// The attributes of a mounted volume.
-    Volume<'a, D>(View<'a, D>);
+    Volume<'a, S>(View<'a, S>);
 }

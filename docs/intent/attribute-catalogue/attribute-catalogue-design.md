@@ -18,13 +18,13 @@ It does not know how a buffer is laid out as a whole, make system calls, or defi
 
 | Fact | Meaning |
 |------|---------|
-| Name | The Rust name, used for the accessor and in the caller's declaration |
+| Name | The Rust name, used for the accessor and in the caller's selection |
 | Section | Common, directory, file, extended, or volume; decides which request field holds the bit |
 | Constant | The system's `ATTR_*` constant, giving the bit within that field |
 | Position | Where the kernel places the attribute within its section |
 | Value type | What the attribute holds; decides both what occupies its slot and what its accessor returns |
 | Access | Read-only, or readable and settable |
-| Availability | Whether bulk reads and volume types may request it |
+| Availability | Whether bulk reads and volume selections may request it |
 | Documentation | What the attribute means, as Rust doc comments on its row |
 | Deprecation | Optional; a note saying why the attribute is deprecated and what to use instead |
 
@@ -33,7 +33,7 @@ An attribute's position is its row's position in the table; there is no separate
 ## The table
 
 Rows are in kernel order.
-Unless the notes say otherwise, an attribute is read-only, available in bulk reads, and, for common attributes, available to volume types.
+Unless the notes say otherwise, an attribute is read-only, available in bulk reads, and, for common attributes, available to volume selections.
 
 ### Common
 
@@ -66,7 +66,7 @@ Unless the notes say otherwise, an attribute is read-only, available in bulk rea
 | `added_time` | `ATTR_CMN_ADDEDTIME` | `Timespec` | Settable; not for volumes |
 | `data_protection_class` | `ATTR_CMN_DATA_PROTECT_FLAGS` | `u32` | Settable; not for volumes |
 
-`ATTR_CMN_RETURNED_ATTRS` and `ATTR_CMN_ERROR` are part of the buffer's header rather than attributes a caller can declare, so they are not in the table.
+`ATTR_CMN_RETURNED_ATTRS` and `ATTR_CMN_ERROR` are part of the buffer's header rather than attributes a caller can select, so they are not in the table.
 
 ### Directory
 
@@ -144,21 +144,21 @@ This section's kernel order differs from its bit order: `space_used` follows `sp
 macOS requires the `ATTR_VOL_INFO` bit in every volume request, but the bit has no slot in the buffer and no value to read.
 The catalogue therefore defines it as an internal constant rather than a row in the table, so callers never see it.
 
-## A kernel bug excludes `name` from volume types
+## A kernel bug excludes `name` from volume selections
 
 A volume request that asks for `ATTR_CMN_NAME` together with an owner, group, permission, or flags attribute faults the kernel when it is made against an object that is not the volume's root: the kernel copies the object's name to a null buffer and takes a data abort.
 It was observed on macOS 27.0.1 (Darwin 27.0.0, APFS) and is a defect in the system, not a limit of these calls.
 The reproducer must never be run, because it panics the machine.
 
-A volume read can target any path, and the catalogue cannot know which object a caller will read, so `name` is not available to volume types at all.
+A volume read can target any path, and the catalogue cannot know which object a caller will read, so `name` is not available to volume selections at all.
 That is stricter than the known trigger, which also needs one of the other attributes, and so is safe against partner attributes that have not been tested.
-A volume type reads the volume's own name through the volume section's `name` (`ATTR_VOL_NAME`), which is unaffected.
+A volume selection reads the volume's own name through the volume section's `name` (`ATTR_VOL_NAME`), which is unaffected.
 
 ## Names
 
 A name is the constant's name without its prefix, with abbreviations spelled out.
 Times are named for the event they record, as `modified_time`.
-The same name may appear in several sections, because a declaration and an accessor both name the section.
+The same name may appear in several sections, because a selection and an accessor both name the section.
 
 ## Documentation
 
@@ -175,7 +175,7 @@ The text is the library's own, based on `getattrlist(2)` and `setattrlist(2)` ra
 ## Deprecation
 
 A row can be marked with Rust's `#[deprecated]` attribute and a note.
-The mark travels with the row's documentation to the marker, accessor, and setter, so a caller is warned both where they declare the attribute and where they use it.
+The mark travels with the row's documentation to the marker, accessor, and setter, so a caller is warned both where they select the attribute and where they use it.
 Callers who do not name a deprecated attribute see no warning.
 
 An attribute is marked when Apple deprecates it or this library intends to remove it.
@@ -345,7 +345,7 @@ Markers are empty enums, which are never constructed and, unlike unit structs, d
 Generated code reaches an attribute by path, using the name the caller wrote.
 
 Where an attribute can be requested is given by two marker traits: allowed in bulk, and allowed for volumes.
-Declaring an attribute where it is not allowed therefore fails to compile, with a message naming the attribute.
+Selecting an attribute where it is not allowed therefore fails to compile, with a message naming the attribute.
 
 The attribute trait and its two marker traits are sealed: only the library implements them, for the markers in this table.
 A caller cannot define a new attribute, nor claim that an attribute is allowed in bulk reads or for volumes when the catalogue does not, so the bits and slot sizes the layout trusts always come from the catalogue.
@@ -359,8 +359,8 @@ The library uses it to define the attribute markers, the accessors, and the attr
 ### Attribute lists
 
 For each section the catalogue has a list of its attributes in kernel order, usable in constant evaluation.
-An entry gives the attribute's name, bit, slot size, whether the slot holds a value or a reference, the largest size of the data a reference leads to, whether the attribute can be set, and whether volume types may request it.
-Positions and sizes within a buffer, the size of the buffer itself, and which attributes a declared type may request are computed from these lists.
+An entry gives the attribute's name, bit, slot size, whether the slot holds a value or a reference, the largest size of the data a reference leads to, whether the attribute can be set, and whether volume selections may request it.
+Positions and sizes within a buffer, the size of the buffer itself, and which attributes a selection may request are computed from these lists.
 
 The largest size depends only on the value type.
 For `CStr` it is `PATH_MAX`, the system's limit for a path, which is longer than its limit for a name.
@@ -424,9 +424,9 @@ That each named flag is a single bit is tested.
 | `ATTR_CMN_UUID` | Settable | Read-only, because `setattrlist(2)` omits it | It is in the header's `ATTR_CMN_SETMASK`, and the kernel applies it. |
 | Access control list | Readable as bytes, not settable | Settable from bytes; left out | It is the only settable attribute of variable length, so supporting it would complicate how changes are stored. Reading it uses the same path as names. |
 | `ATTR_FILE_DEVTYPE` | Read-only | Settable, as `setattrlist(2)` and the header allow | The kernel rejects every attempt with `EINVAL`, along with any other attributes set in the same call. |
-| Common attributes the kernel cannot supply for a volume | Compile error in a volume type | Always `None` | Follows the tenet preferring compile-time rejection. |
+| Common attributes the kernel cannot supply for a volume | Compile error in a volume selection | Always `None` | Follows the tenet preferring compile-time rejection. |
 | `finder_info` for volumes | Not allowed | Allowed | The kernel returns it only for HFS, where it holds boot data, and leaves out its slot if reading that data fails. |
-| `name` for a volume type | Compile error | Allowed; a runtime error; two system calls that avoid the pair | A macOS kernel bug faults on the combination, and the declared type fixes it, so compile-time rejection follows the tenet. Forbidding `name` outright is defensive against untested partner attributes and steers callers to the volume section's `name`. |
+| `name` for a volume selection | Compile error | Allowed; a runtime error; two system calls that avoid the pair | A macOS kernel bug faults on the combination, and the selection fixes it, so compile-time rejection follows the tenet. Forbidding `name` outright is defensive against untested partner attributes and steers callers to the volume section's `name`. |
 | The attribute traits | Sealed, implemented only in the library | Left open behind hidden items | Soundness must hold even through the hidden items, and the layout trusts each attribute's bit and slot size, so a caller must not define an attribute or re-mark one. |
 
 ## Open Questions & Future Decisions
@@ -463,4 +463,4 @@ That each named flag is a single bit is tested.
 
 ## References
 
-- `high-level-design` § System Design, § Buffer fields are private to the library, § The macro is declarative and builds no new names, § Volumes have their own types, § Unsupported attributes keep their slot, § `libc` stays internal, § The top level lists what callers start from
+- `high-level-design` § System Design, § Buffer fields are private to the library, § The macro is declarative and builds no new names, § Volumes have their own selections, § Unsupported attributes keep their slot, § `libc` stays internal, § The top level lists what callers start from

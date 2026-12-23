@@ -11,7 +11,7 @@ use trybuild::TestCases;
 fn misuse_does_not_compile() {
     let cases = TestCases::new();
     // Some errors appear only in a full build, which `trybuild` does only if a case must pass.
-    cases.pass("tests/ui/valid_declaration.rs");
+    cases.pass("tests/ui/valid_selection.rs");
     for component in ["catalogue", "metadata", "reading", "writing"] {
         cases.compile_fail(format!("tests/ui/{component}/*.rs"));
     }

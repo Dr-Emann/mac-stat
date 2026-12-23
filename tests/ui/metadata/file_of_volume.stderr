@@ -7,15 +7,15 @@ error[E0277]: `Disk` does not describe files and directories, so it has no `file
 help: the trait `DescribesObjects` is not implemented for `Disk`
  --> tests/ui/metadata/file_of_volume.rs:4:1
   |
-4 | mac_stat::metadata! { struct Disk { volume { size } } }
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-note: required by a bound in `mac_stat::Metadata::<'a, D>::file`
+4 | mac_stat::selection! { struct Disk { volume { size } } }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `mac_stat::Metadata::<'a, S>::file`
  --> src/metadata/mod.rs
   |
-  | impl<'a, D: Declaration> Metadata<'a, D> {
+  | impl<'a, S: Selection> Metadata<'a, S> {
 ...
-  |     pub fn file(self) -> Option<File<'a, D>>
+  |     pub fn file(self) -> Option<File<'a, S>>
   |     where
-  |         D: DescribesObjects,
-  |            ^^^^^^^^^^^^^^^^ required by this bound in `Metadata::<'a, D>::file`
-  = note: this error originates in the macro `mac_stat::metadata` (in Nightly builds, run with -Z macro-backtrace for more info)
+  |         S: DescribesObjects,
+  |            ^^^^^^^^^^^^^^^^ required by this bound in `Metadata::<'a, S>::file`
+  = note: this error originates in the macro `mac_stat::selection` (in Nightly builds, run with -Z macro-backtrace for more info)

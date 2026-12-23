@@ -15,12 +15,12 @@ use std::time::Duration;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use mac_stat::types::Timespec;
-use mac_stat::{Buffer, BulkBuffer, Metadata, metadata};
+use mac_stat::{BulkBuffer, Metadata, MetadataBuffer, selection};
 
 const FILES: u32 = 5_000;
 const ATTR_CMN_ERROR: u32 = 0x2000_0000;
 
-metadata! {
+selection! {
     struct Entry {
         common { name, modified_time, file_id }
         file { data_length }
@@ -110,9 +110,9 @@ fn raw_request() -> libc::attrlist {
 
 fn batches_with_library(path: &Path, buffer: &mut BulkBuffer<Entry>) -> u64 {
     let directory = File::open(path).unwrap();
-    let mut entries = buffer.read_directory(&directory);
+    let mut batches = mac_stat::read_directory(&directory, buffer);
     let mut total = 0_u64;
-    while let Some(batch) = entries.next_batch().unwrap() {
+    while let Some(batch) = batches.next_batch().unwrap() {
         for entry in batch {
             total = total.wrapping_add(combine_entry(entry.unwrap()).unwrap());
         }
@@ -148,12 +148,12 @@ fn batches_with_system_calls(path: &Path, buffer: &mut [u64]) -> u64 {
     }
 }
 
-fn files_with_library(path: &Path, buffer: &mut Buffer<Entry>) -> u64 {
+fn files_with_library(path: &Path, buffer: &mut MetadataBuffer<Entry>) -> u64 {
     let directory = File::open(path).unwrap();
     let mut total = 0_u64;
     for entry in fs::read_dir(path).unwrap() {
         let name = entry.unwrap().file_name();
-        let metadata = buffer.read_at(&directory, name).unwrap();
+        let metadata = mac_stat::metadata_at(&directory, name, buffer).unwrap();
         total = total.wrapping_add(combine_entry(metadata).unwrap());
     }
     total
@@ -194,7 +194,7 @@ fn files() -> PathBuf {
 fn read_directory(criterion: &mut Criterion) {
     let path = files();
     let mut buffer = BulkBuffer::new();
-    let mut file_buffer = Buffer::new();
+    let mut file_buffer = MetadataBuffer::new();
     let mut raw_buffer = vec![0_u64; 32 * 1024 / size_of::<u64>()];
     let expected = directory_with_std(&path);
     assert_eq!(batches_with_library(&path, &mut buffer), expected);
@@ -238,11 +238,14 @@ fn file_with_system_call(path: &Path, buffer: &mut [u64]) -> u64 {
 
 fn read_file(criterion: &mut Criterion) {
     let path = files().join("a file with number 00000");
-    let mut buffer = Buffer::<Entry>::new();
+    let mut buffer = MetadataBuffer::<Entry>::new();
     let mut raw_buffer = [0_u64; 256];
     let name = path.file_name().unwrap();
     let expected = combine_std(name, &fs::metadata(&path).unwrap());
-    assert_eq!(combine_entry(buffer.read(&path).unwrap()), Some(expected));
+    assert_eq!(
+        combine_entry(mac_stat::metadata(&path, &mut buffer).unwrap()),
+        Some(expected)
+    );
     assert_eq!(file_with_system_call(&path, &mut raw_buffer), expected);
 
     let mut group = criterion.benchmark_group("file");
@@ -250,7 +253,7 @@ fn read_file(criterion: &mut Criterion) {
         bencher.iter(|| file_with_system_call(black_box(&path), &mut raw_buffer));
     });
     group.bench_function("mac-stat", |bencher| {
-        bencher.iter(|| combine_entry(buffer.read(black_box(&path)).unwrap()));
+        bencher.iter(|| combine_entry(mac_stat::metadata(black_box(&path), &mut buffer).unwrap()));
     });
     group.bench_function("std", |bencher| {
         bencher.iter(|| combine_std(name, &fs::metadata(black_box(&path)).unwrap()));

@@ -1,16 +1,16 @@
-error[E0277]: the trait bound `Local: mac_stat::metadata::declaration::sealed::Sealed` is not satisfied
+error[E0277]: the trait bound `Local: mac_stat::metadata::selection::sealed::Sealed` is not satisfied
  --> tests/ui/metadata/hand_written_list.rs:7:24
   |
 7 | impl AttributeList for Local {
   |                        ^^^^^ unsatisfied trait bound
   |
-help: the trait `mac_stat::metadata::declaration::sealed::Sealed` is not implemented for `Local`
+help: the trait `mac_stat::metadata::selection::sealed::Sealed` is not implemented for `Local`
  --> tests/ui/metadata/hand_written_list.rs:6:1
   |
 6 | enum Local {}
   | ^^^^^^^^^^
-help: the following other types implement trait `mac_stat::metadata::declaration::sealed::Sealed`
- --> src/metadata/declaration.rs
+help: the following other types implement trait `mac_stat::metadata::selection::sealed::Sealed`
+ --> src/metadata/selection.rs
   |
   | impl sealed::Sealed for () {}
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `()`
@@ -18,11 +18,11 @@ help: the following other types implement trait `mac_stat::metadata::declaration
   | impl<A: Attribute, Rest: AttributeList> sealed::Sealed for (A, Rest) {}
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(A, Rest)`
 note: required by a bound in `mac_stat::__private::AttributeList`
- --> src/metadata/declaration.rs
+ --> src/metadata/selection.rs
   |
   | pub trait AttributeList: sealed::Sealed {
   |                          ^^^^^^^^^^^^^^ required by this bound in `AttributeList`
-  = note: `AttributeList` is a "sealed trait", because to implement it you also need to implement `mac_stat::metadata::declaration::sealed::Sealed`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
+  = note: `AttributeList` is a "sealed trait", because to implement it you also need to implement `mac_stat::metadata::selection::sealed::Sealed`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
   = help: the following types implement the trait:
             ()
             (A, Rest)

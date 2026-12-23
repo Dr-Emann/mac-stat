@@ -15,9 +15,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use mac_stat::types::{MountStatus, ObjectType};
-use mac_stat::{BulkBuffer, metadata};
+use mac_stat::{BulkBuffer, selection};
 
-metadata! {
+selection! {
     struct Entry {
         common { name, object_type, file_id }
         directory { mount_status }
@@ -55,8 +55,8 @@ fn add_directory(
     pending: &mut Vec<PathBuf>,
 ) -> io::Result<()> {
     let directory = File::open(path)?;
-    let mut entries = buffer.read_directory(&directory);
-    while let Some(batch) = entries.next_batch()? {
+    let mut batches = mac_stat::read_directory(&directory, buffer);
+    while let Some(batch) = batches.next_batch()? {
         for entry in batch {
             let entry = match entry {
                 Ok(entry) => entry,

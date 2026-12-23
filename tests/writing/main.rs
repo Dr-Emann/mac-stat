@@ -4,9 +4,9 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use mac_stat::types::{AccessMask, FileFlags, MountFlags, Timespec};
-use mac_stat::{Buffer, Changes, metadata};
+use mac_stat::{Changes, MetadataBuffer, selection};
 
-metadata! {
+selection! {
     #[derive(Debug)]
     struct Settable {
         common {
@@ -17,7 +17,7 @@ metadata! {
     }
 }
 
-metadata! {
+selection! {
     struct Disk {
         volume { mount_flags }
     }
@@ -56,20 +56,23 @@ fn new_file(directory: &Path, name: &str) -> PathBuf {
 fn describe(path: &Path) -> String {
     format!(
         "{:#?}",
-        Buffer::<Settable>::new().read_symlink(path).unwrap()
+        mac_stat::symlink_metadata(path, &mut MetadataBuffer::<Settable>::new()).unwrap()
     )
 }
 
 fn modified(path: &Path) -> Option<Timespec> {
-    Buffer::<Settable>::new()
-        .read_symlink(path)
+    mac_stat::symlink_metadata(path, &mut MetadataBuffer::<Settable>::new())
         .unwrap()
         .modified_time()
 }
 
 fn has_data_protection(path: &Path) -> bool {
-    let mut buffer = Buffer::<Disk>::new();
-    let flags = buffer.read(path).unwrap().volume().mount_flags().unwrap();
+    let mut buffer = MetadataBuffer::<Disk>::new();
+    let flags = mac_stat::metadata(path, &mut buffer)
+        .unwrap()
+        .volume()
+        .mount_flags()
+        .unwrap();
     flags.contains(MountFlags::MNT_CPROTECT)
 }
 
@@ -119,8 +122,8 @@ fn every_attribute_is_set_whatever_the_order() {
             .fold(Changes::new(), |changes, add| add(changes));
         changes.apply(&path).unwrap();
 
-        let mut buffer = Buffer::<Settable>::new();
-        let entry = buffer.read(&path).unwrap();
+        let mut buffer = MetadataBuffer::<Settable>::new();
+        let entry = mac_stat::metadata(&path, &mut buffer).unwrap();
         assert_eq!(entry.created_time(), Some(time(1_100_000_001)));
         assert_eq!(entry.modified_time(), Some(time(1_100_000_002)));
         assert_eq!(entry.accessed_time(), Some(time(1_100_000_004)));
@@ -193,7 +196,7 @@ fn every_method_changes_the_right_object() {
         (modified(&target), modified(&link)),
         (Some(time(3)), Some(time(4)))
     );
-    changes(5).apply_file(&read_only).unwrap();
+    changes(5).apply_fd(&read_only).unwrap();
     assert_eq!(
         (modified(&target), modified(&link)),
         (Some(time(5)), Some(time(4)))
@@ -240,8 +243,10 @@ fn some_classes_need_data_protection() {
     let path = new_file(&empty_directory("class"), "file");
     let result = Changes::new().data_protection_class(2).apply(&path);
     let result = result.map_err(|error| error.raw_os_error());
-    let mut buffer = Buffer::<Settable>::new();
-    let stored = buffer.read(&path).unwrap().data_protection_class();
+    let mut buffer = MetadataBuffer::<Settable>::new();
+    let stored = mac_stat::metadata(&path, &mut buffer)
+        .unwrap()
+        .data_protection_class();
     if has_data_protection(&path) {
         assert_eq!((result, stored), (Ok(()), Some(2)));
     } else {
@@ -254,19 +259,24 @@ fn some_classes_need_data_protection() {
 #[test]
 fn attributes_affect_each_other_as_documented() {
     let root = empty_directory("interactions");
-    let mut buffer = Buffer::<Settable>::new();
+    let mut buffer = MetadataBuffer::<Settable>::new();
 
     let path = new_file(&root, "times");
     Changes::new()
         .modified_time(time(1000))
         .apply(&path)
         .unwrap();
-    assert_eq!(buffer.read(&path).unwrap().created_time(), Some(time(1000)));
+    assert_eq!(
+        mac_stat::metadata(&path, &mut buffer)
+            .unwrap()
+            .created_time(),
+        Some(time(1000))
+    );
     let both = Changes::new()
         .created_time(time(2000))
         .modified_time(time(500));
     both.apply(&path).unwrap();
-    let entry = buffer.read(&path).unwrap();
+    let entry = mac_stat::metadata(&path, &mut buffer).unwrap();
     assert_eq!(
         (entry.created_time(), entry.modified_time()),
         (Some(time(2000)), Some(time(500)))
@@ -278,14 +288,19 @@ fn attributes_affect_each_other_as_documented() {
     let both = Changes::new().finder_info(hidden).flags(FileFlags::empty());
     both.apply(&path).unwrap();
     assert_eq!(
-        buffer.read(&path).unwrap().flags(),
+        mac_stat::metadata(&path, &mut buffer).unwrap().flags(),
         Some(FileFlags::UF_HIDDEN)
     );
     Changes::new()
         .flags(FileFlags::empty())
         .apply(&path)
         .unwrap();
-    assert_eq!(buffer.read(&path).unwrap().finder_info(), Some([0; 32]));
+    assert_eq!(
+        mac_stat::metadata(&path, &mut buffer)
+            .unwrap()
+            .finder_info(),
+        Some([0; 32])
+    );
 
     let path = new_file(&root, "locked");
     Changes::new()

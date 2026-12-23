@@ -6,11 +6,11 @@ use std::path::Path;
 
 use mac_stat::bulk::EntryError;
 use mac_stat::types::ObjectType;
-use mac_stat::{BulkBuffer, Metadata, metadata};
+use mac_stat::{BulkBuffer, Metadata, selection};
 
 use crate::empty_directory;
 
-metadata! {
+selection! {
     struct Entry {
         common { name, object_type, file_id, modified_time }
         file { data_length }
@@ -20,18 +20,18 @@ metadata! {
 /// Returns the file ID of each entry by name, and the number of batches they came in.
 fn read(buffer: &mut BulkBuffer<Entry>, path: &Path) -> (BTreeMap<Vec<u8>, u64>, usize) {
     let directory = File::open(path).unwrap();
-    let mut entries = buffer.read_directory(&directory);
-    let (mut ids, mut batches) = (BTreeMap::new(), 0);
-    while let Some(batch) = entries.next_batch().unwrap() {
-        batches += 1;
+    let mut batches = mac_stat::read_directory(&directory, buffer);
+    let (mut ids, mut count) = (BTreeMap::new(), 0);
+    while let Some(batch) = batches.next_batch().unwrap() {
+        count += 1;
         for entry in batch {
             let entry = entry.unwrap();
             let name = entry.name().unwrap().to_bytes().to_vec();
             assert_eq!(ids.insert(name, entry.file_id().unwrap()), None);
         }
     }
-    assert!(entries.next_batch().unwrap().is_none());
-    (ids, batches)
+    assert!(batches.next_batch().unwrap().is_none());
+    (ids, count)
 }
 
 fn expected(path: &Path) -> BTreeMap<Vec<u8>, u64> {
@@ -76,8 +76,8 @@ fn entries_of_a_batch_can_be_used_together() {
     symlink("a", root.join("d")).unwrap();
     let directory = File::open(&root).unwrap();
     let mut buffer = BulkBuffer::<Entry>::new();
-    let mut entries = buffer.read_directory(&directory);
-    let batch = entries.next_batch().unwrap().unwrap();
+    let mut batches = mac_stat::read_directory(&directory, &mut buffer);
+    let batch = batches.next_batch().unwrap().unwrap();
     let mut batch: Vec<_> = batch.map(Result::unwrap).collect();
     batch.sort_by_key(|entry| entry.name());
     let found: Vec<_> = batch
@@ -93,10 +93,10 @@ fn entries_of_a_batch_can_be_used_together() {
     assert_eq!(batch[3].object_type(), Some(ObjectType::VLNK));
 
     let directory = File::open(&root).unwrap();
-    let mut entries = buffer.read_directory(&directory);
+    let mut batches = mac_stat::read_directory(&directory, &mut buffer);
     // This batch is dropped before any of its entries are read.
-    assert!(entries.next_batch().unwrap().is_some());
-    assert!(entries.next_batch().unwrap().is_none());
+    assert!(batches.next_batch().unwrap().is_some());
+    assert!(batches.next_batch().unwrap().is_none());
 }
 
 // @spec READ-BULK-015, READ-ERR-001
@@ -109,21 +109,21 @@ fn a_failed_batch_can_be_tried_again() {
     let expected: Vec<_> = expected(&root).into_keys().collect();
     let directory = File::open(&root).unwrap();
     let mut buffer = BulkBuffer::<Entry>::with_capacity(1);
-    let mut entries = buffer.read_directory(&directory);
+    let mut batches = mac_stat::read_directory(&directory, &mut buffer);
     let name = |entry: Result<Metadata<'_, Entry>, EntryError>| {
         entry.unwrap().name().unwrap().to_bytes().to_vec()
     };
 
-    let mut names: Vec<_> = entries.next_batch().unwrap().unwrap().map(name).collect();
+    let mut names: Vec<_> = batches.next_batch().unwrap().unwrap().map(name).collect();
     assert!(names.len() < expected.len());
 
     // The kernel checks permission on every call, even for a directory that is already open.
     fs::set_permissions(&root, Permissions::from_mode(0o000)).unwrap();
-    let error = entries.next_batch().map(|_| ()).unwrap_err();
+    let error = batches.next_batch().map(|_| ()).unwrap_err();
     fs::set_permissions(&root, Permissions::from_mode(0o700)).unwrap();
     assert_eq!(error.raw_os_error(), Some(libc::EACCES));
 
-    while let Some(batch) = entries.next_batch().unwrap() {
+    while let Some(batch) = batches.next_batch().unwrap() {
         names.extend(batch.map(name));
     }
     names.sort();
@@ -135,6 +135,8 @@ fn a_failed_batch_can_be_tried_again() {
 fn reading_something_other_than_a_directory_fails() {
     let file = File::open("/dev/null").unwrap();
     let mut buffer = BulkBuffer::<Entry>::new();
-    let error = buffer.read_directory(&file).next_batch().unwrap_err();
+    let error = mac_stat::read_directory(&file, &mut buffer)
+        .next_batch()
+        .unwrap_err();
     assert_eq!(error.raw_os_error(), Some(libc::ENOTDIR));
 }

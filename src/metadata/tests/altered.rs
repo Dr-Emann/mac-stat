@@ -3,9 +3,9 @@
 use super::kernel::{Entry, directory, single};
 use crate::metadata::check::ReadKind;
 use crate::metadata::error_code;
-use crate::{Attribute, common, metadata};
+use crate::{Attribute, common, selection};
 
-metadata! {
+selection! {
     struct Listed {
         common { name, file_id, finder_info, owner_id }
         directory { entry_count }

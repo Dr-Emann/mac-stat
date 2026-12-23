@@ -7,9 +7,9 @@ use super::bulk::batch;
 use super::system::{checked_length, metadata_or_error};
 use crate::bulk::EntryError;
 use crate::metadata::check::ReadKind;
-use crate::{Attribute, common, metadata};
+use crate::{Attribute, common, selection};
 
-metadata! { struct Name { common { name } } }
+selection! { struct Name { common { name } } }
 
 const ATTR_CMN_ERROR: u32 = 0x2000_0000;
 

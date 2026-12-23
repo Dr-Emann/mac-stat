@@ -1,10 +1,10 @@
-error[E0499]: cannot borrow `entries` as mutable more than once at a time
+error[E0499]: cannot borrow `batches` as mutable more than once at a time
   --> tests/ui/reading/entry_after_next_batch.rs:17:18
    |
-10 |     let first = entries
+10 |     let first = batches
    |                 ------- first mutable borrow occurs here
 ...
-17 |     let second = entries.next_batch().unwrap();
+17 |     let second = batches.next_batch().unwrap();
    |                  ^^^^^^^ second mutable borrow occurs here
 18 |     first.name();
    |     ----- first borrow later used here
@@ -12,7 +12,7 @@ error[E0499]: cannot borrow `entries` as mutable more than once at a time
 warning: unused variable: `second`
   --> tests/ui/reading/entry_after_next_batch.rs:17:9
    |
-17 |     let second = entries.next_batch().unwrap();
+17 |     let second = batches.next_batch().unwrap();
    |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_second`
    |
    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default

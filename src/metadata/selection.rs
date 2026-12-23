@@ -3,7 +3,7 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 use crate::catalogue::types::AttributeSet;
 use crate::{AllowedForVolumes, AllowedInBulk, Attribute, common};
 
-/// What a declared type describes.
+/// What a selection describes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     /// Files, directories, and everything else with a path.
@@ -12,10 +12,10 @@ pub enum Kind {
     Volumes,
 }
 
-/// A type declared with [`metadata!`](crate::metadata!), which implements this trait for it.
+/// A type declared with [`selection!`](crate::selection!), which implements this trait for it.
 // @spec META-SOUND-005, META-SOUND-006
-#[diagnostic::on_unimplemented(message = "`{Self}` was not declared with `metadata!`")]
-pub trait Declaration {
+#[diagnostic::on_unimplemented(message = "`{Self}` was not declared with `selection!`")]
+pub trait Selection {
     /// The type's name.
     #[doc(hidden)]
     const NAME: &'static str;
@@ -34,7 +34,7 @@ pub trait Declaration {
     /// Bytes of the size of the largest possible entry.
     #[doc(hidden)]
     type Largest: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
-    /// The attributes the type declares.
+    /// The attributes in the selection.
     #[doc(hidden)]
     type Attributes: AttributeList;
 }
@@ -64,38 +64,39 @@ impl<A: Attribute, Rest: AttributeList> AttributeList for (A, Rest) {
     const SET: AttributeSet = Rest::SET.with::<A>();
 }
 
-/// Implemented by a type declared with [`metadata!`](crate::metadata!) for each attribute it
-/// declares.
+/// Implemented by a type declared with [`selection!`](crate::selection!) for each attribute it
+/// includes.
 ///
-/// Use it to write a function that accepts any type with the attributes it needs.
+/// Use it to write a function that accepts the metadata of any selection with the attributes it
+/// needs.
 ///
 /// # Examples
 ///
 /// ```
-/// use mac_stat::{Declares, DescribesObjects, Metadata, file};
+/// use mac_stat::{Selects, DescribesObjects, Metadata, file};
 ///
-/// fn is_empty<D>(entry: Metadata<'_, D>) -> bool
+/// fn is_empty<S>(entry: Metadata<'_, S>) -> bool
 /// where
-///     D: DescribesObjects + Declares<file::data_length>,
+///     S: DescribesObjects + Selects<file::data_length>,
 /// {
 ///     entry.file().and_then(|file| file.data_length()) == Some(0)
 /// }
 /// ```
 // @spec META-DECL-011, META-GET-003
-#[diagnostic::on_unimplemented(message = "`{Self}` does not declare the attribute `{A}`")]
-pub trait Declares<A>: Declaration {}
+#[diagnostic::on_unimplemented(message = "`{Self}` does not select the attribute `{A}`")]
+pub trait Selects<A>: Selection {}
 
-/// A declared type that describes files, directories, and everything else with a path.
+/// A selection that describes files, directories, and everything else with a path.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` does not describe files and directories, so it has no `file`, `directory`, or `extended` section"
 )]
-pub trait DescribesObjects: Declaration {}
+pub trait DescribesObjects: Selection {}
 
-/// A declared type that describes volumes.
+/// A selection that describes volumes.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` does not describe volumes, so it has no `volume` section"
 )]
-pub trait DescribesVolumes: Declaration {}
+pub trait DescribesVolumes: Selection {}
 
 /// A list of attributes that can all be read in bulk.
 pub trait AllAllowedInBulk: AttributeList {}
@@ -104,20 +105,20 @@ impl AllAllowedInBulk for () {}
 
 impl<A: AllowedInBulk, Rest: AllAllowedInBulk> AllAllowedInBulk for (A, Rest) {}
 
-/// A declared type that can be used for bulk reads.
+/// A selection that can be used for bulk reads.
 ///
-/// [`metadata!`](crate::metadata!) implements this for a type that declares
+/// [`selection!`](crate::selection!) implements this for a selection that includes
 /// [`name`](crate::common::name) and only attributes that are [`AllowedInBulk`].
 // @spec META-DECL-007, META-DECL-008
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be used for bulk reads",
-    note = "a type for bulk reads must declare `name`, describe files and directories, and declare no paths"
+    note = "a selection for bulk reads must include `name`, describe files and directories, and include no paths"
 )]
-pub trait BulkReadable: DescribesObjects + Declares<common::name> {}
+pub trait BulkReadable: DescribesObjects + Selects<common::name> {}
 
 #[doc(hidden)]
-impl<D> BulkReadable for D where
-    D: DescribesObjects + Declares<common::name> + Declaration<Attributes: AllAllowedInBulk>
+impl<S> BulkReadable for S where
+    S: DescribesObjects + Selects<common::name> + Selection<Attributes: AllAllowedInBulk>
 {
 }
 
@@ -125,24 +126,24 @@ impl<D> BulkReadable for D where
 // @spec META-DECL-006
 pub const fn require_volumes<A: AllowedForVolumes>() {}
 
-/// Declares a type that names the attributes to read.
+/// Declares a selection, a type that names the attributes to read.
 ///
 /// The type is used as the parameter of [`Metadata`](crate::Metadata), which has an accessor for
-/// each attribute the type declares.
+/// each attribute in the selection.
 /// It has no values of its own.
 ///
 /// The sections are `common`, `directory`, `file`, `extended`, and `volume`, and the attributes of
 /// each are listed in the module of the same name.
 /// Sections and attributes can be in any order, and unused sections can be left out.
 ///
-/// A type with a `volume` section describes volumes.
-/// It can also declare common attributes, which describe the volume's root directory, but not
+/// A selection with a `volume` section describes volumes.
+/// It can also include common attributes, which describe the volume's root directory, but not
 /// attributes from the other sections.
 ///
 /// # Examples
 ///
 /// ```
-/// mac_stat::metadata! {
+/// mac_stat::selection! {
 ///     /// What the indexer needs to know about each file.
 ///     pub struct Entry {
 ///         common { name, modified_time }
@@ -150,7 +151,7 @@ pub const fn require_volumes<A: AllowedForVolumes>() {}
 ///     }
 /// }
 ///
-/// mac_stat::metadata! {
+/// mac_stat::selection! {
 ///     struct Disk {
 ///         common { device_id, created_time }
 ///         volume { name, space_available }
@@ -160,10 +161,10 @@ pub const fn require_volumes<A: AllowedForVolumes>() {}
 // @spec META-DECL-001, META-DECL-003, META-DECL-004, META-DECL-005, META-DECL-009, META-DECL-010
 // @spec META-LAYOUT-006
 #[macro_export]
-macro_rules! metadata {
+macro_rules! selection {
     (@attributes) => { () };
     (@attributes $first:path, $($rest:path,)*) => {
-        ($first, $crate::metadata!(@attributes $($rest,)*))
+        ($first, $crate::selection!(@attributes $($rest,)*))
     };
 
     (@describes $name:ident [$($attribute:path,)*] volume $($rest:ident)*) => {
@@ -173,14 +174,14 @@ macro_rules! metadata {
         const _: () = { $($crate::__private::require_volumes::<$attribute>();)* };
     };
     (@describes $name:ident $attributes:tt $section:ident $($rest:ident)*) => {
-        $crate::metadata!(@describes $name $attributes $($rest)*);
+        $crate::selection!(@describes $name $attributes $($rest)*);
     };
     (@describes $name:ident $attributes:tt) => {
         impl $crate::DescribesObjects for $name {}
     };
 
     (@kind volume $($rest:ident)*) => { $crate::__private::Kind::Volumes };
-    (@kind $section:ident $($rest:ident)*) => { $crate::metadata!(@kind $($rest)*) };
+    (@kind $section:ident $($rest:ident)*) => { $crate::selection!(@kind $($rest)*) };
     (@kind) => { $crate::__private::Kind::Objects };
 
     (
@@ -195,41 +196,41 @@ macro_rules! metadata {
         // The list of attributes is the one place that names each without allowing deprecation, so
         // a deprecated attribute gives one warning.
         const _: () = {
-            impl $crate::Declaration for $name {
+            impl $crate::Selection for $name {
                 const NAME: &'static str = ::core::stringify!($name);
-                const KIND: $crate::__private::Kind = $crate::metadata!(@kind $($section)*);
+                const KIND: $crate::__private::Kind = $crate::selection!(@kind $($section)*);
                 type Common = [
                     u8;
                     $crate::__private::common_size(
-                        $crate::__private::declared::<$name>(),
-                        <$name as $crate::Declaration>::KIND,
+                        $crate::__private::selected::<$name>(),
+                        <$name as $crate::Selection>::KIND,
                     )
                 ];
                 type Directory = [
                     u8;
-                    $crate::__private::directory_size($crate::__private::declared::<$name>())
+                    $crate::__private::directory_size($crate::__private::selected::<$name>())
                 ];
                 type File = [
                     u8;
-                    $crate::__private::file_size($crate::__private::declared::<$name>())
+                    $crate::__private::file_size($crate::__private::selected::<$name>())
                 ];
                 type Largest = [
                     u8;
                     $crate::__private::largest_entry(
-                        $crate::__private::declared::<$name>(),
-                        <$name as $crate::Declaration>::KIND,
+                        $crate::__private::selected::<$name>(),
+                        <$name as $crate::Selection>::KIND,
                     )
                 ];
                 type Attributes =
-                    $crate::metadata!(@attributes $($($crate::$section::$attribute,)*)*);
+                    $crate::selection!(@attributes $($($crate::$section::$attribute,)*)*);
             }
 
             $($(
                 #[allow(deprecated)]
-                impl $crate::Declares<$crate::$section::$attribute> for $name {}
+                impl $crate::Selects<$crate::$section::$attribute> for $name {}
             )*)*
 
-            $crate::metadata!(
+            $crate::selection!(
                 @describes $name [$($($crate::$section::$attribute,)*)*] $($section)*
             );
         };

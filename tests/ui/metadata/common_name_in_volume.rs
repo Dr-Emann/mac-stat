@@ -1,6 +1,6 @@
-//! A volume type cannot declare the common `name`, which avoids a macOS kernel bug.
+//! A volume selection cannot include the common `name`, which avoids a macOS kernel bug.
 
 // @spec CAT-SAFE-001
-mac_stat::metadata! { struct Disk { volume { size } common { name } } }
+mac_stat::selection! { struct Disk { volume { size } common { name } } }
 
 fn main() {}

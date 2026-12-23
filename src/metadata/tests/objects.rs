@@ -10,9 +10,9 @@ use std::path::Path;
 use super::kernel::{bulk, directory, single};
 use crate::types::ObjectType;
 use crate::views::File;
-use crate::{Declares, DescribesObjects, Metadata, file, metadata};
+use crate::{DescribesObjects, Metadata, Selects, file, selection};
 
-metadata! {
+selection! {
     struct Entry {
         extended { no_firmlink_path, link_id }
         file { data_length, link_count }
@@ -65,17 +65,17 @@ fn values_match_stat() {
     assert_eq!(inner.entry_count(), Some(2));
 }
 
-/// Declares every listed attribute in one type, and checks that each has the same value there as
-/// in a type that declares it alone.
+/// Selects every listed attribute together, and checks that each has the same value there as
+/// in a selection that has it alone.
 macro_rules! same_alone_and_together {
     ($($section:ident { $($name:ident)* })*) => {
         fn mismatches(path: &Path) -> Vec<&'static str> {
-            metadata! { struct Together { $($section { $($name),* })* } }
+            selection! { struct Together { $($section { $($name),* })* } }
             let mut together = single::<Together>(path);
             let together = together.check::<Together>().unwrap();
             let mut mismatches = Vec::new();
             $($({
-                metadata! { struct Alone { $section { $name } } }
+                selection! { struct Alone { $section { $name } } }
                 let mut alone = single::<Alone>(path);
                 let alone = alone.check::<Alone>().unwrap();
                 if value!(alone $section $name) != value!(together $section $name) {
@@ -119,7 +119,7 @@ same_alone_and_together! {
 
 // @spec META-LAYOUT-003
 #[test]
-fn an_attribute_has_the_same_value_whatever_else_is_declared() {
+fn an_attribute_has_the_same_value_whatever_else_is_selected() {
     let root = directory("together");
     let none: Vec<&str> = Vec::new();
     for path in [
@@ -132,7 +132,7 @@ fn an_attribute_has_the_same_value_whatever_else_is_declared() {
     }
 }
 
-metadata! {
+selection! {
     struct Listed {
         common { name, object_type, file_id, modified_time, finder_info, access_control_list }
         directory { entry_count }
@@ -156,7 +156,7 @@ fn bulk_and_single_reads_agree() {
     }
 }
 
-metadata! {
+selection! {
     struct Shown {
         file { data_length, link_count }
         directory { entry_count }
@@ -166,7 +166,7 @@ metadata! {
 
 // @spec META-DEBUG-001, META-DEBUG-002, META-DEBUG-003, META-DEBUG-004
 #[test]
-fn debug_shows_what_is_declared() {
+fn debug_shows_what_is_selected() {
     let root = directory("debug");
     let mut entry = single::<Shown>(&root.join("file.txt"));
     let entry = entry.check::<Shown>().unwrap();
@@ -180,11 +180,9 @@ fn debug_shows_what_is_declared() {
     );
 }
 
-metadata! { struct NameOnly { common { name } } }
+selection! { struct NameOnly { common { name } } }
 
-fn length<D: DescribesObjects + Declares<file::data_length>>(
-    entry: Metadata<'_, D>,
-) -> Option<i64> {
+fn length<S: DescribesObjects + Selects<file::data_length>>(entry: Metadata<'_, S>) -> Option<i64> {
     let copy = entry;
     entry.file().and(copy.file()).and_then(File::data_length)
 }
@@ -206,7 +204,7 @@ fn metadata_and_views_are_copies_that_borrow_the_buffer() {
     );
 }
 
-metadata! {
+selection! {
     #[derive(Debug, Clone, Copy, PartialEq)]
     struct Derived {
         common { name }

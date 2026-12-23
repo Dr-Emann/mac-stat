@@ -58,9 +58,9 @@ The array is cleared when a `Changes` is created, which costs less than a hundre
 | `apply_symlink(path)` | The object at a path | Is changed itself |
 | `apply_at(directory, path)` | The object at a path relative to an open directory | Is followed |
 | `apply_symlink_at(directory, path)` | The object at a path relative to an open directory | Is changed itself |
-| `apply_file(file)` | An open file or directory | — |
+| `apply_fd(file)` | An open file or directory | — |
 
-These mirror the methods of `Buffer`, and treat paths in the same way.
+These mirror the functions that read one file, and treat paths in the same way.
 
 An open file can be changed even if it was opened only for reading, because the kernel checks the caller's rights to the object rather than how it was opened.
 
@@ -85,6 +85,8 @@ These have no test, so a change that touches them needs a reviewer to check them
 
 | Decision | Chosen | Alternatives Considered | Rationale |
 |----------|--------|------------------------|-----------|
+| Separate from `Metadata` | `Changes` collects only what the caller sets | Setters on `Metadata`, written back to the file | Writing back what was read could overwrite another program's changes to attributes the caller never touched. `setattrlist` also rejects the layout of what was read, so the values would be packed again. |
+| Name of the method for open files | `apply_fd` | `apply_file` | It accepts an open directory too, while `file` elsewhere in the library means an object that is not a directory. |
 | Style of the methods | Take and return `Changes` by value | Take `&mut self`, as `std::fs::OpenOptions` does | A chain can be stored in a variable. It is also the style of `std::fs::FileTimes`. |
 | When values are packed | As they are added | When applied, into a second buffer; once, by a `build` method that ends the chain | Applying to many files then does no work beyond the system call. Moving values to make room takes about 4 ns for two attributes and 120 ns for all of them in the least favourable order, against several microseconds for the call, which does not justify a second type and a further step. |
 | Memory for the values | A cleared array | `MaybeUninit` | Clearing 180 bytes takes a few nanoseconds, and no `unsafe` code is needed to track which are initialized. |

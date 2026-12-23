@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::fs::File;
 
 use mac_stat::types::Timespec;
-use mac_stat::{Buffer, BulkBuffer, Changes, metadata};
+use mac_stat::{BulkBuffer, Changes, MetadataBuffer, selection};
 
 struct Counting;
 
@@ -27,13 +27,13 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-metadata! { struct Entry { common { name, file_id } } }
+selection! { struct Entry { common { name, file_id } } }
 
 // @spec READ-MEM-003, WRITE-APPLY-008
 #[test]
 fn reads_and_changes_do_not_allocate() {
     let directories = [File::open("/").unwrap(), File::open("/dev").unwrap()];
-    let mut buffer = Buffer::<Entry>::new();
+    let mut buffer = MetadataBuffer::<Entry>::new();
     let mut bulk = BulkBuffer::<Entry>::new();
     let path = concat!(env!("CARGO_TARGET_TMPDIR"), "/allocation");
     File::create(path).unwrap();
@@ -45,9 +45,14 @@ fn reads_and_changes_do_not_allocate() {
     Changes::new().modified_time(time).apply(path).unwrap();
     let mut count = 0;
     for directory in &directories {
-        assert!(buffer.read_at(directory, ".").unwrap().name().is_some());
-        let mut entries = bulk.read_directory(directory);
-        while let Some(batch) = entries.next_batch().unwrap() {
+        assert!(
+            mac_stat::metadata_at(directory, ".", &mut buffer)
+                .unwrap()
+                .name()
+                .is_some()
+        );
+        let mut batches = mac_stat::read_directory(directory, &mut bulk);
+        while let Some(batch) = batches.next_batch().unwrap() {
             for entry in batch {
                 assert!(entry.unwrap().file_id().is_some());
                 count += 1;

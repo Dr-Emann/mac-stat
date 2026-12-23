@@ -19,7 +19,7 @@ A "settable attribute" is one the catalogue's lists give as one that can be set 
 - [x] **WRITE-APPLY-001**: When `Changes::apply` is given a path, it shall set the attributes that have been added on the object at that path, following a symbolic link at the end of the path.
 - [x] **WRITE-APPLY-002**: When `Changes::apply_symlink` is given a path, it shall set the attributes that have been added on the object at that path, and on the link itself if the object is a symbolic link.
 - [x] **WRITE-APPLY-003**: When `Changes::apply_at` or `Changes::apply_symlink_at` is given an open directory and a relative path, it shall behave as `Changes::apply` or `Changes::apply_symlink` respectively, with the path resolved from that directory.
-- [x] **WRITE-APPLY-004**: When `Changes::apply_file` is given an open file or directory, it shall set the attributes that have been added on that object, including when it was opened only for reading.
+- [x] **WRITE-APPLY-004**: When `Changes::apply_fd` is given an open file or directory, it shall set the attributes that have been added on that object, including when it was opened only for reading.
 - [x] **WRITE-APPLY-005**: Applying a `Changes` shall not change any attribute that has not been added to it, other than those the kernel changes as a consequence.
 - [x] **WRITE-APPLY-006**: Applying a `Changes` shall leave it unchanged, so that it can be applied again to the same or another object.
 - [x] **WRITE-APPLY-007**: When a `Changes` with no attributes is applied, the system call shall still be made and its error, if any, returned.

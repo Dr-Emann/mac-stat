@@ -5,9 +5,9 @@ use std::mem::MaybeUninit;
 use std::path::Path;
 
 use super::kernel::single;
-use crate::metadata;
+use crate::selection;
 
-metadata! {
+selection! {
     struct Volume {
         volume {
             owner, file_system_type_name, uuid, mounted_device, mount_flags, name, mount_point,
@@ -17,7 +17,7 @@ metadata! {
     }
 }
 
-metadata! { struct VolumeName { volume { name } } }
+selection! { struct VolumeName { volume { name } } }
 
 fn statfs(path: &str) -> libc::statfs {
     let path = CString::new(path).unwrap();

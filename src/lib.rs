@@ -16,12 +16,14 @@ pub use catalogue::attribute::{AllowedForVolumes, AllowedInBulk, Attribute};
 pub use catalogue::{common, directory, extended, file, volume};
 
 pub use metadata::Metadata;
-pub use metadata::declaration::{
-    BulkReadable, Declaration, Declares, DescribesObjects, DescribesVolumes,
+pub use metadata::selection::{
+    BulkReadable, DescribesObjects, DescribesVolumes, Selection, Selects,
 };
 // @spec READ-API-001
-pub use reading::buffer::Buffer;
-pub use reading::bulk::BulkBuffer;
+pub use reading::buffer::{
+    MetadataBuffer, metadata, metadata_at, metadata_fd, symlink_metadata, symlink_metadata_at,
+};
+pub use reading::bulk::{BulkBuffer, read_directory};
 // @spec WRITE-API-001
 pub use writing::Changes;
 
@@ -46,7 +48,7 @@ pub mod views {
 /// Reading the entries of a directory with a [`BulkBuffer`].
 // @spec READ-API-001
 pub mod bulk {
-    pub use crate::reading::bulk::{Batch, Entries, EntryError};
+    pub use crate::reading::bulk::{Batch, Batches, EntryError};
 }
 
 /// Items that this library's macros and tests need to reach from other crates.
@@ -57,10 +59,8 @@ pub mod __private {
     pub use crate::catalogue::rows::{Access, InVolumes, Row, Slot, rows};
     pub use crate::catalogue::types::AttributeSet;
     pub use crate::catalogue::value::{AttributeReference, Value};
-    pub use crate::metadata::declaration::{
-        AllAllowedInBulk, AttributeList, Kind, require_volumes,
-    };
     pub use crate::metadata::layout::{
-        common_size, declared, directory_size, file_size, largest_entry,
+        common_size, directory_size, file_size, largest_entry, selected,
     };
+    pub use crate::metadata::selection::{AllAllowedInBulk, AttributeList, Kind, require_volumes};
 }
