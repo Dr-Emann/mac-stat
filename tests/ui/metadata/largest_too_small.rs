@@ -1,19 +1,19 @@
 //! A hand-written type for the largest entry must have the size of that entry.
 
 // @spec META-SOUND-001, META-SOUND-002
-use mac_stat::__private::{AttributeSet, Kind, common_size, largest_entry};
+use mac_stat::__private::{AttributeList, AttributeSet, Kind, common_size, largest_entry};
 
 const KIND: Kind = Kind::Objects;
-const DECLARED: AttributeSet = AttributeSet::EMPTY;
+type Attributes = ();
+const DECLARED: AttributeSet = <Attributes as AttributeList>::SET;
 
 enum Bad {}
 impl mac_stat::Declaration for Bad {
     const NAME: &'static str = "Bad";
     const KIND: Kind = KIND;
-    const DECLARED: AttributeSet = DECLARED;
     type Common = [u8; common_size(DECLARED, KIND)];
     type Largest = [u8; largest_entry(DECLARED, KIND) - 4];
-    type Attributes = ();
+    type Attributes = Attributes;
 }
 
 fn main() {

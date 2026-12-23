@@ -1,21 +1,19 @@
 //! A hand-written type is checked before a bulk read, even if the entries are never looked at.
 
-// @spec META-SOUND-002, META-SOUND-004
-use mac_stat::__private::{AttributeSet, Kind, common_size, largest_entry};
+// @spec META-SOUND-001, META-SOUND-002
+use mac_stat::__private::{AttributeList, AttributeSet, Kind, common_size, largest_entry};
 
 const KIND: Kind = Kind::Objects;
-const DECLARED: AttributeSet = AttributeSet::EMPTY
-    .with::<mac_stat::common::name>()
-    .with::<mac_stat::volume::size>();
+type Attributes = (mac_stat::common::name, ());
+const DECLARED: AttributeSet = <Attributes as AttributeList>::SET;
 
 enum Bad {}
 impl mac_stat::Declaration for Bad {
     const NAME: &'static str = "Bad";
     const KIND: Kind = KIND;
-    const DECLARED: AttributeSet = DECLARED;
     type Common = [u8; common_size(DECLARED, KIND)];
-    type Largest = [u8; largest_entry(DECLARED, KIND)];
-    type Attributes = ();
+    type Largest = [u8; largest_entry(DECLARED, KIND) - 4];
+    type Attributes = Attributes;
 }
 impl mac_stat::DescribesObjects for Bad {}
 impl mac_stat::Declares<mac_stat::common::name> for Bad {}

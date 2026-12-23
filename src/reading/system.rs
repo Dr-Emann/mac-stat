@@ -4,7 +4,6 @@ use std::os::fd::{AsRawFd, BorrowedFd};
 
 use libc::{attrlist, fgetattrlist, getattrlistat, getattrlistbulk};
 
-use crate::Metadata;
 use crate::catalogue::constants::{
     AT_FDCWD, ATTR_BIT_MAP_COUNT, FSOPT_ATTR_CMN_EXTENDED, FSOPT_NOFOLLOW, FSOPT_PACK_INVAL_ATTRS,
     FSOPT_REPORT_FULLSIZE,
@@ -12,21 +11,22 @@ use crate::catalogue::constants::{
 use crate::catalogue::types::AttributeSet;
 use crate::metadata::check::{ReadKind, check};
 use crate::metadata::declaration::Declaration;
-use crate::metadata::layout::requested;
+use crate::metadata::layout::{requested, requested_in_bulk};
 use crate::target::{Links, Target};
+use crate::{BulkReadable, Metadata};
 
 const OPTIONS: u32 = FSOPT_PACK_INVAL_ATTRS | FSOPT_ATTR_CMN_EXTENDED;
 const SINGLE_OPTIONS: u32 = OPTIONS | FSOPT_REPORT_FULLSIZE;
 
 // @spec READ-REQ-001
-fn request<D: Declaration>() -> attrlist {
+fn request(attributes: AttributeSet) -> attrlist {
     let AttributeSet {
         common,
         volume,
         directory,
         file,
         extended,
-    } = requested::<D>();
+    } = attributes;
     attrlist {
         bitmapcount: ATTR_BIT_MAP_COUNT,
         reserved: 0,
@@ -66,7 +66,7 @@ pub(super) fn read_one<'m, D: Declaration>(
     target: Target<'_>,
     memory: &'m mut [MaybeUninit<u8>],
 ) -> io::Result<&'m mut [u8]> {
-    let mut request = request::<D>();
+    let mut request = request(requested::<D>());
     let request = (&raw mut request).cast();
     let buffer = memory.as_mut_ptr();
     let status = match target {
@@ -122,11 +122,11 @@ pub(super) fn read_one<'m, D: Declaration>(
 /// On success, `memory` starts with that many consecutive entries, each beginning with its length
 /// and initialized for that length.
 // @spec READ-ERR-001
-pub(super) fn read_many<D: Declaration>(
+pub(super) fn read_many<D: BulkReadable>(
     directory: BorrowedFd<'_>,
     memory: &mut [MaybeUninit<u8>],
 ) -> io::Result<u32> {
-    let mut request = request::<D>();
+    let mut request = request(requested_in_bulk::<D>());
     // SAFETY: the pointers are valid for the call, and `memory` for writes of the length given.
     let count = unsafe {
         getattrlistbulk(

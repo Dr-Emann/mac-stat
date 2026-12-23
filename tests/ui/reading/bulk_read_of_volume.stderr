@@ -1,0 +1,22 @@
+error[E0080]: evaluation panicked: a type that describes volumes cannot be used for bulk reads
+ --> $RUST/core/src/panic.rs
+  |
+  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Bad as mac_stat::metadata::check::DeclarationChecked>::OK_IN_BULK` failed here
+  |
+ ::: src/metadata/check.rs
+  |
+  |             Kind::Volumes => panic!("a type that describes volumes cannot be used for bulk reads"),
+  |                              --------------------------------------------------------------------- in this macro invocation
+
+note: erroneous constant encountered
+ --> src/metadata/layout.rs
+  |
+  |     let () = <D as DeclarationChecked>::OK_IN_BULK;
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: the above error was encountered while instantiating `fn mac_stat::metadata::layout::requested_in_bulk::<Bad>`
+ --> src/reading/system.rs
+  |
+  |     let mut request = request(requested_in_bulk::<D>());
+  |                               ^^^^^^^^^^^^^^^^^^^^^^^^

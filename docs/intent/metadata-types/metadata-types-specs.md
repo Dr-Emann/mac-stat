@@ -4,6 +4,8 @@ Design: `metadata-types-design.md`.
 
 An "object declaration" is a type declared with `metadata!` that has no `volume` section, and a "volume declaration" is one that has, even if the section is empty.
 "Object type" always means the kind of file system object, the attribute `common::object_type`.
+"Declared attributes" are those in the list a type's `Declaration` gives, whether `metadata!` or the caller wrote it.
+A type "describes objects" or "describes volumes" as the kind its `Declaration` gives says, whatever other traits it implements.
 "Requested attributes" are the declared attributes plus those the library adds, as META-LAYOUT-001 and META-LAYOUT-002 state.
 "The mismatch error" is the error that building a `Metadata` from an entry's bytes yields when the bytes do not have the expected layout.
 
@@ -45,8 +47,11 @@ An "object declaration" is a type declared with `metadata!` that has no `volume`
 - [x] **META-SOUND-001**: The library shall define, for every type that implements `Declaration` and by an implementation the declaring crate cannot override, a constant that evaluates without error only if the types it gives for its common section and its largest entry each have exactly the size the library computes for the type's requested attributes (META-LAYOUT-001, META-LAYOUT-002, META-LAYOUT-005).
 - [x] **META-SOUND-002**: Giving the attributes to request for a type (META-LAYOUT-001, META-LAYOUT-002) and building a `Metadata` from an entry's bytes shall each evaluate the constant of META-SOUND-001 for the type, so that a `Declaration` whose types for its common section and largest entry have sizes that do not match its requested attributes, or whose declared attributes break META-SOUND-004, fails to compile wherever code that reads the type is built.
 - [x] **META-SOUND-003**: No code that `metadata!` generates in the caller's crate shall be `unsafe`, so that the macro can be used in a crate that denies or forbids unsafe code.
-- [x] **META-SOUND-004**: The constant of META-SOUND-001 shall evaluate without error only if every bit set in the type's declared attributes is the bit of an attribute in the catalogue's lists that the type may request: for a type that describes volumes, one that volume types may request (CAT-TABLE-013), and for a type that describes objects, one in any section except the volume section.
+- [x] **META-SOUND-004**: The constant of META-SOUND-001 shall evaluate without error only if every one of the type's declared attributes is one the type may request: for a type that describes volumes, one that volume types may request (CAT-TABLE-013), and for a type that describes objects, one in any section except the volume section.
 - [x] **META-SOUND-005**: `Declaration` shall require the types it gives for the common section and the largest entry each to accept any bit pattern, have no padding or interior mutability, and have an alignment of 1, so that an implementation with a type that does not fails to compile.
+- [x] **META-SOUND-006**: The library shall take a type's declared attributes only from the list of attribute types its `Declaration` gives, so that the attributes requested, the layout, the `Debug` output, and whether the type can be used for bulk reads all follow from the same list.
+- [x] **META-SOUND-007**: The trait that `Declaration` requires of its list shall be sealed and implemented only for lists of the catalogue's attribute marker types (CAT-MARK-001), so that no other crate can implement it for any type.
+- [x] **META-SOUND-008**: Giving the attributes to request for a bulk read shall evaluate a constant, defined by an implementation the declaring crate cannot override, that evaluates without error only if the type describes objects and `common::name` is one of its declared attributes, so that a type that breaks either condition fails to compile wherever code that reads it in bulk is built.
 
 ## Reading values
 

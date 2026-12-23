@@ -1,10 +1,11 @@
 //! A hand-written declaration that follows the rules can be used to read.
 
-use mac_stat::__private::{AttributeSet, Kind, common_size, largest_entry};
+use mac_stat::__private::{AttributeList, AttributeSet, Kind, common_size, largest_entry};
 use mac_stat::{Buffer, Declaration, Declares, common};
 
 const KIND: Kind = Kind::Objects;
-const DECLARED: AttributeSet = AttributeSet::EMPTY.with::<common::file_id>();
+type Attributes = (common::file_id, ());
+const DECLARED: AttributeSet = <Attributes as AttributeList>::SET;
 
 enum Valid {}
 
@@ -12,10 +13,9 @@ enum Valid {}
 impl Declaration for Valid {
     const NAME: &'static str = "Valid";
     const KIND: Kind = KIND;
-    const DECLARED: AttributeSet = DECLARED;
     type Common = [u8; common_size(DECLARED, KIND)];
     type Largest = [u8; largest_entry(DECLARED, KIND)];
-    type Attributes = (common::file_id, ());
+    type Attributes = Attributes;
 }
 
 impl Declares<common::file_id> for Valid {}

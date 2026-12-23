@@ -68,15 +68,14 @@ A deprecated attribute causes one warning where it is declared and one at each u
 
 For the declaration, the macro implements traits that give:
 
-- the set of attributes declared, as one mask per section;
+- a list of the attributes declared, as types;
 - the type's name, for `Debug`;
 - a byte array type with the size of the common section, and one with the size of the largest possible entry;
 - which attributes are declared, one implementation of `Declares` per attribute;
-- whether the type describes objects or volumes;
-- a list of the attributes as types, which lets a bulk read require that every one is allowed in it.
+- whether the type describes objects or volumes.
 
 The two array types have to come from the macro, because stable Rust cannot use a generic parameter's constant as an array length.
-Everything else about the layout is computed in the library.
+Everything else about the layout is computed in the library, starting with the set of attributes declared, as one mask per section, which comes from the list.
 
 ### Functions over several types
 
@@ -101,27 +100,37 @@ It is public because it appears in the library's signatures, but its items are h
 
 `Declaration` carries the sizes the rest of the library computes with: `Common` and `Largest` are types whose sizes are those of the common section and of the whole kernel buffer.
 A value of either smaller than the attributes need would let a read ask the kernel to write past the buffer, or an accessor read a slot the buffer does not hold.
-It also carries the set of attributes to request and whether the type describes objects or volumes.
+It also carries the list of attributes to request and whether the type describes objects or volumes.
 A pair that do not belong together would let a read make a request the library must never make, such as the volume request for `name` that faults the kernel (`attribute-catalogue` § A kernel bug excludes `name` from volume types).
+A list that includes a path would give wrong values if it were used for a bulk read, where the kernel can leave out the path's slot.
 `metadata!` always sets them all correctly, but a declarative macro can grant no privilege a hand-written implementation lacks, so the library cannot assume they are right.
 
 The library therefore checks them rather than trusting them.
+
+The list of attributes is the only statement of what a type declares.
+The masks, the layout, and whether the type can be used for bulk reads all come from it, so they cannot disagree.
+The trait for such a list is sealed, and the library implements it only for lists of the catalogue's attributes, so a list cannot name anything else.
+
 The trait requires `Common` and `Largest` to be plain bytes: every bit pattern is valid, there is no padding or interior mutability, and the alignment is 1.
 `metadata!` makes both of them byte arrays, but any type that meets these requirements behaves the same.
 
 A library-defined blanket implementation gives every `Declaration` a constant that holds only if both of these are true:
 
-- `DECLARED` contains only bits of attributes the catalogue allows for the type's `KIND`: for volumes, the volume attributes and the common attributes allowed for volumes; for objects, any attribute except the volume ones.
-  A bit that belongs to no attribute in the catalogue is never allowed, including those the library adds to requests itself.
-- `Common` and `Largest` have exactly the sizes computed for `DECLARED` and `KIND`.
+- Every attribute in the list is one the catalogue allows for the type's `KIND`: for volumes, the volume attributes and the common attributes allowed for volumes; for objects, any attribute except the volume ones.
+- `Common` and `Largest` have exactly the sizes computed for the list and `KIND`.
 
 Choosing the attributes to request evaluates that constant, and so does the check that builds a `Metadata`.
 Every system call that reads needs the first, even if the caller never looks at the result, so a declaration that breaks either rule fails to compile instead of causing undefined behaviour or a forbidden request.
 The compiler evaluates the constant when it builds code that reads the type, so `cargo build` reports the error and `cargo check` does not.
-The caller cannot override the blanket implementation, so the guarantee holds for a hand-written `Declaration` as much as for the macro's, and it needs no `unsafe` code, which keeps the library usable from a crate that forbids unsafe code.
+
+Choosing the attributes to request for a bulk read also evaluates a second constant, which holds only if the type describes objects and its list includes `name`.
+The bounds on bulk reads already require the traits that say so, but a hand-written type can implement those falsely.
+
+The caller cannot override the blanket implementations, so the guarantee holds for a hand-written `Declaration` as much as for the macro's, and it needs no `unsafe` code, which keeps the library usable from a crate that forbids unsafe code.
 
 The other generated traits need no such check.
-`Declares`, `DescribesObjects`, and `DescribesVolumes` carry no size, and every read through them is guarded by the returned set and bounds-checked against the buffer, so a false implementation can give a wrong `None` or a wrong value but cannot read outside the entry.
+`Declares`, `DescribesObjects`, and `DescribesVolumes` carry no size, and every read through them is guarded by the returned set and bounds-checked against the buffer.
+A false implementation therefore gives `None` for an attribute that was not requested, and cannot read outside the entry.
 Only `Attribute` adds a requirement on its contents, and the catalogue seals it so that callers cannot implement it at all (`attribute-catalogue` § Attribute markers).
 
 ## Layout
@@ -247,7 +256,7 @@ Each view has the same output on its own.
 
 The reading component makes the system calls, and this one knows the layout, so a read passes between them:
 
-1. The reading component asks which attributes to request for the caller's type and how large the result can be, and gets one mask per section and a size.
+1. The reading component asks which attributes to request for the caller's type, in a single or a bulk read, and how large the result can be, and gets one mask per section and a size.
 2. It calls the kernel with those masks and receives the bytes of an entry.
 3. It passes the bytes back, with whether they came from a single or a bulk read, and gets a checked `Metadata` or a mismatch.
 
@@ -283,6 +292,7 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 | Where a reference may point | Only after the last slot | Anywhere in the entry after the common slots | The wider range would let a corrupt reference return the contents of a slot. Keeping the position costs one word in `Metadata` and a comparison per string access. |
 | `name` in bulk reads | The type must declare it | Always request it for objects | A type used only for single reads would pay for a string it does not want. |
 | Soundness of a hand-written declaration | A library-enforced compile-time check that the sizes match the attributes | An `unsafe` trait; a sealed trait | A declarative macro has no privilege a hand-written implementation lacks, so a plain seal would not stop wrong sizes. An `unsafe` trait would, but its `unsafe impl` in the macro would break a caller crate that forbids unsafe code. The size check rejects a wrong declaration at compile time and needs no `unsafe`. |
+| Statement of the declared attributes | A list of types, from which the masks are computed | A mask beside the list, with a check that they agree; a mask alone, checked against the catalogue before a bulk read | One statement cannot disagree with itself, and a list of sealed types cannot name a bit the catalogue lacks. A mask alone could not give the error that names the attribute when a type is used for a bulk read it does not allow. |
 | Attributes of a hand-written declaration | Checked in the same constant as the sizes | Checking in the macro only; removing forbidden bits from the request; an error when reading | The macro's check does not run for a hand-written implementation. Removing bits would hide the mistake, and an error at run time would go against the tenet preferring compile-time rejection. |
 | Object type in `Debug` and accessors | Only if declared | Always, since it is always requested | A type shows and offers what its author listed. `file()` and `directory()` answer the common question without it. |
 | Place of the views | A `views` module | The top level | Callers rarely name them, and the top level lists what callers start from. |

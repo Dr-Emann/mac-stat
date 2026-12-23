@@ -3,19 +3,19 @@
 //! The array sizes are right, so only the attributes can be rejected.
 
 // @spec META-SOUND-002, META-SOUND-004
-use mac_stat::__private::{AttributeSet, Kind, common_size, largest_entry};
+use mac_stat::__private::{AttributeList, AttributeSet, Kind, common_size, largest_entry};
 
 const KIND: Kind = Kind::Volumes;
-const DECLARED: AttributeSet = AttributeSet::EMPTY.with::<mac_stat::common::name>();
+type Attributes = (mac_stat::common::name, ());
+const DECLARED: AttributeSet = <Attributes as AttributeList>::SET;
 
 enum Bad {}
 impl mac_stat::Declaration for Bad {
     const NAME: &'static str = "Bad";
     const KIND: Kind = KIND;
-    const DECLARED: AttributeSet = DECLARED;
     type Common = [u8; common_size(DECLARED, KIND)];
     type Largest = [u8; largest_entry(DECLARED, KIND)];
-    type Attributes = ();
+    type Attributes = Attributes;
 }
 
 fn main() {

@@ -1,7 +1,7 @@
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 use crate::catalogue::types::AttributeSet;
-use crate::{AllowedForVolumes, AllowedInBulk, common};
+use crate::{AllowedForVolumes, AllowedInBulk, Attribute, common};
 
 /// What a declared type describes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,7 +13,7 @@ pub enum Kind {
 }
 
 /// A type declared with [`metadata!`](crate::metadata!), which implements this trait for it.
-// @spec META-SOUND-005
+// @spec META-SOUND-005, META-SOUND-006
 #[diagnostic::on_unimplemented(message = "`{Self}` was not declared with `metadata!`")]
 pub trait Declaration {
     /// The type's name.
@@ -22,18 +22,40 @@ pub trait Declaration {
     /// What the type describes.
     #[doc(hidden)]
     const KIND: Kind;
-    /// The attributes the type declares.
-    #[doc(hidden)]
-    const DECLARED: AttributeSet;
     /// Bytes of the size of the common section.
     #[doc(hidden)]
     type Common: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
     /// Bytes of the size of the largest possible entry.
     #[doc(hidden)]
     type Largest: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
-    /// The declared attributes, as nested pairs ending in `()`.
+    /// The attributes the type declares.
     #[doc(hidden)]
-    type Attributes;
+    type Attributes: AttributeList;
+}
+
+mod sealed {
+    /// Prevents any crate but this one from implementing [`AttributeList`](super::AttributeList).
+    #[allow(unnameable_types)]
+    pub trait Sealed {}
+}
+
+/// A list of attributes, as nested pairs ending in `()`.
+// @spec META-SOUND-007
+pub trait AttributeList: sealed::Sealed {
+    /// The attributes in the list.
+    const SET: AttributeSet;
+}
+
+impl sealed::Sealed for () {}
+
+impl AttributeList for () {
+    const SET: AttributeSet = AttributeSet::EMPTY;
+}
+
+impl<A: Attribute, Rest: AttributeList> sealed::Sealed for (A, Rest) {}
+
+impl<A: Attribute, Rest: AttributeList> AttributeList for (A, Rest) {
+    const SET: AttributeSet = Rest::SET.with::<A>();
 }
 
 /// Implemented by a type declared with [`metadata!`](crate::metadata!) for each attribute it
@@ -70,7 +92,7 @@ pub trait DescribesObjects: Declaration {}
 pub trait DescribesVolumes: Declaration {}
 
 /// A list of attributes that can all be read in bulk.
-pub trait AllAllowedInBulk {}
+pub trait AllAllowedInBulk: AttributeList {}
 
 impl AllAllowedInBulk for () {}
 
@@ -164,30 +186,26 @@ macro_rules! metadata {
         $(#[$meta])*
         $vis enum $name {}
 
-        // The set of attributes is the one place that names each without allowing deprecation, so
+        // The list of attributes is the one place that names each without allowing deprecation, so
         // a deprecated attribute gives one warning.
         const _: () = {
             impl $crate::Declaration for $name {
                 const NAME: &'static str = ::core::stringify!($name);
                 const KIND: $crate::__private::Kind = $crate::metadata!(@kind $($section)*);
-                const DECLARED: $crate::__private::AttributeSet =
-                    $crate::__private::AttributeSet::EMPTY
-                        $($(.with::<$crate::$section::$attribute>())*)*;
                 type Common = [
                     u8;
                     $crate::__private::common_size(
-                        <$name as $crate::Declaration>::DECLARED,
+                        $crate::__private::declared::<$name>(),
                         <$name as $crate::Declaration>::KIND,
                     )
                 ];
                 type Largest = [
                     u8;
                     $crate::__private::largest_entry(
-                        <$name as $crate::Declaration>::DECLARED,
+                        $crate::__private::declared::<$name>(),
                         <$name as $crate::Declaration>::KIND,
                     )
                 ];
-                #[allow(deprecated)]
                 type Attributes =
                     $crate::metadata!(@attributes $($($crate::$section::$attribute,)*)*);
             }

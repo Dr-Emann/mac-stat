@@ -183,7 +183,7 @@ Tests check only that impossible lengths are rejected.
 
 ## Relies on
 
-- The masks to request, the check of an entry, the error code, and the bounds on a type come from the metadata types (`metadata-types` § How the reading component uses this one, META-LAYOUT-001, META-LAYOUT-002, META-CHECK-001 to META-CHECK-006, META-GET-008, META-DECL-007, META-DECL-008, META-DECL-011).
+- The masks to request, the check of an entry, the error code, and the bounds on a type come from the metadata types (`metadata-types` § How the reading component uses this one, META-LAYOUT-001, META-LAYOUT-002, META-CHECK-001 to META-CHECK-006, META-GET-008, META-DECL-007, META-DECL-008, META-DECL-011, META-SOUND-008).
   Pinned by `every_method_reads_the_right_object` in `tests/reading/single.rs`, `an_unreadable_entry_does_not_affect_the_others` in `tests/reading/altered.rs`, and the compile-failure tests in `tests/ui/reading`.
 - The attributes to request arrive in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).
   Pinned by `every_method_reads_the_right_object` in `tests/reading/single.rs`.

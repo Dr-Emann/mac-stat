@@ -20,7 +20,7 @@ use crate::catalogue::value::Value;
 use crate::types::ObjectType;
 use crate::{Attribute, Section, common};
 use declaration::{Declaration, Declares, DescribesObjects, DescribesVolumes};
-use layout::{offset, section_size};
+use layout::{declared, offset, section_size};
 use views::{Directory, Extended, File, View, Volume};
 
 /// One entry, as the kernel writes it.
@@ -187,7 +187,7 @@ impl<D: Declaration> Debug for Metadata<'_, D> {
             directory,
             file,
             extended,
-        } = D::DECLARED;
+        } = declared::<D>();
         if directory != 0 {
             output.field("directory", &self.find_directory());
         }
@@ -248,7 +248,7 @@ macro_rules! define_accessors {
 
                 fn debug_attributes(self, output: &mut fmt::DebugStruct<'_, '_>) {
                     $(
-                        if D::DECLARED.$section & <crate::$section::$name>::BIT != 0 {
+                        if const { declared::<D>().$section & <crate::$section::$name>::BIT != 0 } {
                             output.field(
                                 stringify!($name),
                                 &self.attribute::<crate::$section::$name>(),

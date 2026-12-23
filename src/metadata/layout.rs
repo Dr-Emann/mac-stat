@@ -1,15 +1,21 @@
 use super::check::DeclarationChecked;
-use super::declaration::{Declaration, Kind};
+use super::declaration::{AttributeList, Declaration, Kind};
 use crate::catalogue::constants::{
     ATTR_CMN_ERROR, ATTR_CMN_OBJTYPE, ATTR_CMN_RETURNED_ATTRS, ATTR_VOL_INFO,
 };
 use crate::catalogue::rows::{InVolumes, rows};
 use crate::catalogue::types::AttributeSet;
-use crate::{Attribute, Section};
+use crate::{Attribute, BulkReadable, Section};
 
 /// The size of an entry's length and returned set.
 const HEADER_SIZE: usize = size_of::<u32>() + size_of::<AttributeSet>();
 const ERROR_SIZE: usize = size_of::<u32>();
+
+/// Returns the attributes a declaration lists.
+// @spec META-SOUND-006
+pub const fn declared<D: Declaration>() -> AttributeSet {
+    <D::Attributes as AttributeList>::SET
+}
 
 const fn requested_for(declared: AttributeSet, kind: Kind) -> AttributeSet {
     let mut masks = declared;
@@ -21,14 +27,23 @@ const fn requested_for(declared: AttributeSet, kind: Kind) -> AttributeSet {
     masks
 }
 
-/// Returns the attributes to request from the kernel for a declaration.
+/// Returns the attributes to request from the kernel in a single read.
 ///
 /// Fails to compile if the declaration is one the library must not use, so that no request can be
 /// made for it.
 // @spec META-LAYOUT-001, META-LAYOUT-002, META-SOUND-002
 pub const fn requested<D: Declaration>() -> AttributeSet {
     let () = <D as DeclarationChecked>::OK;
-    requested_for(D::DECLARED, D::KIND)
+    requested_for(declared::<D>(), D::KIND)
+}
+
+/// Returns the attributes to request from the kernel in a bulk read.
+///
+/// Fails to compile where [`requested`] does, and if the declaration cannot be used for bulk reads.
+// @spec META-SOUND-008
+pub(crate) const fn requested_in_bulk<D: BulkReadable>() -> AttributeSet {
+    let () = <D as DeclarationChecked>::OK_IN_BULK;
+    requested::<D>()
 }
 
 /// Returns the bits of a section that a type of the given kind can request.

@@ -49,7 +49,7 @@ A "single read" is a call to one of the methods of `Buffer`, and a "bulk read" i
 
 ## Requests
 
-- [x] **READ-REQ-001**: Single reads and bulk reads shall request the attributes of the declared type (META-LAYOUT-001, META-LAYOUT-002) with `FSOPT_PACK_INVAL_ATTRS` and `FSOPT_ATTR_CMN_EXTENDED`, and single reads also with `FSOPT_REPORT_FULLSIZE`.
+- [x] **READ-REQ-001**: Single reads and bulk reads shall request the attributes of the declared type (META-LAYOUT-001, META-LAYOUT-002), as given for a bulk read where they are bulk reads (META-SOUND-008), with `FSOPT_PACK_INVAL_ATTRS` and `FSOPT_ATTR_CMN_EXTENDED`, and single reads also with `FSOPT_REPORT_FULLSIZE`.
 
 ## Public items
 
