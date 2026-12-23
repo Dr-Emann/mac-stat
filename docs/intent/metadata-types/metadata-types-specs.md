@@ -64,6 +64,7 @@ A type "describes objects" or "describes volumes" as the kind its `Declaration` 
 - [x] **META-GET-003**: If code calls the accessor of an attribute its type does not declare, then compilation shall fail with a message that names the type and the attribute.
 - [x] **META-GET-004**: A string or byte slice returned by an accessor shall remain usable after the `Metadata` or view it was read through is dropped, for as long as the buffer is borrowed.
 - [x] **META-GET-005**: Each accessor shall carry the documentation and any deprecation of its attribute's row in the catalogue.
+- [x] **META-GET-010**: When compiled with optimizations, the accessor of an attribute in the common section whose slot holds the value itself shall have no conditional branch except the test of the attribute's bit in the returned set, and shall call no function.
 - [x] **META-GET-006**: `Metadata` and every view shall be `Copy`, whatever type parameter they have.
 
 ## Section views

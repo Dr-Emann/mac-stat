@@ -198,6 +198,10 @@ The signature of an accessor names the type it returns, such as `Option<&'a CStr
 Accessors take `self` by value and carry the documentation and any deprecation of the attribute's row.
 Strings and byte slices borrow from the buffer, not from the `Metadata` or view they were read through.
 
+The common slots have a size known at compile time, so an optimized build needs no length check to read one.
+The accessor of a fixed-size common attribute is then only a test of its bit and a load of its value.
+An accessor on a view also compares the length of the view's bytes, because they come from the part of the entry whose size varies.
+
 ### Strings and byte slices
 
 The slot of a name, path, or access control list does not hold the value.
@@ -277,7 +281,20 @@ These have no test, so a change that touches them needs a reviewer to check them
 - that documentation reaches the generated type and the accessors, and that the accessors' signatures are readable (META-DECL-003, META-GET-005, META-GET-009);
 - that a deprecated attribute gives one warning, while the catalogue has none (META-DECL-009);
 - that no public item builds a `Metadata` from a caller's bytes (META-CHECK-010);
+- that the accessor of a fixed-size common attribute compiles to a bit test and a load (META-GET-010);
 - that `metadata!` works in a crate without this library's dependencies, which would take a separate crate to test (META-DECL-010).
+
+To see the compiled code of an accessor, call it from a function in a library crate that depends on this one, such as this one for a type `Entry` that declares `file_id`:
+
+```rust
+#[unsafe(no_mangle)]
+pub fn file_id(entry: Metadata<'_, Entry>) -> Option<u64> {
+    entry.file_id()
+}
+```
+
+Then run `cargo rustc --release --lib -- --emit asm` and find the function in the `.s` file under `target`.
+It should have one conditional branch, on the attribute's bit, and no call.
 
 That other attributes written on a declaration reach the generated type is tested.
 The compiler enforces that the component has no `unsafe` code (META-CHECK-009).

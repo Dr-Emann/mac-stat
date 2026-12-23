@@ -244,7 +244,8 @@ Each component's design says which of these its tests check.
 
 - Bulk-reading a large directory is within 5% of an equivalent C program.
   `benches/reading.rs` measures this against the same system calls made directly.
-- Optimized accessors for common attributes compile to a bit test and a load.
+- In an optimized build, the accessor of a fixed-size attribute in the common section compiles to a test of its bit and a load of its value.
+  Reviewers check this in the compiled code.
 - Layout tests pass on the newest macOS version against APFS and `/dev`, including a request whose section is present with no bits returned.
 
 The project would be judged broken if any combination of declared attributes returned a value belonging to a different attribute.

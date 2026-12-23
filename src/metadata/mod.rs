@@ -145,7 +145,7 @@ impl<'a, D: Declaration> Metadata<'a, D> {
         )
     }
 
-    // @spec META-GET-001, META-GET-002, META-GET-004, META-GET-007
+    // @spec META-GET-001, META-GET-002, META-GET-004, META-GET-007, META-GET-010
     #[inline]
     fn attribute<A: Attribute>(self) -> Option<<A::Value as Value>::Output<'a>> {
         let Self { buffer, slots_end } = self;
