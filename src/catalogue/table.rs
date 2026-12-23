@@ -208,8 +208,12 @@ macro_rules! catalogue {
             /// Corresponds to `ATTR_CMN_DATA_PROTECT_FLAGS`.
             /// This is a code rather than a set of flags, despite the constant's name.
             ///
-            /// Can be set.
+            /// Can be set, but a volume without data protection refuses some classes.
+            /// [`MNT_CPROTECT`](crate::types::MountFlags::MNT_CPROTECT) in the volume's
+            /// [`mount_flags`](crate::volume::mount_flags) shows whether it has data protection.
+            ///
             /// Cannot be read for a volume.
+            // @spec CAT-SET-006
             data_protection_class: ATTR_CMN_DATA_PROTECT_FLAGS => {u32} [settable bulk];
         }
         directory {
