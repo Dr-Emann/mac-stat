@@ -153,7 +153,8 @@ Common attributes stay directly on the entry because they apply to every object.
 
 A type declares either volume attributes or file, directory, and extended attributes, never both.
 The kernel rejects a volume request that includes file or directory attributes, and silently omits extended ones, so the macro rejects all three combinations.
-Volume types may include the common attributes the kernel supplies for volumes, which describe the volume's root, and cannot be used for bulk reads.
+Volume types may include the common attributes the kernel can safely supply for volumes, which describe the volume's root, and cannot be used for bulk reads.
+The common `name` is not among them, because a bug in macOS can panic the kernel when a volume request asks for it; the volume section has a `name` of its own.
 
 A volume type always has the same sections, so every offset in it is constant.
 Reading one through a path that is not a mount point describes the volume containing that path.

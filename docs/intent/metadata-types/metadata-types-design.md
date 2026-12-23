@@ -57,7 +57,7 @@ Each of these fails to compile:
 | An attribute the section does not have | The compiler's own, naming the attribute |
 | An attribute listed twice | Conflicting implementations, naming the attribute and the type |
 | `volume` together with `directory`, `file`, or `extended` attributes | "the attribute `data_length` cannot be read for a volume" |
-| `volume` together with a common attribute the kernel cannot supply for volumes | The same |
+| `volume` together with a common attribute not allowed for volumes, because the kernel cannot supply it or, for `name`, cannot be asked for it safely (`attribute-catalogue` § A kernel bug excludes `name` from volume types) | The same |
 
 A type can be used for bulk reads if every attribute it declares is allowed in them and it declares `name`, which macOS requires in every bulk request.
 A type that does not meet this is still valid, and is rejected only where it is used for a bulk read, with a message naming the attribute.
@@ -252,7 +252,7 @@ Only the traits are visible to callers, because they appear in the signatures of
 |----------|--------|------------------------|-----------|
 | Telling volume types apart | By the presence of a `volume` section | A second macro; a keyword | The section already says it, and a type without volume attributes reads the same values through an ordinary read. |
 | Form of the generated type | Empty enum | Unit struct; a struct with the attributes as fields | It cannot be constructed, so it cannot be mistaken for the metadata. Fields would suggest values that are not there. |
-| Volume restrictions | Checked at the declaration | Checked where the type is read | The declaration can never be useful, so the error belongs there. |
+| Volume restrictions | Checked at the declaration | Checked where the type is read | No read could make the declaration both useful and safe, so the error belongs there. |
 | Bulk restrictions | Checked at the bulk read | A keyword marking types for bulk use | The same type may be valid for single reads. |
 | Offsets | `const` functions over the catalogue's lists | `offset_of!` on generated structs | The compiled code is the same, and generated structs would need the whole catalogue exported to callers' crates. |
 | Attributes after a skipped slot | Removed from the returned set once | A flag checked by each accessor; an error for the whole entry | Accessors already check the returned set, so there is no further cost, and the attributes before the slot stay readable. |
@@ -271,7 +271,7 @@ Only the traits are visible to callers, because they appear in the signatures of
   Pinned by `debug_shows_what_is_declared` in `tests/metadata/objects.rs`, for order; documentation and deprecation are unpinned.
 - Slots are converted to values, and corrupt references rejected (`attribute-catalogue` § What an accessor returns, CAT-VALUE-001 to CAT-VALUE-006).
   Pinned by `references_to_slots_or_past_the_end_are_not_followed` in `tests/metadata/altered.rs`.
-- Rejected declarations and bulk use follow the attributes' markers, which are sealed (`attribute-catalogue` § Attribute markers, CAT-MARK-001, CAT-MARK-004, CAT-MARK-005, CAT-MARK-006, CAT-MARK-008).
+- Rejected declarations and bulk use follow the attributes' markers, which are sealed (`attribute-catalogue` § Attribute markers, § A kernel bug excludes `name` from volume types, CAT-MARK-001, CAT-MARK-004, CAT-MARK-005, CAT-MARK-006, CAT-MARK-008, CAT-SAFE-001).
   Pinned by the documentation tests in `src/metadata/compile_fail.rs`.
 - Attributes are packed in order, aligned to 4 bytes, and present even when unsupported, and a reference's offset is relative to itself (Apple, `getattrlist(2)` § Attribute Buffer, and `FSOPT_PACK_INVAL_ATTRS` under its options).
   Pinned by `values_match_stat` in `tests/metadata/objects.rs` and `values_match_statfs` in `tests/metadata/volumes.rs`.
