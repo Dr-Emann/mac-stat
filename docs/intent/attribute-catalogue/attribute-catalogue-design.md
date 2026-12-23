@@ -190,7 +190,8 @@ The structures and flag types defined here are public in a `types` module, so th
 
 ### Constants from `libc`
 
-Constants come from the `libc` crate wherever it has them, and the other components reach both its constants and its functions through the catalogue.
+Constants come from the `libc` crate wherever it has them, and the other components take them from the catalogue.
+The system's functions, and the structures passed to them, are not constants, so the components that call them import them from `libc` directly.
 The catalogue defines only the constants `libc` lacks, under the system's name and with the header's value:
 
 - the attribute bits `ATTR_CMNEXT_ATTRIBUTION_TAG`, `ATTR_CMNEXT_CLONE_REFCNT`, `ATTR_VOL_FSTYPENAME`, `ATTR_VOL_FSSUBTYPE`, `ATTR_VOL_OWNER`, and `ATTR_VOL_MOUNTEXTFLAGS`;

@@ -1,9 +1,9 @@
 use std::io;
 use std::os::fd::AsRawFd;
 
-use crate::catalogue::constants::{
-    AT_FDCWD, ATTR_BIT_MAP_COUNT, FSOPT_NOFOLLOW, attrlist, fsetattrlist, setattrlistat,
-};
+use libc::{attrlist, fsetattrlist, setattrlistat};
+
+use crate::catalogue::constants::{AT_FDCWD, ATTR_BIT_MAP_COUNT, FSOPT_NOFOLLOW};
 use crate::target::{Links, Target};
 
 /// Sets common attributes, whose values are in the kernel's order with nothing between them.

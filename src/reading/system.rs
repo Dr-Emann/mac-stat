@@ -2,10 +2,12 @@ use std::io;
 use std::mem::MaybeUninit;
 use std::os::fd::{AsRawFd, BorrowedFd};
 
+use libc::{attrlist, fgetattrlist, getattrlistat, getattrlistbulk};
+
 use crate::Metadata;
 use crate::catalogue::constants::{
     AT_FDCWD, ATTR_BIT_MAP_COUNT, FSOPT_ATTR_CMN_EXTENDED, FSOPT_NOFOLLOW, FSOPT_PACK_INVAL_ATTRS,
-    FSOPT_REPORT_FULLSIZE, attrlist, fgetattrlist, getattrlistat, getattrlistbulk,
+    FSOPT_REPORT_FULLSIZE,
 };
 use crate::catalogue::types::AttributeSet;
 use crate::metadata::check::{ReadKind, check};
