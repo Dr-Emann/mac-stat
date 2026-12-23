@@ -126,7 +126,7 @@ A project that also builds for other systems can depend on it for macOS alone:
 
 ```toml
 [target.'cfg(target_os = "macos")'.dependencies]
-mac-stat = "0.1"
+mac-stat = "1.0"
 ```
 
 ## macOS versions
