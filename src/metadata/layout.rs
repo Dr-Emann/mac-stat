@@ -1,8 +1,9 @@
+use super::check::DeclarationChecked;
 use super::declaration::{Declaration, Kind};
 use crate::catalogue::constants::{
     ATTR_CMN_ERROR, ATTR_CMN_OBJTYPE, ATTR_CMN_RETURNED_ATTRS, ATTR_VOL_INFO,
 };
-use crate::catalogue::rows::rows;
+use crate::catalogue::rows::{InVolumes, rows};
 use crate::catalogue::types::AttributeSet;
 use crate::{Attribute, Section};
 
@@ -21,9 +22,56 @@ const fn requested_for(declared: AttributeSet, kind: Kind) -> AttributeSet {
 }
 
 /// Returns the attributes to request from the kernel for a declaration.
-// @spec META-LAYOUT-001, META-LAYOUT-002
+///
+/// Fails to compile if the declaration is one the library must not use, so that no request can be
+/// made for it.
+// @spec META-LAYOUT-001, META-LAYOUT-002, META-SOUND-002
 pub const fn requested<D: Declaration>() -> AttributeSet {
+    let () = <D as DeclarationChecked>::OK;
     requested_for(D::DECLARED, D::KIND)
+}
+
+/// Returns the bits of a section that a type of the given kind can request.
+const fn allowed_bits(section: Section, kind: Kind) -> u32 {
+    let rows = rows(section);
+    let mut bits = 0;
+    let mut index = 0;
+    while index < rows.len() {
+        let row = rows[index];
+        let allowed = match kind {
+            Kind::Volumes => match row.in_volumes {
+                InVolumes::Allowed => true,
+                InVolumes::Forbidden => false,
+            },
+            Kind::Objects => match section {
+                Section::Common | Section::Directory | Section::File | Section::Extended => true,
+                Section::Volume => false,
+            },
+        };
+        if allowed {
+            bits |= row.bit;
+        }
+        index += 1;
+    }
+    bits
+}
+
+/// Returns whether every bit in `declared` is an attribute that a type of the given kind can
+/// request.
+// @spec META-SOUND-004
+pub(crate) const fn can_request(declared: AttributeSet, kind: Kind) -> bool {
+    let AttributeSet {
+        common,
+        volume,
+        directory,
+        file,
+        extended,
+    } = declared;
+    common & !allowed_bits(Section::Common, kind) == 0
+        && volume & !allowed_bits(Section::Volume, kind) == 0
+        && directory & !allowed_bits(Section::Directory, kind) == 0
+        && file & !allowed_bits(Section::File, kind) == 0
+        && extended & !allowed_bits(Section::Extended, kind) == 0
 }
 
 /// Returns the total size of a section's requested slots that come before `end`.

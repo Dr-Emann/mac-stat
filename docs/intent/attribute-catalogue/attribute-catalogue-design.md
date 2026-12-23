@@ -346,8 +346,8 @@ The library uses it to define the attribute markers, the accessors, and the attr
 ### Attribute lists
 
 For each section the catalogue has a list of its attributes in kernel order, usable in constant evaluation.
-An entry gives the attribute's name, bit, slot size, whether the slot holds a value or a reference, the largest size of the data a reference leads to, and whether the attribute can be set.
-Positions and sizes within a buffer, and the size of the buffer itself, are computed from these lists.
+An entry gives the attribute's name, bit, slot size, whether the slot holds a value or a reference, the largest size of the data a reference leads to, whether the attribute can be set, and whether volume types may request it.
+Positions and sizes within a buffer, the size of the buffer itself, and which attributes a declared type may request are computed from these lists.
 
 The largest size depends only on the value type.
 For `CStr` it is `PATH_MAX`, the system's limit for a path, which is longer than its limit for a name.

@@ -13,6 +13,7 @@ pub enum Kind {
 }
 
 /// A type declared with [`metadata!`](crate::metadata!), which implements this trait for it.
+// @spec META-SOUND-005
 #[diagnostic::on_unimplemented(message = "`{Self}` was not declared with `metadata!`")]
 pub trait Declaration {
     /// The type's name.
@@ -29,7 +30,7 @@ pub trait Declaration {
     type Common: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
     /// Bytes of the size of the largest possible entry.
     #[doc(hidden)]
-    type Largest;
+    type Largest: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
     /// The declared attributes, as nested pairs ending in `()`.
     #[doc(hidden)]
     type Attributes;

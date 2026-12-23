@@ -20,7 +20,16 @@ pub enum Access {
     Settable,
 }
 
-/// The facts about an attribute that decide its place in a buffer.
+/// Whether a type that describes volumes can request an attribute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InVolumes {
+    /// The attribute can be requested for a volume.
+    Allowed,
+    /// The attribute must not be requested for a volume.
+    Forbidden,
+}
+
+/// The facts about an attribute that decide its place in a buffer and which types can request it.
 #[derive(Debug, Clone, Copy)]
 pub struct Row {
     /// The attribute's name.
@@ -35,9 +44,11 @@ pub struct Row {
     pub largest_data: usize,
     /// Whether the attribute can be set.
     pub access: Access,
+    /// Whether a type that describes volumes can request the attribute.
+    pub in_volumes: InVolumes,
 }
 
-const fn row<A: Attribute>(access: Access) -> Row {
+const fn row<A: Attribute>(access: Access, in_volumes: InVolumes) -> Row {
     Row {
         name: A::NAME,
         bit: A::BIT,
@@ -45,6 +56,7 @@ const fn row<A: Attribute>(access: Access) -> Row {
         slot: <A::Value as Value>::SLOT,
         largest_data: <A::Value as Value>::LARGEST_DATA,
         access,
+        in_volumes,
     }
 }
 
@@ -57,17 +69,32 @@ macro_rules! access {
     };
 }
 
+macro_rules! in_volumes {
+    (volumes $($mark:ident)*) => {
+        InVolumes::Allowed
+    };
+    ($other:ident $($mark:ident)*) => {
+        in_volumes!($($mark)*)
+    };
+    () => {
+        InVolumes::Forbidden
+    };
+}
+
 macro_rules! define_rows {
     ({} $($section:ident {
         $($(#[$meta:meta])* $name:ident: $constant:ident => $value:tt [$($mark:ident)*];)*
     })*) => {
         /// Returns the attributes of a section in the order the kernel packs them.
-        // @spec CAT-TABLE-011, CAT-TABLE-012
+        // @spec CAT-TABLE-011, CAT-TABLE-012, CAT-TABLE-013
         #[allow(deprecated)]
         pub const fn rows(section: Section) -> &'static [Row] {
             match section {
                 $(super::section!($section) => const {
-                    &[$(row::<crate::$section::$name>(access!($($mark)*))),*]
+                    &[$(row::<crate::$section::$name>(
+                        access!($($mark)*),
+                        in_volumes!($($mark)*),
+                    )),*]
                 },)*
             }
         }

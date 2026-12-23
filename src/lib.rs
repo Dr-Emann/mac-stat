@@ -54,7 +54,7 @@ pub mod bulk {
 pub mod __private {
     pub use crate::catalogue::attribute::Section;
     pub use crate::catalogue::constants::ATTR_VOL_INFO;
-    pub use crate::catalogue::rows::{Access, Row, Slot, rows};
+    pub use crate::catalogue::rows::{Access, InVolumes, Row, Slot, rows};
     pub use crate::catalogue::types::AttributeSet;
     pub use crate::catalogue::value::{AttributeReference, Value};
     pub use crate::metadata::check::{Mismatch, ReadKind, check};

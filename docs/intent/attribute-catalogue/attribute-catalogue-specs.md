@@ -17,6 +17,7 @@ Design: `attribute-catalogue-design.md`.
 - [x] **CAT-TABLE-010**: The table macro shall pass each row's documentation, with the row, to the macro it invokes.
 - [x] **CAT-TABLE-011**: The catalogue shall provide, for each section, a list usable in constant evaluation that gives, for every attribute of the section in table order, its name, its bit, the size of its stored type, whether its slot holds a value or a reference to variable-length data, and whether it can be set, which it can exactly when the design's § The table notes it as "Settable".
 - [x] **CAT-TABLE-012**: Each entry of the lists in CAT-TABLE-011 shall also give the largest size in bytes of the attribute's variable-length data: `PATH_MAX` (1024) for a value of type `CStr`, the size of a `kauth_filesec` with `KAUTH_ACL_MAX_ENTRIES` entries (3116) for a value of type `[u8]`, and 0 for any other.
+- [x] **CAT-TABLE-013**: Each entry of the lists in CAT-TABLE-011 shall also give whether volume types may request the attribute, which they may exactly when it is marked as allowed for them (CAT-MARK-005).
 
 ## Attribute markers
 

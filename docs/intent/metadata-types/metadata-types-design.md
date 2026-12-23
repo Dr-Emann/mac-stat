@@ -99,13 +99,25 @@ It is public because it appears in the library's signatures, but its items are h
 
 ### Soundness of a declaration
 
-`Declaration` carries the sizes the rest of the library computes with: `Common` and `Largest` are byte arrays whose lengths give the size of the common section and of the whole kernel buffer.
+`Declaration` carries the sizes the rest of the library computes with: `Common` and `Largest` are types whose sizes are those of the common section and of the whole kernel buffer.
 A value of either smaller than the attributes need would let a read ask the kernel to write past the buffer, or an accessor read a slot the buffer does not hold.
-`metadata!` always sets them correctly, but a declarative macro can grant no privilege a hand-written implementation lacks, so the library cannot assume they are right.
+It also carries the set of attributes to request and whether the type describes objects or volumes.
+A pair that do not belong together would let a read make a request the library must never make, such as the volume request for `name` that faults the kernel (`attribute-catalogue` § A kernel bug excludes `name` from volume types).
+`metadata!` always sets them all correctly, but a declarative macro can grant no privilege a hand-written implementation lacks, so the library cannot assume they are right.
 
 The library therefore checks them rather than trusting them.
-A library-defined blanket implementation gives every `Declaration` a constant that holds only if `Common` and `Largest` have exactly the sizes computed for the type's `DECLARED` attributes and `KIND`.
-The check that builds a `Metadata` evaluates that constant before it trusts an entry, and every read funnels through that check, so a declaration whose sizes disagree with its attributes fails to compile instead of causing undefined behaviour.
+The trait requires `Common` and `Largest` to be plain bytes: every bit pattern is valid, there is no padding or interior mutability, and the alignment is 1.
+`metadata!` makes both of them byte arrays, but any type that meets these requirements behaves the same.
+
+A library-defined blanket implementation gives every `Declaration` a constant that holds only if both of these are true:
+
+- `DECLARED` contains only bits of attributes the catalogue allows for the type's `KIND`: for volumes, the volume attributes and the common attributes allowed for volumes; for objects, any attribute except the volume ones.
+  A bit that belongs to no attribute in the catalogue is never allowed, including those the library adds to requests itself.
+- `Common` and `Largest` have exactly the sizes computed for `DECLARED` and `KIND`.
+
+Choosing the attributes to request evaluates that constant, and so does the check that builds a `Metadata`.
+Every system call that reads needs the first, even if the caller never looks at the result, so a declaration that breaks either rule fails to compile instead of causing undefined behaviour or a forbidden request.
+The compiler evaluates the constant when it builds code that reads the type, so `cargo build` reports the error and `cargo check` does not.
 The caller cannot override the blanket implementation, so the guarantee holds for a hand-written `Declaration` as much as for the macro's, and it needs no `unsafe` code, which keeps the library usable from a crate that forbids unsafe code.
 
 The other generated traits need no such check.
@@ -260,6 +272,7 @@ Only the traits are visible to callers, because they appear in the signatures of
 | Where a reference may point | Only after the last slot | Anywhere in the entry after the common slots | The wider range would let a corrupt reference return the contents of a slot. Keeping the position costs one word in `Metadata` and a comparison per string access. |
 | `name` in bulk reads | The type must declare it | Always request it for objects | A type used only for single reads would pay for a string it does not want. |
 | Soundness of a hand-written declaration | A library-enforced compile-time check that the sizes match the attributes | An `unsafe` trait; a sealed trait | A declarative macro has no privilege a hand-written implementation lacks, so a plain seal would not stop wrong sizes. An `unsafe` trait would, but its `unsafe impl` in the macro would break a caller crate that forbids unsafe code. The size check rejects a wrong declaration at compile time and needs no `unsafe`. |
+| Attributes of a hand-written declaration | Checked in the same constant as the sizes | Checking in the macro only; removing forbidden bits from the request; an error when reading | The macro's check does not run for a hand-written implementation. Removing bits would hide the mistake, and an error at run time would go against the tenet preferring compile-time rejection. |
 | Object type in `Debug` and accessors | Only if declared | Always, since it is always requested | A type shows and offers what its author listed. `file()` and `directory()` answer the common question without it. |
 | Place of the views | A `views` module | The top level | Callers rarely name them, and the top level lists what callers start from. |
 
@@ -267,6 +280,8 @@ Only the traits are visible to callers, because they appear in the signatures of
 
 - Offsets and section sizes come from the attributes' order, bits, slot sizes, and slot kinds (`attribute-catalogue` § Attribute lists, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-011, CAT-TABLE-012).
   Pinned by `an_attribute_has_the_same_value_whatever_else_is_declared` in `tests/metadata/objects.rs`.
+- Which attributes a declaration may request follows the availability the catalogue's lists give (`attribute-catalogue` § Attribute lists, § A kernel bug excludes `name` from volume types, CAT-TABLE-011, CAT-TABLE-013, CAT-SAFE-001).
+  Pinned by the documentation tests in `src/metadata/compile_fail.rs`.
 - The set of attributes declared, requested, and returned is held in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).
   Pinned by `values_match_stat` in `tests/metadata/objects.rs`.
 - Accessors and `Debug` are generated from the table, with each row's documentation and deprecation (`attribute-catalogue` § Table macro, CAT-TABLE-006, CAT-TABLE-010, CAT-DEPR-002).
