@@ -173,6 +173,10 @@ Every request takes its masks from the declared type and passes these options:
   Pinned by `every_method_reads_the_right_object` in `tests/reading/single.rs`, `an_unreadable_entry_does_not_affect_the_others` in `tests/reading/altered.rs`, and the compile-failure tests in `tests/ui/reading`.
 - The attributes to request arrive in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).
   Pinned by `every_method_reads_the_right_object` in `tests/reading/single.rs`.
+- The name in an `EntryError` is read with the accessor for `name`, which works for an entry the kernel could not read (`metadata-types` § Accessors, § Checking a buffer, META-GET-001, META-GET-007).
+  Pinned by `an_unreadable_entry_does_not_affect_the_others` in `tests/reading/altered.rs`.
+- The system calls and their options are reached through the catalogue (`attribute-catalogue` § Constants from `libc`).
+  Pinned by `every_method_reads_the_right_object` in `tests/reading/single.rs`.
 - The size of the largest possible entry decides the size of a buffer (`metadata-types` § Layout, META-LAYOUT-005, META-LAYOUT-006).
   Pinned by `a_path_of_the_greatest_length_fits` and `a_long_access_control_list_fits` in `tests/reading/single.rs`.
 - How the calls report size, errors, and the end of a directory (Apple, `getattrlist(2)` § Description, § Return Values, § Errors; `getattrlistbulk(2)` § Description, § Return Values).

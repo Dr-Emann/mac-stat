@@ -104,6 +104,8 @@ The documentation of `Changes` tells callers not to depend on either.
   Pinned by `every_attribute_is_set_whatever_the_order` in `tests/writing/main.rs` and the compile-failure test in `tests/ui/writing`; documentation and deprecation are unpinned.
 - The order and size of values, and their conversion to bytes (`attribute-catalogue` § Attribute lists, CAT-TABLE-003, CAT-TABLE-011, CAT-TYPE-003).
   Pinned by `every_attribute_is_set_whatever_the_order` in `tests/writing/main.rs`.
+- The system calls and their options are reached through the catalogue (`attribute-catalogue` § Constants from `libc`).
+  Pinned by `every_method_changes_the_right_object` in `tests/writing/main.rs`.
 - Handling of paths (`reading` § Paths, READ-ERR-002, READ-ERR-003).
   Pinned by `failures_are_reported` in `tests/writing/main.rs`.
 - The format of the values, and the treatment of symbolic links (Apple, `setattrlist(2)` § Description).

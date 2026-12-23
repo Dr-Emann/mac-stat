@@ -286,6 +286,8 @@ Only the traits are visible to callers, because they appear in the signatures of
   Pinned by `values_match_stat` in `tests/metadata/objects.rs`.
 - Accessors and `Debug` are generated from the table, with each row's documentation and deprecation (`attribute-catalogue` § Table macro, CAT-TABLE-006, CAT-TABLE-010, CAT-DEPR-002).
   Pinned by `debug_shows_what_is_declared` in `tests/metadata/objects.rs`, for order; documentation and deprecation are unpinned.
+- Every request for a volume includes the bit macOS requires, and an object is a directory when its type has the catalogue's code for one (`attribute-catalogue` § Volume, § Structures, CAT-TABLE-005, CAT-TYPE-004).
+  Pinned by `values_match_statfs` in `tests/metadata/volumes.rs` and `values_match_stat` in `tests/metadata/objects.rs`.
 - Slots are converted to values, and corrupt references rejected (`attribute-catalogue` § What an accessor returns, CAT-VALUE-001 to CAT-VALUE-006).
   Pinned by `references_to_slots_or_past_the_end_are_not_followed` in `tests/metadata/altered.rs`.
 - Rejected declarations and bulk use follow the attributes' markers, which are sealed (`attribute-catalogue` § Attribute markers, § A kernel bug excludes `name` from volume types, CAT-MARK-001, CAT-MARK-004, CAT-MARK-005, CAT-MARK-006, CAT-MARK-008, CAT-SAFE-001).
