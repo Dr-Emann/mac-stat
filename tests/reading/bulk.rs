@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
-use std::fs::{self, File};
+use std::fs::{self, File, Permissions};
 use std::os::unix::ffi::OsStringExt;
-use std::os::unix::fs::{MetadataExt, symlink};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::Path;
 
+use mac_stat::bulk::EntryError;
 use mac_stat::types::ObjectType;
-use mac_stat::{BulkBuffer, metadata};
+use mac_stat::{BulkBuffer, Metadata, metadata};
 
 use crate::empty_directory;
 
@@ -96,6 +97,37 @@ fn entries_of_a_batch_can_be_used_together() {
     // This batch is dropped before any of its entries are read.
     assert!(entries.next_batch().unwrap().is_some());
     assert!(entries.next_batch().unwrap().is_none());
+}
+
+// @spec READ-BULK-015, READ-ERR-001
+#[test]
+fn a_failed_batch_can_be_tried_again() {
+    let root = empty_directory("again");
+    for index in 0..50 {
+        fs::write(root.join(format!("file {index}")), "").unwrap();
+    }
+    let expected: Vec<_> = expected(&root).into_keys().collect();
+    let directory = File::open(&root).unwrap();
+    let mut buffer = BulkBuffer::<Entry>::with_capacity(1);
+    let mut entries = buffer.read_directory(&directory);
+    let name = |entry: Result<Metadata<'_, Entry>, EntryError>| {
+        entry.unwrap().name().unwrap().to_bytes().to_vec()
+    };
+
+    let mut names: Vec<_> = entries.next_batch().unwrap().unwrap().map(name).collect();
+    assert!(names.len() < expected.len());
+
+    // The kernel checks permission on every call, even for a directory that is already open.
+    fs::set_permissions(&root, Permissions::from_mode(0)).unwrap();
+    let error = entries.next_batch().map(|_| ()).unwrap_err();
+    fs::set_permissions(&root, Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(error.raw_os_error(), Some(libc::EACCES));
+
+    while let Some(batch) = entries.next_batch().unwrap() {
+        names.extend(batch.map(name));
+    }
+    names.sort();
+    assert_eq!(names, expected);
 }
 
 // @spec READ-ERR-001

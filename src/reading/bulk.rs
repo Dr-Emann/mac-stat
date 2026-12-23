@@ -132,7 +132,7 @@ impl<D: BulkReadable> Entries<'_, D> {
     ///
     /// Returns the system's error if the directory cannot be read.
     /// Calling this again tries again from the same position.
-    // @spec READ-BULK-003, READ-BULK-013, READ-MEM-003
+    // @spec READ-BULK-003, READ-BULK-013, READ-BULK-015, READ-MEM-003
     pub fn next_batch(&mut self) -> io::Result<Option<Batch<'_, D>>> {
         let remaining = read_many::<D>(self.directory, self.memory)?;
         if remaining == 0 {

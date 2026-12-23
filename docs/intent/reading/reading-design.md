@@ -195,6 +195,8 @@ Tests check only that impossible lengths are rejected.
   Pinned by `failures_are_reported` in `tests/reading/single.rs` and `directories_are_read_completely_with_one_buffer` in `tests/reading/bulk.rs`.
 - The entries of a bulk read follow one another, each starting with its length, and every request must include the returned-attributes set and the name (Apple, `getattrlistbulk(2)` § Description).
   The format is pinned by `directories_are_read_completely_with_one_buffer` in `tests/reading/bulk.rs`; which attributes are required is unpinned.
+- A bulk read that fails leaves the open directory's position where it was (Apple, XNU `bsd/vfs/vfs_attrlist.c`; the man page does not say so).
+  Pinned by `a_failed_batch_can_be_tried_again` in `tests/reading/bulk.rs`.
 - The longest path accepted (Apple, `PATH_MAX` in `<sys/syslimits.h>`, and `ENAMETOOLONG` in `getattrlist(2)` § Errors).
   Pinned by `failures_are_reported` in `tests/reading/single.rs`.
 

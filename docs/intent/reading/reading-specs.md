@@ -32,6 +32,7 @@ A "single read" is a call to one of the methods of `Buffer`, and a "bulk read" i
 - [x] **READ-BULK-012**: `EntryError` shall own the entry's name, so that it can outlive the batch it came from.
 - [x] **READ-BULK-013**: When a batch is dropped before its last entry, the next batch shall start after that last entry.
 - [x] **READ-BULK-014**: When an object in a directory is a symbolic link, a bulk read shall yield the attributes of the link itself.
+- [x] **READ-BULK-015**: When `Entries::next_batch` is called after a call that returned an error, it shall read from the open directory's current position, which the failed call shall not have moved.
 
 ## Errors and paths
 
