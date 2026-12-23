@@ -39,18 +39,6 @@ note: erroneous constant encountered
 note: erroneous constant encountered
  --> src/metadata/check.rs
   |
-  |         const { section_size::<D>(Section::Directory) }
-  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-note: erroneous constant encountered
- --> src/metadata/check.rs
-  |
-  |         const { section_size::<D>(Section::File) }
-  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-note: erroneous constant encountered
- --> src/metadata/check.rs
-  |
   |     Ok(first + const { section_size::<D>(Section::Extended) })
   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

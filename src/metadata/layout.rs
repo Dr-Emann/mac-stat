@@ -119,6 +119,16 @@ pub const fn common_size(declared: AttributeSet, kind: Kind) -> usize {
     }
 }
 
+/// Returns the size of the directory section.
+pub const fn directory_size(declared: AttributeSet) -> usize {
+    size_before(Section::Directory, declared, None)
+}
+
+/// Returns the size of the file section.
+pub const fn file_size(declared: AttributeSet) -> usize {
+    size_before(Section::File, declared, None)
+}
+
 /// Returns the largest size of the data that a section's references lead to.
 const fn largest_data(section: Section, requested: AttributeSet) -> usize {
     let requested = requested.section(section);
@@ -139,8 +149,8 @@ const fn largest_data(section: Section, requested: AttributeSet) -> usize {
 // @spec META-LAYOUT-005
 pub const fn largest_entry(declared: AttributeSet, kind: Kind) -> usize {
     let requested = requested_for(declared, kind);
-    let directory = size_before(Section::Directory, requested, None);
-    let file = size_before(Section::File, requested, None);
+    let directory = directory_size(declared);
+    let file = file_size(declared);
     HEADER_SIZE
         + common_size(declared, kind)
         + if directory > file { directory } else { file }

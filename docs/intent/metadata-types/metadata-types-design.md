@@ -71,11 +71,11 @@ For the declaration, the macro implements traits that give:
 
 - a list of the attributes declared, as types;
 - the type's name, for `Debug`;
-- a byte array type with the size of the common section, and one with the size of the largest possible entry;
+- byte array types with the sizes of the common section, the directory section, the file section, and the largest possible entry;
 - which attributes are declared, one implementation of `Declares` per attribute;
 - whether the type describes objects or volumes.
 
-The two array types have to come from the macro, because stable Rust cannot use a generic parameter's constant as an array length.
+The array types have to come from the macro, because stable Rust cannot use a generic parameter's constant as an array length.
 Everything else about the layout is computed in the library, starting with the set of attributes declared, as one mask per section, which comes from the list.
 
 ### Functions over several types
@@ -99,8 +99,17 @@ It is public because it appears in the library's signatures, but its items are h
 
 ### Soundness of a declaration
 
-`Declaration` carries the sizes the rest of the library computes with: `Common` and `Largest` are types whose sizes are those of the common section and of the whole kernel buffer.
-A value of either smaller than the attributes need would let a read ask the kernel to write past the buffer, or an accessor read a slot the buffer does not hold.
+`Declaration` carries types whose sizes the rest of the library computes with:
+
+| Type | Size |
+|------|------|
+| `Common` | The common section, with the error code for types that describe objects |
+| `Directory` | The directory section |
+| `File` | The file section |
+| `Largest` | The largest possible entry |
+
+If `Largest` were too small, a read would ask the kernel to write past the buffer.
+If one of the others had the wrong size, accessors would miss slots or read them from the wrong place.
 It also carries the list of attributes to request and whether the type describes objects or volumes.
 A pair that do not belong together would let a read make a request the library must never make, such as the volume request for `name` that faults the kernel (`attribute-catalogue` § A kernel bug excludes `name` from volume types).
 A list that includes a path would give wrong values if it were used for a bulk read, where the kernel can leave out the path's slot.
@@ -112,13 +121,13 @@ The list of attributes is the only statement of what a type declares.
 The masks, the layout, and whether the type can be used for bulk reads all come from it, so they cannot disagree.
 The trait for such a list is sealed, and the library implements it only for lists of the catalogue's attributes, so a list cannot name anything else.
 
-The trait requires `Common` and `Largest` to be plain bytes: every bit pattern is valid, there is no padding or interior mutability, and the alignment is 1.
-`metadata!` makes both of them byte arrays, but any type that meets these requirements behaves the same.
+The trait requires all four to be plain bytes: every bit pattern is valid, there is no padding or interior mutability, and the alignment is 1.
+`metadata!` makes each of them a byte array, but any type that meets these requirements behaves the same.
 
 A library-defined blanket implementation gives every `Declaration` a constant that holds only if both of these are true:
 
 - Every attribute in the list is one the catalogue allows for the type's `KIND`: for volumes, the volume attributes and the common attributes allowed for volumes; for objects, any attribute except the volume ones.
-- `Common` and `Largest` have exactly the sizes computed for the list and `KIND`.
+- `Common`, `Directory`, `File`, and `Largest` have exactly the sizes computed for the list and `KIND`.
 
 Choosing the attributes to request evaluates that constant, and so does the check that builds a `Metadata`.
 Every system call that reads needs the first, even if the caller never looks at the result, so a declaration that breaks either rule fails to compile instead of causing undefined behaviour or a forbidden request.
@@ -198,9 +207,9 @@ The signature of an accessor names the type it returns, such as `Option<&'a CStr
 Accessors take `self` by value and carry the documentation and any deprecation of the attribute's row.
 Strings and byte slices borrow from the buffer, not from the `Metadata` or view they were read through.
 
-The common slots have a size known at compile time, so an optimized build needs no length check to read one.
-The accessor of a fixed-size common attribute is then only a test of its bit and a load of its value.
-An accessor on a view also compares the length of the view's bytes, because they come from the part of the entry whose size varies.
+The common, directory, and file slots are each read through a type of known size, so an optimized build needs no length check to read one.
+The accessor of a fixed-size attribute in those sections is then only a test of its bit and a load of its value.
+An accessor on `Extended` or `Volume` also compares the length of the view's bytes, because they come from the part of the entry whose size varies.
 
 ### Strings and byte slices
 
@@ -231,8 +240,16 @@ Calling one on the wrong kind of type fails to compile with a message saying wha
 
 A type that declares no attributes in a section can still call its method, so `file()` and `directory()` also answer what kind of object an entry is.
 
-A view holds the bytes from the start of its section, that section's returned mask, and where the variable-length data starts.
+Every view holds its section's returned mask.
 Locating a section happens once, when the view is created.
+
+`Directory` and `File` also hold a reference to the declaration's type of the same name, which is their section's slots.
+Creating one compares the length of the entry with the size of that type, so its accessors need not.
+The comparison cannot fail for a `Metadata`, whose entry is already known to hold every slot; if it did, the method would return `None`.
+These views hold nothing beyond their slots, so no attribute in either section can have a variable-length value.
+The library fails to compile if the catalogue gives one a reference.
+
+`Extended` and `Volume` instead hold the bytes from the start of their section to the end of the entry, and where the variable-length data starts, because both sections have strings.
 
 ### Where the types are
 
@@ -281,20 +298,25 @@ These have no test, so a change that touches them needs a reviewer to check them
 - that documentation reaches the generated type and the accessors, and that the accessors' signatures are readable (META-DECL-003, META-GET-005, META-GET-009);
 - that a deprecated attribute gives one warning, while the catalogue has none (META-DECL-009);
 - that no public item builds a `Metadata` from a caller's bytes (META-CHECK-010);
-- that the accessor of a fixed-size common attribute compiles to a bit test and a load (META-GET-010);
+- that the accessor of a fixed-size common, directory, or file attribute compiles to a bit test and a load (META-GET-010);
 - that `metadata!` works in a crate without this library's dependencies, which would take a separate crate to test (META-DECL-010).
 
-To see the compiled code of an accessor, call it from a function in a library crate that depends on this one, such as this one for a type `Entry` that declares `file_id`:
+To see the compiled code of an accessor, call it from a function in a library crate that depends on this one, such as these for a type `Entry` that declares `file_id` and `data_length`:
 
 ```rust
 #[unsafe(no_mangle)]
 pub fn file_id(entry: Metadata<'_, Entry>) -> Option<u64> {
     entry.file_id()
 }
+
+#[unsafe(no_mangle)]
+pub fn data_length(file: File<'_, Entry>) -> Option<i64> {
+    file.data_length()
+}
 ```
 
-Then run `cargo rustc --release --lib -- --emit asm` and find the function in the `.s` file under `target`.
-It should have one conditional branch, on the attribute's bit, and no call.
+Then run `cargo rustc --release --lib -- --emit asm` and find the functions in the `.s` file under `target`.
+Each should have at most one conditional branch, on the attribute's bit, and no call.
 
 That other attributes written on a declaration reach the generated type is tested.
 The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
@@ -317,12 +339,15 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 | Attributes of a hand-written declaration | Checked in the same constant as the sizes | Checking in the macro only; removing forbidden bits from the request; an error when reading | The macro's check does not run for a hand-written implementation. Removing bits would hide the mistake, and an error at run time would go against the tenet preferring compile-time rejection. |
 | Tests that check bytes of their own | Inside the library's source | In `tests`, reaching the check through a hidden public item, a Cargo feature, or an `unsafe` function | A hidden item or a feature would let any crate build a `Metadata` from bytes the kernel never wrote. Marking the check `unsafe` would claim a risk of undefined behaviour that it does not have. |
 | Object type in `Debug` and accessors | Only if declared | Always, since it is always requested | A type shows and offers what its author listed. `file()` and `directory()` answer the common question without it. |
+| Slots of the directory and file views | A reference to a type of the section's size, given by the declaration | The bytes from the section's start, as in the other views; those bytes cut to the section's size; a type for the other views too | With a slice, each accessor compares lengths, and cutting it to size avoids that only where the accessor is inlined beside the call that makes the view. File sizes are among the attributes read most in bulk, so they are worth two more types on the declaration. An entry the kernel could not read may have no extended slots although `extended()` always gives a view, and a volume is seldom read more than once. |
 | Place of the views | A `views` module | The top level | Callers rarely name them, and the top level lists what callers start from. |
 
 ## Relies on
 
 - Offsets and section sizes come from the attributes' order, bits, slot sizes, and slot kinds (`attribute-catalogue` § Attribute lists, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-011, CAT-TABLE-012).
   Pinned by `an_attribute_has_the_same_value_whatever_else_is_declared` in `src/metadata/tests/objects.rs`.
+- The directory and file views hold no variable-length data, because no attribute the catalogue lists in those sections has a reference in its slot (`attribute-catalogue` § Attribute lists, CAT-TABLE-011).
+  Pinned by a compile-time assertion in `src/metadata/views.rs`.
 - Which attributes a declaration may request follows the availability the catalogue's lists give (`attribute-catalogue` § Attribute lists, § A kernel bug excludes `name` from volume types, CAT-TABLE-011, CAT-TABLE-013, CAT-SAFE-001).
   Pinned by the compile-failure tests in `tests/ui/metadata`.
 - The set of attributes declared, requested, and returned is held in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).

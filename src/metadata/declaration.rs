@@ -25,6 +25,12 @@ pub trait Declaration {
     /// Bytes of the size of the common section.
     #[doc(hidden)]
     type Common: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
+    /// Bytes of the size of the directory section.
+    #[doc(hidden)]
+    type Directory: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
+    /// Bytes of the size of the file section.
+    #[doc(hidden)]
+    type File: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
     /// Bytes of the size of the largest possible entry.
     #[doc(hidden)]
     type Largest: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
@@ -198,6 +204,14 @@ macro_rules! metadata {
                         $crate::__private::declared::<$name>(),
                         <$name as $crate::Declaration>::KIND,
                     )
+                ];
+                type Directory = [
+                    u8;
+                    $crate::__private::directory_size($crate::__private::declared::<$name>())
+                ];
+                type File = [
+                    u8;
+                    $crate::__private::file_size($crate::__private::declared::<$name>())
                 ];
                 type Largest = [
                     u8;

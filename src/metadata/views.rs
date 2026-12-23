@@ -1,13 +1,75 @@
 use std::fmt::{self, Debug};
 use std::marker::PhantomData;
 
-use zerocopy::FromBytes;
+use zerocopy::{FromBytes, Immutable, IntoBytes};
 
 use super::declaration::Declaration;
 use super::layout::offset;
 use super::variable_data;
-use crate::Attribute;
+use crate::catalogue::rows::{Row, Slot, rows};
 use crate::catalogue::value::Value;
+use crate::{Attribute, Section};
+
+// `Slots` gives accessors no variable-length data for a reference to lead to.
+// @spec META-VIEW-007
+const _: () = {
+    assert!(holds_only_values(rows(Section::Directory)));
+    assert!(holds_only_values(rows(Section::File)));
+};
+
+const fn holds_only_values(rows: &[Row]) -> bool {
+    let mut index = 0;
+    while index < rows.len() {
+        match rows[index].slot {
+            Slot::Value => {}
+            Slot::Reference => return false,
+        }
+        index += 1;
+    }
+    true
+}
+
+/// The slots of a section, whose size is that of `S`.
+pub(super) struct Slots<'a, D, S> {
+    returned: u32,
+    slots: &'a S,
+    declaration: PhantomData<fn() -> D>,
+}
+
+impl<D, S> Clone for Slots<'_, D, S> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<D, S> Copy for Slots<'_, D, S> {}
+
+impl<'a, D: Declaration, S: IntoBytes + Immutable> Slots<'a, D, S> {
+    #[inline]
+    pub(super) fn new(returned: u32, slots: &'a S) -> Self {
+        Self {
+            returned,
+            slots,
+            declaration: PhantomData,
+        }
+    }
+
+    // @spec META-GET-001, META-GET-010
+    #[inline]
+    fn attribute<A: Attribute>(self) -> Option<<A::Value as Value>::Output<'a>> {
+        let Self {
+            returned,
+            slots,
+            declaration: _,
+        } = self;
+        if returned & A::BIT == 0 {
+            return None;
+        }
+        let at = const { offset::<D, A>() };
+        let (stored, _) = FromBytes::read_from_prefix(slots.as_bytes().get(at..)?).ok()?;
+        A::Value::decode(stored, 0, &[])
+    }
+}
 
 /// A section other than the common one, and everything after it.
 pub(super) struct View<'a, D> {
@@ -56,13 +118,13 @@ impl<'a, D: Declaration> View<'a, D> {
 }
 
 macro_rules! views {
-    ($($(#[$meta:meta])* $name:ident;)*) => {
+    ($($(#[$meta:meta])* $name:ident<$a:lifetime, $D:ident>($contents:ty);)*) => {
         $(
             $(#[$meta])*
             ///
             /// An accessor returns [`None`] if the system did not supply the attribute.
             // @spec META-GET-006
-            pub struct $name<'a, D: Declaration>(pub(super) View<'a, D>);
+            pub struct $name<$a, $D: Declaration>(pub(super) $contents);
 
             impl<D: Declaration> Clone for $name<'_, D> {
                 fn clone(&self) -> Self {
@@ -95,11 +157,11 @@ macro_rules! views {
 
 views! {
     /// The attributes of a directory that other objects do not have.
-    Directory;
+    Directory<'a, D>(Slots<'a, D, D::Directory>);
     /// The attributes of anything other than a directory.
-    File;
+    File<'a, D>(Slots<'a, D, D::File>);
     /// The extended attributes of an object.
-    Extended;
+    Extended<'a, D>(View<'a, D>);
     /// The attributes of a mounted volume.
-    Volume;
+    Volume<'a, D>(View<'a, D>);
 }

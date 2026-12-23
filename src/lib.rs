@@ -60,5 +60,7 @@ pub mod __private {
     pub use crate::metadata::declaration::{
         AllAllowedInBulk, AttributeList, Kind, require_volumes,
     };
-    pub use crate::metadata::layout::{common_size, declared, largest_entry};
+    pub use crate::metadata::layout::{
+        common_size, declared, directory_size, file_size, largest_entry,
+    };
 }

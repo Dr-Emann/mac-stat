@@ -1,7 +1,7 @@
 error[E0277]: the attribute `full_path` cannot be used in bulk reads
-  --> tests/ui/metadata/hand_written_bulk_with_path.rs:24:22
+  --> tests/ui/metadata/hand_written_bulk_with_path.rs:26:22
    |
-24 |     let mut buffer = mac_stat::BulkBuffer::<Bad>::new();
+26 |     let mut buffer = mac_stat::BulkBuffer::<Bad>::new();
    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `AllowedInBulk` is not implemented for `full_path`
    |
    = help: the following other types implement trait `AllowedInBulk`:
@@ -25,12 +25,12 @@ note: required by a bound in `BulkBuffer`
    |                          ^^^^^^^^^^^^ required by this bound in `BulkBuffer`
 
 error[E0599]: the associated function or constant `new` exists for struct `BulkBuffer<Bad>`, but its trait bounds were not satisfied
-  --> tests/ui/metadata/hand_written_bulk_with_path.rs:24:51
+  --> tests/ui/metadata/hand_written_bulk_with_path.rs:26:51
    |
 11 | enum Bad {}
    | -------- doesn't satisfy `Bad: BulkReadable`
 ...
-24 |     let mut buffer = mac_stat::BulkBuffer::<Bad>::new();
+26 |     let mut buffer = mac_stat::BulkBuffer::<Bad>::new();
    |                                                   ^^^ associated function or constant cannot be called on `BulkBuffer<Bad>` due to unsatisfied trait bounds
    |
   ::: src/catalogue/mod.rs

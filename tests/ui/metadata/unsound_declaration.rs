@@ -7,6 +7,8 @@ impl mac_stat::Declaration for Bad {
     const NAME: &'static str = "Bad";
     const KIND: mac_stat::__private::Kind = mac_stat::__private::Kind::Objects;
     type Common = [u8; 0];
+    type Directory = [u8; 0];
+    type File = [u8; 0];
     type Largest = [u8; 0];
     type Attributes = (mac_stat::common::name, ());
 }

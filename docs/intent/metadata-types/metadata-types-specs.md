@@ -45,11 +45,11 @@ A type "describes objects" or "describes volumes" as the kind its `Declaration` 
 
 ## Soundness
 
-- [x] **META-SOUND-001**: The library shall define, for every type that implements `Declaration` and by an implementation the declaring crate cannot override, a constant that evaluates without error only if the types it gives for its common section and its largest entry each have exactly the size the library computes for the type's requested attributes (META-LAYOUT-001, META-LAYOUT-002, META-LAYOUT-005).
-- [x] **META-SOUND-002**: Giving the attributes to request for a type (META-LAYOUT-001, META-LAYOUT-002) and building a `Metadata` from an entry's bytes shall each evaluate the constant of META-SOUND-001 for the type, so that a `Declaration` whose types for its common section and largest entry have sizes that do not match its requested attributes, or whose declared attributes break META-SOUND-004, fails to compile wherever code that reads the type is built.
+- [x] **META-SOUND-001**: The library shall define, for every type that implements `Declaration` and by an implementation the declaring crate cannot override, a constant that evaluates without error only if the types it gives for its common section, directory section, file section, and largest entry each have exactly the size the library computes for the type's requested attributes (META-LAYOUT-001, META-LAYOUT-002, META-LAYOUT-005).
+- [x] **META-SOUND-002**: Giving the attributes to request for a type (META-LAYOUT-001, META-LAYOUT-002) and building a `Metadata` from an entry's bytes shall each evaluate the constant of META-SOUND-001 for the type, so that a `Declaration` for which any type named in META-SOUND-001 has a size that does not match its requested attributes, or whose declared attributes break META-SOUND-004, fails to compile wherever code that reads the type is built.
 - [x] **META-SOUND-003**: No code that `metadata!` generates in the caller's crate shall be `unsafe`, so that the macro can be used in a crate that denies or forbids unsafe code.
 - [x] **META-SOUND-004**: The constant of META-SOUND-001 shall evaluate without error only if every one of the type's declared attributes is one the type may request: for a type that describes volumes, one that volume types may request (CAT-TABLE-013), and for a type that describes objects, one in any section except the volume section.
-- [x] **META-SOUND-005**: `Declaration` shall require the types it gives for the common section and the largest entry each to accept any bit pattern, have no padding or interior mutability, and have an alignment of 1, so that an implementation with a type that does not fails to compile.
+- [x] **META-SOUND-005**: `Declaration` shall require the types it gives for the common section, the directory section, the file section, and the largest entry each to accept any bit pattern, have no padding or interior mutability, and have an alignment of 1, so that an implementation with a type that does not fails to compile.
 - [x] **META-SOUND-006**: The library shall take a type's declared attributes only from the list of attribute types its `Declaration` gives, so that the attributes requested, the layout, the `Debug` output, and whether the type can be used for bulk reads all follow from the same list.
 - [x] **META-SOUND-007**: The trait that `Declaration` requires of its list shall be sealed and implemented only for lists of the catalogue's attribute marker types (CAT-MARK-001), so that no other crate can implement it for any type.
 - [x] **META-SOUND-008**: Giving the attributes to request for a bulk read shall evaluate a constant, defined by an implementation the declaring crate cannot override, that evaluates without error only if the type describes objects and `common::name` is one of its declared attributes, so that a type that breaks either condition fails to compile wherever code that reads it in bulk is built.
@@ -64,7 +64,7 @@ A type "describes objects" or "describes volumes" as the kind its `Declaration` 
 - [x] **META-GET-003**: If code calls the accessor of an attribute its type does not declare, then compilation shall fail with a message that names the type and the attribute.
 - [x] **META-GET-004**: A string or byte slice returned by an accessor shall remain usable after the `Metadata` or view it was read through is dropped, for as long as the buffer is borrowed.
 - [x] **META-GET-005**: Each accessor shall carry the documentation and any deprecation of its attribute's row in the catalogue.
-- [x] **META-GET-010**: When compiled with optimizations, the accessor of an attribute in the common section whose slot holds the value itself shall have no conditional branch except the test of the attribute's bit in the returned set, and shall call no function.
+- [x] **META-GET-010**: When compiled with optimizations, the accessor of an attribute in the common, directory, or file section whose slot holds the value itself shall have no conditional branch except the test of the attribute's bit in the returned set, and shall call no function.
 - [x] **META-GET-006**: `Metadata` and every view shall be `Copy`, whatever type parameter they have.
 
 ## Section views
@@ -74,6 +74,7 @@ A type "describes objects" or "describes volumes" as the kind its `Declaration` 
 - [x] **META-VIEW-003**: `extended()` on an object declaration, and `volume()` on a volume declaration, shall always return a view.
 - [x] **META-VIEW-004**: `directory()`, `file()`, and `extended()` shall be callable on every object declaration, including one that declares no attribute in that section.
 - [x] **META-VIEW-005**: If code calls `directory()`, `file()`, or `extended()` on a volume declaration, or `volume()` on an object declaration, then compilation shall fail with a message that names the type and says what it does not describe.
+- [x] **META-VIEW-007**: If the catalogue gives an attribute in the directory or file section a slot that holds a reference, then compilation of the library shall fail.
 - [x] **META-VIEW-006**: The views `Directory`, `File`, `Extended`, and `Volume` shall be public in the library's `views` module and not at its top level.
 
 ## Debug output

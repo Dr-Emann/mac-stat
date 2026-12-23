@@ -12,6 +12,8 @@ impl mac_stat::Declaration for Bad {
     const NAME: &'static str = "Bad";
     const KIND: Kind = KIND;
     type Common = [u8; common_size(DECLARED, KIND)];
+    type Directory = [u8; 0];
+    type File = [u8; 0];
     type Largest = [u8; largest_entry(DECLARED, KIND)];
     type Attributes = Attributes;
 }

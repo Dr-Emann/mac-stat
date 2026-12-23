@@ -5,7 +5,8 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unalign};
 
 use super::declaration::{Declaration, Kind};
 use super::layout::{
-    can_request, common_bits_before, common_size, declared, largest_entry, section_size,
+    can_request, common_bits_before, common_size, declared, directory_size, file_size,
+    largest_entry, section_size,
 };
 use super::{Buffer, Metadata};
 use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS};
@@ -69,6 +70,14 @@ impl<D: Declaration> DeclarationChecked for D {
         assert!(
             size_of::<D::Common>() == common_size(declared::<D>(), D::KIND),
             "the declaration's common-section type has the wrong size for its attributes",
+        );
+        assert!(
+            size_of::<D::Directory>() == directory_size(declared::<D>()),
+            "the declaration's directory-section type has the wrong size for its attributes",
+        );
+        assert!(
+            size_of::<D::File>() == file_size(declared::<D>()),
+            "the declaration's file-section type has the wrong size for its attributes",
         );
         assert!(
             size_of::<D::Largest>() == largest_entry(declared::<D>(), D::KIND),
@@ -168,9 +177,9 @@ fn slots_end<D: Declaration>(metadata: Metadata<'_, D>) -> Result<usize, Mismatc
         };
     };
     let first = if object_type == ObjectType::VDIR {
-        const { section_size::<D>(Section::Directory) }
+        size_of::<D::Directory>()
     } else {
-        const { section_size::<D>(Section::File) }
+        size_of::<D::File>()
     };
     Ok(first + const { section_size::<D>(Section::Extended) })
 }

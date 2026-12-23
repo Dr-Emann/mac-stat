@@ -25,7 +25,7 @@ use crate::types::ObjectType;
 use crate::{Attribute, Section, common};
 use declaration::{Declaration, Declares, DescribesObjects, DescribesVolumes};
 use layout::{declared, offset, section_size};
-use views::{Directory, Extended, File, View, Volume};
+use views::{Directory, Extended, File, Slots, View, Volume};
 
 /// One entry, as the kernel writes it.
 #[derive(FromBytes, KnownLayout, Immutable)]
@@ -111,7 +111,11 @@ impl<'a, D: Declaration> Metadata<'a, D> {
         if self.attribute::<common::object_type>()? != ObjectType::VDIR {
             return None;
         }
-        Some(Directory(self.view(Section::Directory, 0)))
+        let (slots, _) = D::Directory::ref_from_prefix(&self.buffer.variable).ok()?;
+        Some(Directory(Slots::new(
+            self.buffer.returned.get().directory,
+            slots,
+        )))
     }
 
     #[inline]
@@ -119,7 +123,8 @@ impl<'a, D: Declaration> Metadata<'a, D> {
         if self.attribute::<common::object_type>()? == ObjectType::VDIR {
             return None;
         }
-        Some(File(self.view(Section::File, 0)))
+        let (slots, _) = D::File::ref_from_prefix(&self.buffer.variable).ok()?;
+        Some(File(Slots::new(self.buffer.returned.get().file, slots)))
     }
 
     #[inline]
