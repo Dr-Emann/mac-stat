@@ -163,7 +163,7 @@ The same name may appear in several sections, because a declaration and an acces
 ## Documentation
 
 Each row carries the doc comments for its attribute, written once and used wherever the attribute appears in the public API: its marker, its accessor, and its setter if it has one.
-They follow the project's Rust documentation conventions and tell the reader:
+They follow Rust's API documentation conventions (RFC 1574) and tell the reader:
 
 - what the value means, and its unit where it has one;
 - the system constant it corresponds to;
