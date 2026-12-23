@@ -45,6 +45,7 @@ They need speed close to hand-written C without writing `unsafe` code or learnin
 - **Access control list parsing.**
 - **Paths in bulk reads.** Full, relative, and no-firmlink paths are available only when reading a single file.
 - **Platforms other than macOS,** and emulation on filesystems that do not support these calls.
+  Compiling the library for another platform fails with an error that says so.
 - **Directory tree walking.** The library reads one directory; recursion belongs to the caller.
 
 ## Tenets
