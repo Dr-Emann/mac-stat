@@ -145,6 +145,18 @@ Every request takes its masks from the declared type and passes these options:
 `Buffer` and `BulkBuffer` are at the library's top level.
 `Entries`, `Batch`, and `EntryError` are in a `bulk` module, because callers rarely name them.
 
+## What is checked by review
+
+These have no test, so a change that touches them needs a reviewer to check them:
+
+- that memory is treated as initialized only within the length the kernel reported (READ-MEM-002);
+- that memory is not cleared (READ-MEM-001);
+- where the types are public (READ-API-001);
+- the documentation of `read_directory` (READ-API-002).
+
+The first is the most important, because a mistake there could read uninitialized memory.
+Tests check only that impossible lengths are rejected.
+
 ## Decisions & Alternatives
 
 | Decision | Chosen | Alternatives Considered | Rationale |

@@ -74,6 +74,13 @@ It does not say which attribute was refused.
 Apple does not document whether the other changes take effect when one is refused.
 The documentation of `Changes` tells callers not to depend on either.
 
+## What is checked by review
+
+These have no test, so a change that touches them needs a reviewer to check them:
+
+- the documentation of `Changes` and of its methods, and that the methods' signatures are readable (WRITE-COLLECT-004, WRITE-ERR-003, WRITE-API-002);
+- where `Changes` is public (WRITE-API-001).
+
 ## Decisions & Alternatives
 
 | Decision | Chosen | Alternatives Considered | Rationale |

@@ -1,6 +1,7 @@
 //! Reads real files, directories, and devices.
 
 use std::ffi::{CStr, CString};
+use std::fmt::Debug;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
@@ -204,4 +205,18 @@ fn metadata_and_views_are_copies_that_borrow_the_buffer() {
         length(single::<Listed>(&path).check::<Listed>().unwrap()),
         Some(5)
     );
+}
+
+metadata! {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    struct Derived {
+        common { name }
+    }
+}
+
+// @spec META-DECL-003
+#[test]
+fn derives_apply_to_the_generated_type() {
+    fn requires<T: Debug + Copy + PartialEq>() {}
+    requires::<Derived>();
 }

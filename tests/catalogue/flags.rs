@@ -20,12 +20,18 @@ fn check_unknown_bits<F: Flags + FromBytes + IntoBytes + Immutable + Debug + Cop
     );
     for flag in F::FLAGS {
         assert!(text.contains(flag.name()), "{text}");
+        // The flag without a name stands for every other bit.
+        if !flag.name().is_empty() {
+            let bytes = flag.value().as_bytes();
+            let bits: u32 = bytes.iter().map(|byte| byte.count_ones()).sum();
+            assert_eq!(bits, 1, "{}", flag.name());
+        }
     }
     assert_eq!(format!("{:?}", F::empty()), format!("{name}(0x0)"));
     assert!(F::default().is_empty());
 }
 
-// @spec CAT-FLAG-003, CAT-FLAG-004, CAT-FLAG-005, CAT-FLAG-006, CAT-TYPE-012
+// @spec CAT-FLAG-002, CAT-FLAG-003, CAT-FLAG-004, CAT-FLAG-005, CAT-FLAG-006, CAT-TYPE-012
 #[test]
 fn unknown_bits_are_kept_and_printed() {
     check_unknown_bits::<FileFlags>("FileFlags");

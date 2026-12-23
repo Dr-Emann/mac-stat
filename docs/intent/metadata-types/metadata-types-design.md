@@ -258,6 +258,17 @@ It also needs two things that are not part of that exchange:
 
 Only the traits are visible to callers, because they appear in the signatures of public functions.
 
+## What is checked by review
+
+These have no test, so a change that touches them needs a reviewer to check them:
+
+- that documentation reaches the generated type and the accessors, and that the accessors' signatures are readable (META-DECL-003, META-GET-005, META-GET-009);
+- that a deprecated attribute gives one warning, while the catalogue has none (META-DECL-009);
+- that `metadata!` works in a crate without this library's dependencies, which would take a separate crate to test (META-DECL-010).
+
+That other attributes written on a declaration reach the generated type is tested.
+The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
+
 ## Decisions & Alternatives
 
 | Decision | Chosen | Alternatives Considered | Rationale |

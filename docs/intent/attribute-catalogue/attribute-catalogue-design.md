@@ -180,7 +180,8 @@ Callers who do not name a deprecated attribute see no warning.
 
 An attribute is marked when Apple deprecates it or this library intends to remove it.
 It keeps working until it is removed.
-No attribute in the table is currently deprecated.
+No attribute in the table is currently deprecated, so nothing exercises the mark.
+The first attribute to be marked comes with tests that the warning appears where this section says and nowhere else.
 
 ## Value types
 
@@ -386,7 +387,18 @@ A further test sets `changed_time` and checks that the call succeeds and the cha
 Another applies `Changes` to check how setting one attribute affects others, and that a locked object can be unlocked.
 If a macOS release behaves differently, these tests fail and the documentation is corrected.
 
-Documentation, the constants defined here because `libc` lacks them, and which attributes and restrictions the table lists are checked by review rather than by tests.
+## What is checked by review
+
+These have no test, so a change that touches them needs a reviewer to check them:
+
+- documentation, and that the table's macro carries it to where it is used (CAT-TABLE-009, CAT-TABLE-010, CAT-MARK-007, CAT-TYPE-008, CAT-TYPE-017, CAT-FLAG-008);
+- which attributes and restrictions the table lists, and that its macro passes on every row in order (CAT-TABLE-001, CAT-TABLE-006);
+- which flags each type names, and that their values match the system's headers (CAT-FLAG-001, CAT-FLAG-002);
+- the other constants defined here because `libc` lacks them;
+- which types are public, and where (CAT-TYPE-009, CAT-TYPE-010, CAT-TYPE-013);
+- deprecation, while no attribute is deprecated (CAT-DEPR-001, CAT-DEPR-002, CAT-DEPR-003).
+
+That each named flag is a single bit is tested.
 
 ## Decisions & Alternatives
 
