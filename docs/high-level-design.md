@@ -219,6 +219,12 @@ The library uses the `libc` crate for the system's functions and constants, but 
 Callers therefore neither need `libc` nor have to match its version.
 Where the system defines a structure that callers see, the library defines its own.
 
+### The top level lists what callers start from
+
+The library's top level holds the items a caller names to begin a task: the macro, the traits a caller can require, the attribute modules, `Metadata`, the buffers, and `Changes`.
+Types that callers mostly receive from those items are in a module for their kind, such as `types`, `views`, and `bulk`.
+Putting every type at the top level would give shorter paths, but would hide the few items a new user needs among many they rarely name.
+
 ### Attributes come from the newest macOS, and older versions still work
 
 The library offers the attributes the newest version of macOS has, whichever version a program runs on.

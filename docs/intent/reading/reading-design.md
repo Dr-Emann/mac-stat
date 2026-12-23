@@ -145,7 +145,8 @@ Every request takes its masks from the declared type and passes these options:
 ## Where the types are
 
 `Buffer` and `BulkBuffer` are at the library's top level.
-`Entries`, `Batch`, and `EntryError` are in a `bulk` module, because callers rarely name them.
+`Entries`, `Batch`, and `EntryError` are in a `bulk` module, because callers receive them from a `BulkBuffer`.
+Both follow `high-level-design` § The top level lists what callers start from.
 
 ## What is checked by review
 
@@ -206,4 +207,4 @@ Tests check only that impossible lengths are rejected.
 
 ## References
 
-- `high-level-design` § System Design, § Unsupported attributes keep their slot, § Object type decides which section is present, § The buffer is uninitialized until the kernel fills it, § Extended attributes always use the extended option, § `libc` stays internal
+- `high-level-design` § System Design, § Unsupported attributes keep their slot, § Object type decides which section is present, § The buffer is uninitialized until the kernel fills it, § Extended attributes always use the extended option, § `libc` stays internal, § The top level lists what callers start from

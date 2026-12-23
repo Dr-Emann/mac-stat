@@ -340,7 +340,7 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 | Tests that check bytes of their own | Inside the library's source | In `tests`, reaching the check through a hidden public item, a Cargo feature, or an `unsafe` function | A hidden item or a feature would let any crate build a `Metadata` from bytes the kernel never wrote. Marking the check `unsafe` would claim a risk of undefined behaviour that it does not have. |
 | Object type in `Debug` and accessors | Only if declared | Always, since it is always requested | A type shows and offers what its author listed. `file()` and `directory()` answer the common question without it. |
 | Slots of the directory and file views | A reference to a type of the section's size, given by the declaration | The bytes from the section's start, as in the other views; those bytes cut to the section's size; a type for the other views too | With a slice, each accessor compares lengths, and cutting it to size avoids that only where the accessor is inlined beside the call that makes the view. File sizes are among the attributes read most in bulk, so they are worth two more types on the declaration. An entry the kernel could not read may have no extended slots although `extended()` always gives a view, and a volume is seldom read more than once. |
-| Place of the views | A `views` module | The top level | Callers rarely name them, and the top level lists what callers start from. |
+| Place of the views | A `views` module | The top level | Callers receive them from the methods of `Metadata`, so they are in a module (`high-level-design` § The top level lists what callers start from). |
 
 ## Relies on
 
@@ -369,4 +369,4 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 
 ## References
 
-- `high-level-design` § System Design, § Metadata is a view of the kernel buffer, § The macro is declarative and builds no new names, § Buffer fields are private to the library, § Accessors follow the sections, § Volumes have their own types, § Object type decides which section is present, § The layout rests on documented rules, § `libc` stays internal
+- `high-level-design` § System Design, § Metadata is a view of the kernel buffer, § The macro is declarative and builds no new names, § Buffer fields are private to the library, § Accessors follow the sections, § Volumes have their own types, § Object type decides which section is present, § The layout rests on documented rules, § `libc` stays internal, § The top level lists what callers start from

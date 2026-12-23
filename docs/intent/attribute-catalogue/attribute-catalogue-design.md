@@ -187,7 +187,7 @@ The first attribute to be marked comes with tests that the warning appears where
 
 Integers use the size and signedness of the C type in the system header or man page: `off_t` is `i64`, `dev_t` is `i32`, and `uid_t` and `gid_t` are `u32`.
 
-The structures and flag types defined here are public in a `types` module, so that the library's top level lists only the items callers start from.
+The structures and flag types defined here are public in a `types` module, following `high-level-design` § The top level lists what callers start from.
 
 ### Constants from `libc`
 
@@ -460,4 +460,4 @@ That each named flag is a single bit is tested.
 
 ## References
 
-- `high-level-design` § System Design, § Buffer fields are private to the library, § The macro is declarative and builds no new names, § Volumes have their own types, § Unsupported attributes keep their slot, § `libc` stays internal
+- `high-level-design` § System Design, § Buffer fields are private to the library, § The macro is declarative and builds no new names, § Volumes have their own types, § Unsupported attributes keep their slot, § `libc` stays internal, § The top level lists what callers start from
