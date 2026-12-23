@@ -208,7 +208,7 @@ The kernel uses one request field for either extended or fork attributes, and fo
 
 ### zerocopy provides the byte-to-type conversions
 
-Conversions between kernel bytes and Rust types go through the `zerocopy` crate, so that layout requirements are checked by the compiler and `unsafe` code is confined to the system calls.
+Conversions between kernel bytes and Rust types go through the `zerocopy` crate, so that layout requirements are checked by the compiler and `unsafe` code is confined to the system calls and the memory they fill.
 
 The library's value types implement `zerocopy`'s traits publicly, so an incompatible release of `zerocopy` may require one here.
 Hiding the traits would mean a second, private copy of each type.

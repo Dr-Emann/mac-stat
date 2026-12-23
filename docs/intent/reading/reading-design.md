@@ -11,7 +11,7 @@ This component makes the system calls that read attributes.
 It supplies memory for the kernel to write to, reports errors, and hands what was written to the metadata types, which check it.
 
 It decides nothing about where attributes are.
-It is the only part of reading that contains `unsafe` code, and that code is limited to the calls themselves and to treating the bytes the kernel wrote as initialized.
+It is the only part of reading that contains `unsafe` code, and that code is limited to the calls themselves, to viewing a buffer as the bytes the kernel fills, and to treating the bytes it wrote as initialized.
 
 The caller creates the buffers and can reuse them for any number of reads.
 There are two kinds: `Buffer` for one file or volume, and `BulkBuffer` for directories.
