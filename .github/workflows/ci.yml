@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # The expected errors in tests/ui change between compiler releases.
+  # When raising this, regenerate them with `TRYBUILD=overwrite cargo test --test ui`.
+  RUST_VERSION: "1.100.1"
+
+jobs:
+  lint:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt --target x86_64-apple-darwin
+      - run: rustup default "$RUST_VERSION"
+      - uses: Swatinem/rust-cache@v2.9.3
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo check --locked --all-targets --target x86_64-apple-darwin
+      - run: cargo doc --locked --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # The expected errors in tests/ui quote the standard library's source.
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component rust-src
+      - run: rustup default "$RUST_VERSION"
+      - uses: Swatinem/rust-cache@v2.9.3
+      - run: cargo test --locked
+
+  minimum-versions:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - id: msrv
+        run: echo "rust=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].rust_version')" >> "$GITHUB_OUTPUT"
+      - run: rustup toolchain install "${{ steps.msrv.outputs.rust }}" --profile minimal
+      - run: rustup toolchain install nightly --profile minimal
+      - run: rustup default "${{ steps.msrv.outputs.rust }}"
+      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: taiki-e/install-action@v2.91.7
+        with:
+          tool: cargo-hack,cargo-minimal-versions
+      - run: cargo check --locked --lib --examples
+      - run: cargo minimal-versions check --lib --examples
