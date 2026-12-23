@@ -16,6 +16,7 @@ The reading component does that, and uses this one to choose what to request and
 A wrong offset would silently return another attribute's value, so offsets are never written by hand.
 They are computed from the catalogue, and every buffer is checked to be long enough for them before any accessor can use it.
 The component performs no unsafe operations: it has no `unsafe` blocks, so a mistake in its own code cannot read outside the entry.
+Only its tests have any, to call the kernel directly.
 Nothing it generates in a caller's crate is `unsafe` either, so a crate that forbids unsafe code can declare types and read with them; how it stays sound without trusting the caller is covered under *Soundness of a declaration*.
 
 ## Declaring a type
@@ -160,6 +161,8 @@ The largest possible entry has the larger of the directory and file sections, an
 ## Checking a buffer
 
 `Metadata` is built only by the library, from the bytes of one entry and whether they came from a single or a bulk read.
+No public item builds one from bytes a caller supplies, not even an item hidden from the documentation, so a `Metadata` always holds what the kernel wrote.
+Tests that check bytes of their own are therefore part of the library's source.
 Building it establishes everything the accessors rely on:
 
 1. The number of bytes equals the entry's own length field, and the bytes reach at least the end of the common section.
@@ -273,6 +276,7 @@ These have no test, so a change that touches them needs a reviewer to check them
 
 - that documentation reaches the generated type and the accessors, and that the accessors' signatures are readable (META-DECL-003, META-GET-005, META-GET-009);
 - that a deprecated attribute gives one warning, while the catalogue has none (META-DECL-009);
+- that no public item builds a `Metadata` from a caller's bytes (META-CHECK-010);
 - that `metadata!` works in a crate without this library's dependencies, which would take a separate crate to test (META-DECL-010).
 
 That other attributes written on a declaration reach the generated type is tested.
@@ -294,27 +298,28 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 | Soundness of a hand-written declaration | A library-enforced compile-time check that the sizes match the attributes | An `unsafe` trait; a sealed trait | A declarative macro has no privilege a hand-written implementation lacks, so a plain seal would not stop wrong sizes. An `unsafe` trait would, but its `unsafe impl` in the macro would break a caller crate that forbids unsafe code. The size check rejects a wrong declaration at compile time and needs no `unsafe`. |
 | Statement of the declared attributes | A list of types, from which the masks are computed | A mask beside the list, with a check that they agree; a mask alone, checked against the catalogue before a bulk read | One statement cannot disagree with itself, and a list of sealed types cannot name a bit the catalogue lacks. A mask alone could not give the error that names the attribute when a type is used for a bulk read it does not allow. |
 | Attributes of a hand-written declaration | Checked in the same constant as the sizes | Checking in the macro only; removing forbidden bits from the request; an error when reading | The macro's check does not run for a hand-written implementation. Removing bits would hide the mistake, and an error at run time would go against the tenet preferring compile-time rejection. |
+| Tests that check bytes of their own | Inside the library's source | In `tests`, reaching the check through a hidden public item, a Cargo feature, or an `unsafe` function | A hidden item or a feature would let any crate build a `Metadata` from bytes the kernel never wrote. Marking the check `unsafe` would claim a risk of undefined behaviour that it does not have. |
 | Object type in `Debug` and accessors | Only if declared | Always, since it is always requested | A type shows and offers what its author listed. `file()` and `directory()` answer the common question without it. |
 | Place of the views | A `views` module | The top level | Callers rarely name them, and the top level lists what callers start from. |
 
 ## Relies on
 
 - Offsets and section sizes come from the attributes' order, bits, slot sizes, and slot kinds (`attribute-catalogue` § Attribute lists, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-011, CAT-TABLE-012).
-  Pinned by `an_attribute_has_the_same_value_whatever_else_is_declared` in `tests/metadata/objects.rs`.
+  Pinned by `an_attribute_has_the_same_value_whatever_else_is_declared` in `src/metadata/tests/objects.rs`.
 - Which attributes a declaration may request follows the availability the catalogue's lists give (`attribute-catalogue` § Attribute lists, § A kernel bug excludes `name` from volume types, CAT-TABLE-011, CAT-TABLE-013, CAT-SAFE-001).
   Pinned by the compile-failure tests in `tests/ui/metadata`.
 - The set of attributes declared, requested, and returned is held in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).
-  Pinned by `values_match_stat` in `tests/metadata/objects.rs`.
+  Pinned by `values_match_stat` in `src/metadata/tests/objects.rs`.
 - Accessors and `Debug` are generated from the table, with each row's documentation and deprecation (`attribute-catalogue` § Table macro, CAT-TABLE-006, CAT-TABLE-010, CAT-DEPR-002).
-  Pinned by `debug_shows_what_is_declared` in `tests/metadata/objects.rs`, for order; documentation and deprecation are unpinned.
+  Pinned by `debug_shows_what_is_declared` in `src/metadata/tests/objects.rs`, for order; documentation and deprecation are unpinned.
 - Every request for a volume includes the bit macOS requires, and an object is a directory when its type has the catalogue's code for one (`attribute-catalogue` § Volume, § Structures, CAT-TABLE-005, CAT-TYPE-004).
-  Pinned by `values_match_statfs` in `tests/metadata/volumes.rs` and `values_match_stat` in `tests/metadata/objects.rs`.
+  Pinned by `values_match_statfs` in `src/metadata/tests/volumes.rs` and `values_match_stat` in `src/metadata/tests/objects.rs`.
 - Slots are converted to values, and corrupt references rejected (`attribute-catalogue` § What an accessor returns, CAT-VALUE-001 to CAT-VALUE-006).
-  Pinned by `references_to_slots_or_past_the_end_are_not_followed` in `tests/metadata/altered.rs`.
+  Pinned by `references_to_slots_or_past_the_end_are_not_followed` in `src/metadata/tests/altered.rs`.
 - Rejected declarations and bulk use follow the attributes' markers, which are sealed (`attribute-catalogue` § Attribute markers, § A kernel bug excludes `name` from volume types, CAT-MARK-001, CAT-MARK-004, CAT-MARK-005, CAT-MARK-006, CAT-MARK-008, CAT-SAFE-001).
   Pinned by the compile-failure tests in `tests/ui/metadata`.
 - Attributes are packed in order, aligned to 4 bytes, and present even when unsupported, and a reference's offset is relative to itself (Apple, `getattrlist(2)` § Attribute Buffer, and `FSOPT_PACK_INVAL_ATTRS` under its options).
-  Pinned by `values_match_stat` in `tests/metadata/objects.rs` and `values_match_statfs` in `tests/metadata/volumes.rs`.
+  Pinned by `values_match_stat` in `src/metadata/tests/objects.rs` and `values_match_statfs` in `src/metadata/tests/volumes.rs`.
 - The slot of missing Finder information may be absent in a single read (Apple, XNU `bsd/vfs/vfs_attrlist.c`).
   Unpinned.
 - Byte conversions for a type with an unsized tail (`zerocopy` crate, docs.rs).

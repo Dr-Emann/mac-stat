@@ -1,35 +1,37 @@
-//! Reads entries directly from the kernel, as the library's own calls will.
+//! Reads entries directly from the kernel, without the reading component.
 
 use std::ffi::{CString, c_void};
 use std::fs::{self, File};
-use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::{env, io};
 
-use mac_stat::__private::{AttributeSet, Mismatch, ReadKind, check, requested};
-use mac_stat::{BulkReadable, Declaration, Metadata};
+use crate::catalogue::types::AttributeSet;
+use crate::metadata::check::{Mismatch, ReadKind, check};
+use crate::metadata::layout::requested;
+use crate::{BulkReadable, Declaration, Metadata};
 
 const PACK_INVAL_ATTRS: u32 = 0x8;
 const ATTR_CMN_EXTENDED: u32 = 0x20;
 const OPTIONS: u32 = PACK_INVAL_ATTRS | ATTR_CMN_EXTENDED;
 
 /// The bytes of one entry, which tests can alter before checking them.
-pub struct Entry {
-    pub bytes: Vec<u8>,
-    pub read: ReadKind,
+pub(super) struct Entry {
+    pub(super) bytes: Vec<u8>,
+    pub(super) read: ReadKind,
 }
 
 impl Entry {
-    pub fn check<D: Declaration>(&mut self) -> Result<Metadata<'_, D>, Mismatch> {
+    pub(super) fn check<D: Declaration>(&mut self) -> Result<Metadata<'_, D>, Mismatch> {
         check(&mut self.bytes, self.read)
     }
 
-    pub fn word(&self, at: usize) -> u32 {
+    pub(super) fn word(&self, at: usize) -> u32 {
         u32::from_ne_bytes(self.bytes[at..at + 4].try_into().unwrap())
     }
 
-    pub fn set_word(&mut self, at: usize, word: u32) {
+    pub(super) fn set_word(&mut self, at: usize, word: u32) {
         self.bytes[at..at + 4].copy_from_slice(&word.to_ne_bytes());
     }
 }
@@ -53,7 +55,7 @@ fn request<D: Declaration>() -> libc::attrlist {
     }
 }
 
-pub fn single<D: Declaration>(path: &Path) -> Entry {
+pub(super) fn single<D: Declaration>(path: &Path) -> Entry {
     let c_path = CString::new(path.as_os_str().as_bytes()).unwrap();
     let mut list = request::<D>();
     let mut bytes = vec![0; 8192];
@@ -75,7 +77,7 @@ pub fn single<D: Declaration>(path: &Path) -> Entry {
     }
 }
 
-pub fn bulk<D: BulkReadable>(directory: &Path) -> Vec<Entry> {
+pub(super) fn bulk<D: BulkReadable>(directory: &Path) -> Vec<Entry> {
     let directory = File::open(directory).unwrap();
     let mut list = request::<D>();
     let mut entries = Vec::new();
@@ -109,10 +111,8 @@ pub fn bulk<D: BulkReadable>(directory: &Path) -> Vec<Entry> {
 
 /// Creates a directory holding `file.txt`, which contains "hello", and the directory `inner`,
 /// which has two entries.
-pub fn directory(name: &str) -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("metadata")
-        .join(name);
+pub(super) fn directory(name: &str) -> PathBuf {
+    let directory = env::temp_dir().join("mac-stat-metadata").join(name);
     fs::create_dir_all(directory.join("inner/a")).unwrap();
     fs::create_dir_all(directory.join("inner/b")).unwrap();
     fs::write(directory.join("file.txt"), "hello").unwrap();

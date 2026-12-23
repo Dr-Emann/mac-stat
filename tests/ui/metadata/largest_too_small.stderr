@@ -18,7 +18,7 @@ note: erroneous constant encountered
   |     let () = <D as DeclarationChecked>::OK;
   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-note: the above error was encountered while instantiating `fn mac_stat::__private::requested::<Bad>`
+note: the above error was encountered while instantiating `fn mac_stat::metadata::layout::requested::<Bad>`
  --> src/reading/system.rs
   |
   |     let mut request = request(requested::<D>());

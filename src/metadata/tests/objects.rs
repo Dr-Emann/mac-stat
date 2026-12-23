@@ -7,11 +7,10 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-use mac_stat::types::ObjectType;
-use mac_stat::views::File;
-use mac_stat::{Declares, DescribesObjects, Metadata, file, metadata};
-
-use crate::kernel::{bulk, directory, single};
+use super::kernel::{bulk, directory, single};
+use crate::types::ObjectType;
+use crate::views::File;
+use crate::{Declares, DescribesObjects, Metadata, file, metadata};
 
 metadata! {
     struct Entry {

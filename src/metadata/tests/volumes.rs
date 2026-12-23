@@ -4,9 +4,8 @@ use std::ffi::{CStr, CString};
 use std::mem::MaybeUninit;
 use std::path::Path;
 
-use mac_stat::metadata;
-
-use crate::kernel::single;
+use super::kernel::single;
+use crate::metadata;
 
 metadata! {
     struct Volume {

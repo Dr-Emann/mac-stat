@@ -40,7 +40,8 @@ A type "describes objects" or "describes volumes" as the kind its `Declaration` 
 - [x] **META-CHECK-004**: When an entry from a bulk read was requested with `finder_info` and returned without it, the accessors for other attributes shall be unaffected.
 - [x] **META-CHECK-005**: If an entry whose object type was returned, or an entry of a volume declaration, ends before the last slot its layout has, then building a `Metadata` from it shall yield the mismatch error.
 - [x] **META-CHECK-006**: The library shall not reject an entry because of where its variable-length data lies.
-- [x] **META-CHECK-009**: The metadata types component shall contain no `unsafe` code.
+- [x] **META-CHECK-009**: The metadata types component shall contain no `unsafe` code except in its tests.
+- [x] **META-CHECK-010**: No public item of the library, including one hidden from the documentation, shall build a `Metadata` or a section view from bytes that the caller supplies.
 
 ## Soundness
 

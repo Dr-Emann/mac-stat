@@ -3,9 +3,11 @@
 use std::error::Error;
 use std::io::{self, ErrorKind};
 
-use mac_stat::__private::{ReadKind, batch, checked_length, metadata_or_error};
-use mac_stat::bulk::EntryError;
-use mac_stat::{Attribute, common, metadata};
+use super::bulk::batch;
+use super::system::{checked_length, metadata_or_error};
+use crate::bulk::EntryError;
+use crate::metadata::check::ReadKind;
+use crate::{Attribute, common, metadata};
 
 metadata! { struct Name { common { name } } }
 

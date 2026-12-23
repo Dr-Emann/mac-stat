@@ -15,7 +15,7 @@ use crate::{Attribute, Section, common};
 
 /// The kind of call an entry came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReadKind {
+pub(crate) enum ReadKind {
     /// A read of one object or volume.
     Single,
     /// A read of a directory's entries.
@@ -24,7 +24,7 @@ pub enum ReadKind {
 
 /// The error for an entry that does not have the layout its type expects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Mismatch;
+pub(crate) struct Mismatch;
 
 impl fmt::Display for Mismatch {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -91,8 +91,8 @@ impl<D: Declaration> DeclarationChecked for D {
 /// Checks the bytes of an entry returned for a request for `D`'s attributes.
 ///
 /// Attributes whose position is unknown are removed from the entry's returned set.
-// @spec META-CHECK-001, META-CHECK-002, META-CHECK-005, META-CHECK-006, META-SOUND-002
-pub fn check<D: Declaration>(
+// @spec META-CHECK-001, META-CHECK-002, META-CHECK-005, META-CHECK-006, META-CHECK-010, META-SOUND-002
+pub(crate) fn check<D: Declaration>(
     bytes: &mut [u8],
     read: ReadKind,
 ) -> Result<Metadata<'_, D>, Mismatch> {

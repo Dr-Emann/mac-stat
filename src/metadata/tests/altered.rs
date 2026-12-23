@@ -1,9 +1,9 @@
 //! Checks entries altered to be ones the kernel rarely or never returns.
 
-use mac_stat::__private::{ReadKind, error_code};
-use mac_stat::{Attribute, common, metadata};
-
-use crate::kernel::{Entry, directory, single};
+use super::kernel::{Entry, directory, single};
+use crate::metadata::check::ReadKind;
+use crate::metadata::error_code;
+use crate::{Attribute, common, metadata};
 
 metadata! {
     struct Listed {

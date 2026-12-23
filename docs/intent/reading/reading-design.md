@@ -184,11 +184,11 @@ Tests check only that impossible lengths are rejected.
 ## Relies on
 
 - The masks to request, the check of an entry, the error code, and the bounds on a type come from the metadata types (`metadata-types` § How the reading component uses this one, META-LAYOUT-001, META-LAYOUT-002, META-CHECK-001 to META-CHECK-006, META-GET-008, META-DECL-007, META-DECL-008, META-DECL-011, META-SOUND-008).
-  Pinned by `every_method_reads_the_right_object` in `tests/reading/single.rs`, `an_unreadable_entry_does_not_affect_the_others` in `tests/reading/altered.rs`, and the compile-failure tests in `tests/ui/reading`.
+  Pinned by `every_method_reads_the_right_object` in `tests/reading/single.rs`, `an_unreadable_entry_does_not_affect_the_others` in `src/reading/tests.rs`, and the compile-failure tests in `tests/ui/reading`.
 - The attributes to request arrive in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).
   Pinned by `every_method_reads_the_right_object` in `tests/reading/single.rs`.
 - The name in an `EntryError` is read with the accessor for `name`, which works for an entry the kernel could not read (`metadata-types` § Accessors, § Checking a buffer, META-GET-001, META-GET-007).
-  Pinned by `an_unreadable_entry_does_not_affect_the_others` in `tests/reading/altered.rs`.
+  Pinned by `an_unreadable_entry_does_not_affect_the_others` in `src/reading/tests.rs`.
 - The options and other constants passed to the system calls come from the catalogue (`attribute-catalogue` § Constants from `libc`).
   Pinned by `every_method_reads_the_right_object` in `tests/reading/single.rs`.
 - The size of the largest possible entry decides the size of a buffer (`metadata-types` § Layout, META-LAYOUT-005, META-LAYOUT-006).

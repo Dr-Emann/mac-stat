@@ -6,7 +6,6 @@ use std::iter::FusedIterator;
 use std::marker::PhantomData;
 use std::mem::{self, MaybeUninit};
 use std::os::fd::{AsFd, BorrowedFd};
-use std::slice;
 
 use super::system::{metadata_or_error, read_many};
 use crate::metadata::check::ReadKind;
@@ -240,11 +239,12 @@ impl<D: BulkReadable> Debug for Batch<'_, D> {
 }
 
 /// Returns a batch of the entries in `bytes`.
-pub fn batch<D: BulkReadable>(bytes: &mut [u8], count: u32) -> Batch<'_, D> {
+#[cfg(test)]
+pub(super) fn batch<D: BulkReadable>(bytes: &mut [u8], count: u32) -> Batch<'_, D> {
     // SAFETY: a `MaybeUninit<u8>` has the layout of a `u8`, and a batch writes only initialized
     // bytes, so `bytes` stays initialized.
     let memory = unsafe {
-        slice::from_raw_parts_mut(bytes.as_mut_ptr().cast::<MaybeUninit<u8>>(), bytes.len())
+        std::slice::from_raw_parts_mut(bytes.as_mut_ptr().cast::<MaybeUninit<u8>>(), bytes.len())
     };
     // SAFETY: all of the memory is initialized.
     unsafe { Batch::new(memory, count) }

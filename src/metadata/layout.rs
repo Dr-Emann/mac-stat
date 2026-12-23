@@ -32,7 +32,7 @@ const fn requested_for(declared: AttributeSet, kind: Kind) -> AttributeSet {
 /// Fails to compile if the declaration is one the library must not use, so that no request can be
 /// made for it.
 // @spec META-LAYOUT-001, META-LAYOUT-002, META-SOUND-002
-pub const fn requested<D: Declaration>() -> AttributeSet {
+pub(crate) const fn requested<D: Declaration>() -> AttributeSet {
     let () = <D as DeclarationChecked>::OK;
     requested_for(declared::<D>(), D::KIND)
 }

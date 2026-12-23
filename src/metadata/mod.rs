@@ -8,6 +8,10 @@ pub(crate) mod declaration;
 pub(crate) mod layout;
 pub(crate) mod views;
 
+#[cfg(test)]
+#[allow(unsafe_code)]
+mod tests;
+
 use std::fmt::{self, Debug};
 
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unalign};
@@ -168,7 +172,7 @@ fn variable_data<A: Attribute>(bytes: &[u8], slots_end: usize) -> Option<&[u8]> 
 
 /// Returns the error the system met in reading an entry in bulk.
 // @spec META-GET-008
-pub fn error_code<D: DescribesObjects>(metadata: Metadata<'_, D>) -> Option<u32> {
+pub(crate) fn error_code<D: DescribesObjects>(metadata: Metadata<'_, D>) -> Option<u32> {
     if metadata.buffer.returned.get().common & ATTR_CMN_ERROR == 0 {
         return None;
     }

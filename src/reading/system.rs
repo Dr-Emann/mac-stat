@@ -41,7 +41,7 @@ fn request(attributes: AttributeSet) -> attrlist {
 /// Returns the length of a result, or an error if the result did not fit in `capacity`.
 // @spec READ-SINGLE-008
 #[inline]
-pub fn checked_length(reported: u32, capacity: usize) -> io::Result<usize> {
+pub(super) fn checked_length(reported: u32, capacity: usize) -> io::Result<usize> {
     match usize::try_from(reported) {
         Ok(length) if length <= capacity => Ok(length),
         Ok(_) | Err(_) => Err(io::Error::new(
@@ -53,7 +53,7 @@ pub fn checked_length(reported: u32, capacity: usize) -> io::Result<usize> {
 
 /// Checks the bytes of an entry, as [`check`] does, with an error callers can handle.
 // @spec READ-ERR-004
-pub fn metadata_or_error<D: Declaration>(
+pub(super) fn metadata_or_error<D: Declaration>(
     bytes: &mut [u8],
     read: ReadKind,
 ) -> io::Result<Metadata<'_, D>> {
