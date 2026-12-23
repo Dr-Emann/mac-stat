@@ -168,7 +168,7 @@ They follow the project's Rust documentation conventions and tell the reader:
 - what the value means, and its unit where it has one;
 - the system constant it corresponds to;
 - any restriction on where it can be used;
-- anything surprising, such as `changed_time` being ignored when set.
+- anything surprising, including what setting it does beyond its value (§ Effects of setting).
 
 The text is the library's own, based on `getattrlist(2)` and `setattrlist(2)` rather than copied from them.
 
@@ -315,11 +315,21 @@ Each is a set, so its default is the empty set.
 
 The value types of settable attributes can also be converted to bytes, which requires that they contain no padding.
 
-### Changed time
+### Effects of setting
 
-`changed_time` can be set because `setattrlist(2)` lists it, but the kernel discards the value and reports success.
-Its value must still be present in the buffer.
-The public documentation says that setting it currently has no effect.
+Setting some attributes does something their values do not suggest:
+
+- `access_mask` ignores the file type, so a value read from a file can be set unchanged.
+- `changed_time` can be set because `setattrlist(2)` lists it, but the kernel discards the value and reports success.
+  Its value must still be present in the buffer.
+- `backed_up_time` is accepted but not stored by APFS.
+- `modified_time` also moves `created_time` back, if it is set to an earlier time and `created_time` is not set in the same call.
+- `finder_info` and `flags` both record whether an object is hidden, so setting one changes the other.
+  When both are set in one call and disagree, `finder_info` decides.
+- `flags` can unlock an object in the same call that changes its other attributes, although changing those alone would fail.
+
+The documentation of each attribute whose setting has such an effect says so.
+`finder_info` and `flags` each describe theirs, because a caller setting one may not read about the other.
 
 ## How other components use the catalogue
 
@@ -373,7 +383,8 @@ A swap of two attributes of the same size is detectable only when their values d
 The pairs that stay equal, such as free and available space, are checked only against the kernel source.
 
 A further test sets `changed_time` and checks that the call succeeds and the changed time does not become the value supplied.
-If a macOS release starts to honour it, that test fails and the documentation is corrected.
+Another applies `Changes` to check how setting one attribute affects others, and that a locked object can be unlocked.
+If a macOS release behaves differently, these tests fail and the documentation is corrected.
 
 Documentation, the constants defined here because `libc` lacks them, and which attributes and restrictions the table lists are checked by review rather than by tests.
 
@@ -428,6 +439,10 @@ Documentation, the constants defined here because `libc` lacks them, and which a
   Pinned by `times_convert_to_and_from_system_time` in `tests/catalogue/values.rs`.
 - The kernel takes a time as the sum of its seconds and nanoseconds (observed on APFS; Apple does not document it).
   Pinned by `the_kernel_and_system_time_agree_on_times` in `tests/catalogue/kernel.rs`.
+- Setting an earlier `modified_time` moves `created_time`, and `changed_time` can be set (Apple, `setattrlist(2)` § Description).
+  Pinned by `attributes_affect_each_other_as_documented` in `tests/writing/main.rs` and `the_kernel_still_ignores_changed_time` in `tests/catalogue/kernel.rs`.
+- The kernel's other effects of setting are as § Effects of setting describes (observed on APFS; Apple does not document them).
+  Pinned by `attributes_affect_each_other_as_documented` and `every_attribute_is_set_whatever_the_order` in `tests/writing/main.rs`, and `the_kernel_still_ignores_changed_time` in `tests/catalogue/kernel.rs`; that a value of `access_mask` with its file type can be set unchanged is pinned by `settable_values_read_from_a_file_can_be_set_as_bytes` there.
 - A volume request combining `ATTR_CMN_NAME` with an owner, group, permission, or flags common attribute faults the kernel against a non-root object (observed on macOS 27.0.1; Darwin 27.0.0, APFS).
   Unpinned: it cannot be tested without panicking the machine, and the reproducer is kept out of the repository.
 

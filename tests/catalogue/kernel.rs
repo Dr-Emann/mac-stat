@@ -275,7 +275,7 @@ fn object_types_match_real_objects() {
     }
 }
 
-// @spec CAT-TYPE-003
+// @spec CAT-TYPE-003, CAT-SET-001
 #[test]
 fn settable_values_read_from_a_file_can_be_set_as_bytes() {
     let objects = objects("settable");

@@ -54,6 +54,7 @@ macro_rules! catalogue {
             /// Setting a time before the object's creation also changes
             /// [`created_time`](crate::common::created_time) to the same time, unless both are set
             /// together.
+            // @spec CAT-SET-003
             modified_time: ATTR_CMN_MODTIME => {$crate::types::Timespec} [settable bulk volumes];
             /// The time the object's attributes were last changed.
             ///
@@ -78,6 +79,7 @@ macro_rules! catalogue {
             /// of 1970.
             ///
             /// Can be set.
+            // @spec CAT-SET-002
             backed_up_time: ATTR_CMN_BKUPTIME => {$crate::types::Timespec} [settable bulk volumes];
             /// Data the Finder keeps about the object.
             ///
@@ -89,6 +91,7 @@ macro_rules! catalogue {
             /// setting one changes the other.
             /// If both are set together and disagree, this one decides.
             /// Cannot be read for a volume.
+            // @spec CAT-SET-004
             finder_info: ATTR_CMN_FNDRINFO => {[u8; 32]} [settable bulk];
             /// The user ID of the object's owner.
             ///
@@ -111,7 +114,7 @@ macro_rules! catalogue {
             /// comparing permissions with `==`.
             ///
             /// Can be set, which ignores the file type.
-            // @spec CAT-FLAG-008
+            // @spec CAT-FLAG-008, CAT-SET-001
             access_mask: ATTR_CMN_ACCESSMASK => {$crate::types::AccessMask} [settable bulk volumes];
             /// The object's flags, such as whether it is hidden or locked.
             ///
@@ -120,6 +123,10 @@ macro_rules! catalogue {
             /// Can be set, which replaces all of the object's flags.
             /// An object that is locked can be unlocked together with changes to its other
             /// attributes, which would fail on their own.
+            /// They include whether the object is hidden, as
+            /// [`finder_info`](crate::common::finder_info) does, so setting one changes the other.
+            /// If both are set together and disagree, `finder_info` decides.
+            // @spec CAT-SET-004, CAT-SET-005
             flags: ATTR_CMN_FLAGS => {$crate::types::FileFlags} [settable bulk volumes];
             /// A count that increases each time the object's data is modified.
             ///

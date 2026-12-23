@@ -72,7 +72,7 @@ fn own_uuid() -> [u8; 16] {
     uuid
 }
 
-// @spec WRITE-COLLECT-001, WRITE-COLLECT-003, WRITE-APPLY-001
+// @spec WRITE-COLLECT-001, WRITE-COLLECT-003, WRITE-APPLY-001, CAT-SET-002
 #[test]
 fn every_attribute_is_set_whatever_the_order() {
     let root = empty_directory("every");
@@ -221,6 +221,7 @@ fn debug_shows_what_was_added() {
 }
 
 /// The documentation of the attributes describes these.
+// @spec CAT-SET-003, CAT-SET-004, CAT-SET-005
 #[test]
 fn attributes_affect_each_other_as_documented() {
     let root = empty_directory("interactions");

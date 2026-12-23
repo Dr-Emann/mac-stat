@@ -38,15 +38,8 @@ Its `Debug` output shows the attributes that have been added, in the catalogue's
 A value replaces the attribute's current value as a whole.
 Adding one flag to those a file already has means reading the flags first and setting the combination.
 
-Some attributes behave in ways their values do not suggest, and their documentation says so:
-
-- `access_mask` ignores the file type, so a value read from a file can be set unchanged.
-- `changed_time` is ignored by the kernel.
-- `backed_up_time` is accepted but not stored by APFS.
-- `modified_time` also moves `created_time` back, if it is set to an earlier time and `created_time` is not set in the same call.
-- `finder_info` and `flags` both record whether an object is hidden, so setting one changes the other.
-  When both are set in one call and disagree, `finder_info` decides.
-- `flags` can unlock an object in the same call that changes its other attributes, although changing those alone would fail.
+Setting some attributes does something their values do not suggest, such as changing another attribute.
+The catalogue describes these effects (`attribute-catalogue` § Effects of setting), and each method's documentation includes those of its attribute.
 
 ### Storage
 
@@ -110,8 +103,8 @@ The documentation of `Changes` tells callers not to depend on either.
   Pinned by `failures_are_reported` in `tests/writing/main.rs`.
 - The format of the values, and the treatment of symbolic links (Apple, `setattrlist(2)` § Description).
   Pinned by `every_attribute_is_set_whatever_the_order` and `every_method_changes_the_right_object` in `tests/writing/main.rs`.
-- `changed_time` is ignored, and setting an earlier `modified_time` moves `created_time` (Apple, `setattrlist(2)` § Description).
-  The first is pinned by the catalogue's `the_kernel_still_ignores_changed_time`; the second by `attributes_affect_each_other_as_documented` in `tests/writing/main.rs`.
+- What setting an attribute does beyond its value, including to other attributes (`attribute-catalogue` § Effects of setting).
+  Pinned by `attributes_affect_each_other_as_documented` and `every_attribute_is_set_whatever_the_order` in `tests/writing/main.rs`.
 
 ## References
 

@@ -79,6 +79,11 @@ Design: `attribute-catalogue-design.md`.
 - [x] **CAT-FLAG-007**: `AccessMask` shall provide a constant `ACCESSPERMS` with the value `0o777` that is not one of its named flags.
 - [x] **CAT-FLAG-008**: The public documentation of `common::access_mask` shall state that the value includes the file type, and that callers should mask it with `ACCESSPERMS` before comparing permissions.
 
-## Changed time
+## Effects of setting
 
 - [x] **CAT-CHANGED-001**: While macOS accepts a `changed_time` passed to `setattrlist` and discards it, the public documentation of `common::changed_time` shall state that setting it currently has no effect.
+- [x] **CAT-SET-001**: The public documentation of `common::access_mask` shall state that setting it ignores the file type.
+- [x] **CAT-SET-002**: The public documentation of `common::backed_up_time` shall state that setting it on APFS succeeds but has no effect.
+- [x] **CAT-SET-003**: The public documentation of `common::modified_time` shall state that setting it to a time before the object's creation also changes `created_time` to that time, unless both are set in the same call.
+- [x] **CAT-SET-004**: The public documentation of `common::finder_info` and of `common::flags` shall each state that both record whether an object is hidden, that setting either changes the other, and that `finder_info` decides when both are set in the same call and disagree.
+- [x] **CAT-SET-005**: The public documentation of `common::flags` shall state that a locked object can be unlocked in the same call that changes its other attributes, and that changing those alone would fail.
