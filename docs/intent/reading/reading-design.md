@@ -175,6 +175,8 @@ Every request takes its masks from the declared type and passes these options:
   Pinned by `a_path_of_the_greatest_length_fits` and `a_long_access_control_list_fits` in `tests/reading/single.rs`.
 - How the calls report size, errors, and the end of a directory (Apple, `getattrlist(2)` § Description, § Return Values, § Errors; `getattrlistbulk(2)` § Description, § Return Values).
   Pinned by `failures_are_reported` in `tests/reading/single.rs` and `directories_are_read_completely_with_one_buffer` in `tests/reading/bulk.rs`.
+- The entries of a bulk read follow one another, each starting with its length, and every request must include the returned-attributes set and the name (Apple, `getattrlistbulk(2)` § Description).
+  The format is pinned by `directories_are_read_completely_with_one_buffer` in `tests/reading/bulk.rs`; which attributes are required is unpinned.
 - The longest path accepted (Apple, `PATH_MAX` in `<sys/syslimits.h>`, and `ENAMETOOLONG` in `getattrlist(2)` § Errors).
   Pinned by `failures_are_reported` in `tests/reading/single.rs`.
 

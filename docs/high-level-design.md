@@ -223,14 +223,12 @@ A type or a `Changes` whose attributes an older version has therefore works ther
 
 ## Relies on
 
+Each component's design says which of these its tests check.
+
 - Section presence, attribute order, and slot packing follow macOS's own rules (Apple, `getattrlist(2)` § Attribute Buffer, § Volume Attributes, § Directory Attributes, § File Attributes; implementation in XNU `bsd/vfs/vfs_attrlist.c`).
-  Unpinned.
 - Bulk entry format and required attributes (Apple, `getattrlistbulk(2)` § Description).
-  Unpinned.
 - Settable attributes and the set buffer format (Apple, `setattrlist(2)` § Description).
-  Unpinned.
 - Conversion traits for packed types and types with an unsized tail (`zerocopy` crate, docs.rs).
-  Unpinned.
 
 ## Success Metrics
 
