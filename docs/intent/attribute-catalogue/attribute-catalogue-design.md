@@ -417,7 +417,7 @@ That each named flag is a single bit is tested.
 | Times returned by accessors | `Timespec` | `SystemTime` | An accessor returns what the kernel wrote with no conversion, and a caller who wants a `SystemTime` asks for one. |
 | Object type | Wrapped integer with constants | Enum | An unknown value would make an enum conversion fail or be undefined. |
 | Flag words | `bitflags` types that keep unknown bits, using system names | Plain integers; dropping unknown bits; names without prefixes | Callers get named, type-checked flags with no loss of what the kernel returned. Unprefixed names would collide. |
-| `ATTR_CMN_CHGTIME` | Settable, documented as ignored | Read-only | It is documented as settable, and the kernel may honour it in future. |
+| `ATTR_CMN_CHGTIME` | Settable, documented as ignored | Read-only | It is documented as settable, and the kernel may honour it in future. This goes against the tenet preferring compile-time rejection, because a caller can ask for a change that has no effect and be told it succeeded. The attribute's documentation warns of this, and a test fails if the kernel starts to honour the value. |
 | `ATTR_CMN_UUID` | Settable | Read-only, because `setattrlist(2)` omits it | It is in the header's `ATTR_CMN_SETMASK`, and the kernel applies it. |
 | Access control list | Readable as bytes, not settable | Settable from bytes; left out | It is the only settable attribute of variable length, so supporting it would complicate how changes are stored. Reading it uses the same path as names. |
 | `ATTR_FILE_DEVTYPE` | Read-only | Settable, as `setattrlist(2)` and the header allow | The kernel rejects every attempt with `EINVAL`, along with any other attributes set in the same call. |
