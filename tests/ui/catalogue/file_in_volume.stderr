@@ -1,0 +1,21 @@
+error[E0277]: the attribute `mac_stat::file::data_length` cannot be read for a volume
+ --> tests/ui/catalogue/file_in_volume.rs:9:14
+  |
+9 |     volume::<file::data_length>();
+  |              ^^^^^^^^^^^^^^^^^ the trait `AllowedForVolumes` is not implemented for `mac_stat::file::data_length`
+  |
+  = help: the following other types implement trait `AllowedForVolumes`:
+            access_mask
+            accessed_time
+            allocation_clump
+            attributes
+            backed_up_time
+            capabilities
+            created_time
+            device_id
+          and $N others
+note: required by a bound in `volume`
+ --> tests/ui/catalogue/file_in_volume.rs:6:14
+  |
+6 | fn volume<A: AllowedForVolumes>() {}
+  |              ^^^^^^^^^^^^^^^^^ required by this bound in `volume`

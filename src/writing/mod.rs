@@ -1,7 +1,5 @@
 //! Sets attributes.
 
-#[cfg(doctest)]
-mod compile_fail;
 mod system;
 
 use std::fmt::{self, Debug};

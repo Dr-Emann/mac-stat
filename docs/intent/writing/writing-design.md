@@ -101,7 +101,7 @@ The documentation of `Changes` tells callers not to depend on either.
 ## Relies on
 
 - Which attributes have a method, and the methods' names, types, documentation, and deprecation (`attribute-catalogue` § Table macro, § Facts recorded for each attribute, CAT-TABLE-006, CAT-TABLE-010, CAT-DEPR-002).
-  Pinned by `every_attribute_is_set_whatever_the_order` in `tests/writing/main.rs` and the documentation test in `src/writing/compile_fail.rs`; documentation and deprecation are unpinned.
+  Pinned by `every_attribute_is_set_whatever_the_order` in `tests/writing/main.rs` and the compile-failure test in `tests/ui/writing`; documentation and deprecation are unpinned.
 - The order and size of values, and their conversion to bytes (`attribute-catalogue` § Attribute lists, CAT-TABLE-003, CAT-TABLE-011, CAT-TYPE-003).
   Pinned by `every_attribute_is_set_whatever_the_order` in `tests/writing/main.rs`.
 - Handling of paths (`reading` § Paths, READ-ERR-002, READ-ERR-003).

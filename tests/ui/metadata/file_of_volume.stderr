@@ -1,0 +1,21 @@
+error[E0277]: `Disk` does not describe files and directories, so it has no `file`, `directory`, or `extended` section
+ --> tests/ui/metadata/file_of_volume.rs:7:10
+  |
+7 |     disk.file();
+  |          ^^^^ unsatisfied trait bound
+  |
+help: the trait `DescribesObjects` is not implemented for `Disk`
+ --> tests/ui/metadata/file_of_volume.rs:4:1
+  |
+4 | mac_stat::metadata! { struct Disk { volume { size } } }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `mac_stat::Metadata::<'a, D>::file`
+ --> src/metadata/mod.rs
+  |
+  | impl<'a, D: Declaration> Metadata<'a, D> {
+...
+  |     pub fn file(self) -> Option<File<'a, D>>
+  |     where
+  |         D: DescribesObjects,
+  |            ^^^^^^^^^^^^^^^^ required by this bound in `Metadata::<'a, D>::file`
+  = note: this error originates in the macro `mac_stat::metadata` (in Nightly builds, run with -Z macro-backtrace for more info)

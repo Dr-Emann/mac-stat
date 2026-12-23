@@ -4,8 +4,6 @@
 #![deny(unsafe_code)]
 
 pub(crate) mod check;
-#[cfg(doctest)]
-mod compile_fail;
 pub(crate) mod declaration;
 pub(crate) mod layout;
 pub(crate) mod views;

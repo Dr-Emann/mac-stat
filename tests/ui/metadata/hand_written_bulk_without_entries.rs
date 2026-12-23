@@ -1,0 +1,27 @@
+//! A hand-written type is checked before a bulk read, even if the entries are never looked at.
+
+// @spec META-SOUND-002, META-SOUND-004
+use mac_stat::__private::{AttributeSet, Kind, common_size, largest_entry};
+
+const KIND: Kind = Kind::Objects;
+const DECLARED: AttributeSet = AttributeSet::EMPTY
+    .with::<mac_stat::common::name>()
+    .with::<mac_stat::volume::size>();
+
+enum Bad {}
+impl mac_stat::Declaration for Bad {
+    const NAME: &'static str = "Bad";
+    const KIND: Kind = KIND;
+    const DECLARED: AttributeSet = DECLARED;
+    type Common = [u8; common_size(DECLARED, KIND)];
+    type Largest = [u8; largest_entry(DECLARED, KIND)];
+    type Attributes = ();
+}
+impl mac_stat::DescribesObjects for Bad {}
+impl mac_stat::Declares<mac_stat::common::name> for Bad {}
+
+fn main() {
+    let directory = std::fs::File::open("/").unwrap();
+    let mut buffer = mac_stat::BulkBuffer::<Bad>::new();
+    let _ = buffer.read_directory(&directory).next_batch().is_ok();
+}

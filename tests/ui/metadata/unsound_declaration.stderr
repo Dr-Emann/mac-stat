@@ -1,0 +1,61 @@
+error[E0080]: evaluation panicked: the declaration's common-section type has the wrong size for its attributes
+ --> $RUST/core/src/panic.rs
+  |
+  |           $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Bad as mac_stat::metadata::check::DeclarationChecked>::OK` failed here
+  |
+ ::: src/metadata/check.rs
+  |
+  | /         assert!(
+  | |             size_of::<D::Common>() == common_size(D::DECLARED, D::KIND),
+  | |             "the declaration's common-section type has the wrong size for its attributes",
+  | |         );
+  | |_________- in this macro invocation
+
+note: erroneous constant encountered
+ --> src/metadata/layout.rs
+  |
+  |     let () = <D as DeclarationChecked>::OK;
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: the above error was encountered while instantiating `fn mac_stat::__private::requested::<Bad>`
+ --> src/reading/system.rs
+  |
+  |     } = requested::<D>();
+  |         ^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/metadata/check.rs
+  |
+  |     let () = <D as DeclarationChecked>::OK;
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/metadata/check.rs
+  |
+  |         Kind::Volumes => return Ok(const { section_size::<D>(Section::Volume) }),
+  |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/metadata/check.rs
+  |
+  |         const { section_size::<D>(Section::Directory) }
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/metadata/check.rs
+  |
+  |         const { section_size::<D>(Section::File) }
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/metadata/check.rs
+  |
+  |     Ok(first + const { section_size::<D>(Section::Extended) })
+  |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/metadata/mod.rs
+  |
+  |         let at = const { offset::<D, A>() };
+  |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^

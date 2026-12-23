@@ -1,0 +1,25 @@
+error[E0080]: evaluation panicked: the declaration requests an attribute that this kind of type cannot have
+ --> $RUST/core/src/panic.rs
+  |
+  |           $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Bad as mac_stat::metadata::check::DeclarationChecked>::OK` failed here
+  |
+ ::: src/metadata/check.rs
+  |
+  | /         assert!(
+  | |             can_request(D::DECLARED, D::KIND),
+  | |             "the declaration requests an attribute that this kind of type cannot have",
+  | |         );
+  | |_________- in this macro invocation
+
+note: erroneous constant encountered
+ --> src/metadata/layout.rs
+  |
+  |     let () = <D as DeclarationChecked>::OK;
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: the above error was encountered while instantiating `fn mac_stat::__private::requested::<Bad>`
+ --> src/reading/system.rs
+  |
+  |     } = requested::<D>();
+  |         ^^^^^^^^^^^^^^^^

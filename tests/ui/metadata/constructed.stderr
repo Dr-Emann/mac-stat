@@ -1,0 +1,5 @@
+error[E0574]: expected struct, variant or union type, found enum `Entry`
+ --> tests/ui/metadata/constructed.rs:7:17
+  |
+7 |     let entry = Entry {};
+  |                 ^^^^^ not a struct, variant or union type

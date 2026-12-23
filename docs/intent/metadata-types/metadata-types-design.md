@@ -281,7 +281,7 @@ Only the traits are visible to callers, because they appear in the signatures of
 - Offsets and section sizes come from the attributes' order, bits, slot sizes, and slot kinds (`attribute-catalogue` § Attribute lists, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-011, CAT-TABLE-012).
   Pinned by `an_attribute_has_the_same_value_whatever_else_is_declared` in `tests/metadata/objects.rs`.
 - Which attributes a declaration may request follows the availability the catalogue's lists give (`attribute-catalogue` § Attribute lists, § A kernel bug excludes `name` from volume types, CAT-TABLE-011, CAT-TABLE-013, CAT-SAFE-001).
-  Pinned by the documentation tests in `src/metadata/compile_fail.rs`.
+  Pinned by the compile-failure tests in `tests/ui/metadata`.
 - The set of attributes declared, requested, and returned is held in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).
   Pinned by `values_match_stat` in `tests/metadata/objects.rs`.
 - Accessors and `Debug` are generated from the table, with each row's documentation and deprecation (`attribute-catalogue` § Table macro, CAT-TABLE-006, CAT-TABLE-010, CAT-DEPR-002).
@@ -289,7 +289,7 @@ Only the traits are visible to callers, because they appear in the signatures of
 - Slots are converted to values, and corrupt references rejected (`attribute-catalogue` § What an accessor returns, CAT-VALUE-001 to CAT-VALUE-006).
   Pinned by `references_to_slots_or_past_the_end_are_not_followed` in `tests/metadata/altered.rs`.
 - Rejected declarations and bulk use follow the attributes' markers, which are sealed (`attribute-catalogue` § Attribute markers, § A kernel bug excludes `name` from volume types, CAT-MARK-001, CAT-MARK-004, CAT-MARK-005, CAT-MARK-006, CAT-MARK-008, CAT-SAFE-001).
-  Pinned by the documentation tests in `src/metadata/compile_fail.rs`.
+  Pinned by the compile-failure tests in `tests/ui/metadata`.
 - Attributes are packed in order, aligned to 4 bytes, and present even when unsupported, and a reference's offset is relative to itself (Apple, `getattrlist(2)` § Attribute Buffer, and `FSOPT_PACK_INVAL_ATTRS` under its options).
   Pinned by `values_match_stat` in `tests/metadata/objects.rs` and `values_match_statfs` in `tests/metadata/volumes.rs`.
 - The slot of missing Finder information may be absent in a single read (Apple, XNU `bsd/vfs/vfs_attrlist.c`).

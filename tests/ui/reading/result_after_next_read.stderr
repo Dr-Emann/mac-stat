@@ -1,0 +1,17 @@
+error[E0499]: cannot borrow `buffer` as mutable more than once at a time
+  --> tests/ui/reading/result_after_next_read.rs:9:18
+   |
+ 8 |     let first = buffer.read("/").unwrap();
+   |                 ------ first mutable borrow occurs here
+ 9 |     let second = buffer.read("/dev").unwrap();
+   |                  ^^^^^^ second mutable borrow occurs here
+10 |     first.name();
+   |     ----- first borrow later used here
+
+warning: unused variable: `second`
+ --> tests/ui/reading/result_after_next_read.rs:9:9
+  |
+9 |     let second = buffer.read("/dev").unwrap();
+  |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_second`
+  |
+  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default

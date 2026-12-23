@@ -1,0 +1,5 @@
+error[E0599]: no method named `file_id` found for struct `Changes` in the current scope
+ --> tests/ui/writing/read_only_attribute.rs:5:44
+  |
+5 |     let changes = mac_stat::Changes::new().file_id(1);
+  |                                            ^^^^^^^ method not found in `Changes`

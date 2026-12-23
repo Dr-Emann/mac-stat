@@ -1,0 +1,38 @@
+error[E0277]: `Entry` does not declare the attribute `mac_stat::common::name`
+ --> tests/ui/reading/bulk_buffer_without_name.rs:7:18
+  |
+7 |     let buffer = mac_stat::BulkBuffer::<Entry>::new();
+  |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+  |
+help: the trait `Declares<mac_stat::common::name>` is not implemented for `Entry`
+      but trait `Declares<file_id>` is implemented for it
+ --> tests/ui/reading/bulk_buffer_without_name.rs:4:1
+  |
+4 | mac_stat::metadata! { struct Entry { common { file_id } } }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: for that trait implementation, expected `file_id`, found `mac_stat::common::name`
+  = note: required for `Entry` to implement `BulkReadable`
+note: required by a bound in `BulkBuffer`
+ --> src/reading/bulk.rs
+  |
+  | pub struct BulkBuffer<D: BulkReadable> {
+  |                          ^^^^^^^^^^^^ required by this bound in `BulkBuffer`
+  = note: this error originates in the macro `mac_stat::metadata` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: the associated function or constant `new` exists for struct `BulkBuffer<Entry>`, but its trait bounds were not satisfied
+ --> tests/ui/reading/bulk_buffer_without_name.rs:7:49
+  |
+4 | mac_stat::metadata! { struct Entry { common { file_id } } }
+  | ----------------------------------------------------------- doesn't satisfy `Entry: BulkReadable` or `Entry: Declares<mac_stat::common::name>`
+...
+7 |     let buffer = mac_stat::BulkBuffer::<Entry>::new();
+  |                                                 ^^^ associated function or constant cannot be called on `BulkBuffer<Entry>` due to unsatisfied trait bounds
+  |
+  = note: the following trait bounds were not satisfied:
+          `Entry: Declares<mac_stat::common::name>`
+          which is required by `Entry: BulkReadable`
+note: the trait `Declares` must be implemented
+ --> src/metadata/declaration.rs
+  |
+  | pub trait Declares<A>: Declaration {}
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

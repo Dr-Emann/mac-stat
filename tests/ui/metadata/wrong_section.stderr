@@ -1,0 +1,5 @@
+error[E0425]: cannot find type `file_id` in module `$crate::file`
+ --> tests/ui/metadata/wrong_section.rs:4:45
+  |
+4 | mac_stat::metadata! { struct Entry { file { file_id } } }
+  |                                             ^^^^^^^ not found in `$crate::file`
