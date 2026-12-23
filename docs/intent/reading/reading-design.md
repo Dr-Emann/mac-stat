@@ -14,37 +14,38 @@ It decides nothing about where attributes are.
 It is the only part of reading that contains `unsafe` code, and that code is limited to the calls themselves, to viewing a buffer as the bytes the kernel fills, and to treating the bytes it wrote as initialized.
 
 The caller creates the buffers and can reuse them for any number of reads.
-There are two kinds: `Buffer` for one file or volume, and `BulkBuffer` for directories.
+There are two kinds: `MetadataBuffer` for one file or volume, and `BulkBuffer` for directories.
 Both hold `MaybeUninit` memory, so creating one or reusing one never clears it.
 Reads themselves allocate nothing.
 
 ## Reading one file or volume
 
 ```rust
-let mut buffer = Buffer::<Entry>::new();
-let entry = buffer.read("notes.txt")?;
+let mut buffer = MetadataBuffer::<Entry>::new();
+let entry = mac_stat::metadata("notes.txt", &mut buffer)?;
 println!("{:?}", entry.name());
 ```
 
-`Buffer` holds memory for one read of a declared type.
+`MetadataBuffer` holds memory for one read with a selection, which is its type parameter.
 A read borrows the buffer until its `Metadata` is no longer used, and the next read overwrites it.
 
-| Method | Reads | A symbolic link at the end of the path |
+| Function | Reads | A symbolic link at the end of the path |
 |--------|-------|----------------------------------------|
-| `read(path)` | The object at a path | Is followed |
-| `read_symlink(path)` | The object at a path | Is read itself |
-| `read_at(directory, path)` | The object at a path relative to an open directory | Is followed |
-| `read_symlink_at(directory, path)` | The object at a path relative to an open directory | Is read itself |
-| `read_file(file)` | An open file or directory | — |
+| `metadata(path, buffer)` | The object at a path | Is followed |
+| `symlink_metadata(path, buffer)` | The object at a path | Is read itself |
+| `metadata_at(directory, path, buffer)` | The object at a path relative to an open directory | Is followed |
+| `symlink_metadata_at(directory, path, buffer)` | The object at a path relative to an open directory | Is read itself |
+| `metadata_fd(file, buffer)` | An open file or directory | — |
 
 Paths are anything that converts to a `Path`, and open files are anything with a file descriptor.
-The same methods read volumes: for a type that describes volumes, the result is the volume that contains the object.
+The compiler infers the selection from the buffer, so a call does not name it.
+The same functions read volumes: for a selection that describes volumes, the result is the volume that contains the object.
 
 ### Size of the buffer
 
-A `Buffer` is large enough for any result, so a read never has to be repeated with a larger one.
-Its size is that of the type's largest possible entry, which the metadata types compute from the type's slots and the longest value of each string or byte slice it declares.
-A type with a name and a few times and sizes therefore needs a little over 1 KB, which suits the stack.
+A `MetadataBuffer` is large enough for any result, so a read never has to be repeated with a larger one.
+Its size is that of the selection's largest possible entry, which the metadata types compute from the selection's slots and the longest value of each string or byte slice in it.
+A selection with a name and a few times and sizes therefore needs a little over 1 KB, which suits the stack.
 An access control list adds about 3 KB.
 
 The read asks the kernel to report the full size of the result.
@@ -61,8 +62,8 @@ A path longer than the system's limit is the error the system itself would give,
 let mut buffer = BulkBuffer::<Entry>::new();
 for path in ["Documents", "Downloads"] {
     let directory = File::open(path)?;
-    let mut entries = buffer.read_directory(&directory);
-    while let Some(batch) = entries.next_batch()? {
+    let mut batches = mac_stat::read_directory(&directory, &mut buffer);
+    while let Some(batch) = batches.next_batch()? {
         for entry in batch {
             let entry = entry?;
             println!("{:?}", entry.name());
@@ -71,16 +72,16 @@ for path in ["Documents", "Downloads"] {
 }
 ```
 
-`BulkBuffer` holds memory for many entries of a declared type, and accepts only types that can be used for bulk reads.
-`read_directory` borrows the buffer and an open directory, and returns an `Entries`.
-When the `Entries` is no longer used, the buffer can read another directory.
+`BulkBuffer` holds memory for many entries read with a selection, and accepts only selections that can be used for bulk reads.
+`read_directory` borrows an open directory and the buffer, and returns a `Batches`.
+When the `Batches` is no longer used, the buffer can read another directory.
 
 Each call to `next_batch` makes one system call and returns as many entries as fit in the buffer.
 It returns `None` when there are no more.
 Entries come in the filesystem's order, without `.` and `..`.
 
 Reading starts from the position of the open directory, which is the beginning for one that has just been opened.
-Two `Entries` that share an open directory also share its position.
+Two `Batches` that share an open directory also share its position.
 
 After an error from `next_batch`, calling it again tries again from the same position.
 
@@ -107,7 +108,7 @@ It converts to `std::io::Error`, which keeps the system's error code but not the
 
 A `BulkBuffer` is on the heap, because it is too large for the stack.
 `new` makes one of 32 KB, and `with_capacity` one of another size.
-With either, a size too small for the largest possible entry of the type and its padding is raised to that size, so a read cannot fail because one entry does not fit.
+With either, a size too small for the largest possible entry of the selection and its padding is raised to that size, so a read cannot fail because one entry does not fit.
 The kernel starts every entry of a bulk read at a multiple of 8 bytes, so an entry can be followed by up to 4 bytes of padding, which its length includes.
 Apple does not document what happens when an entry fits but its padding does not, so the smallest size leaves room for both.
 
@@ -133,20 +134,20 @@ A bit that the running version of macOS does not know makes the kernel reject th
 
 ## Requests
 
-Every request takes its masks from the declared type and passes these options:
+Every request takes its masks from the selection and passes these options:
 
 | Option | Single | Bulk | Purpose |
 |--------|--------|------|---------|
 | `FSOPT_PACK_INVAL_ATTRS` | Yes | Yes | Keeps a slot for unsupported attributes, which the layout depends on |
 | `FSOPT_ATTR_CMN_EXTENDED` | Yes | Yes | Makes the kernel read the fifth mask as extended attributes, and allows `generation_count` and `document_id` |
 | `FSOPT_REPORT_FULLSIZE` | Yes | No | Reveals a result that did not fit |
-| `FSOPT_NOFOLLOW` | For the `symlink` methods | No | Reads a link rather than its target |
+| `FSOPT_NOFOLLOW` | For the `symlink` functions | No | Reads a link rather than its target |
 
 ## Where the types are
 
-`Buffer` and `BulkBuffer` are at the library's top level.
-`Entries`, `Batch`, and `EntryError` are in a `bulk` module, because callers receive them from a `BulkBuffer`.
-Both follow `high-level-design` § The top level lists what callers start from.
+The reading functions, `MetadataBuffer`, and `BulkBuffer` are at the library's top level.
+`Batches`, `Batch`, and `EntryError` are in a `bulk` module, because callers receive them from `read_directory`.
+Both follow `high-level-design` § Reading starts from functions and § The top level lists what callers start from.
 
 ## What is checked by review
 
@@ -154,7 +155,7 @@ These have no test, so a change that touches them needs a reviewer to check them
 
 - that memory is treated as initialized only within the length the kernel reported (READ-MEM-002);
 - that memory is not cleared (READ-MEM-001);
-- where the types are public (READ-API-001);
+- where the functions and types are public (READ-API-001);
 - the documentation of `read_directory` (READ-API-002).
 
 The first is the most important, because a mistake there could read uninitialized memory.
@@ -164,14 +165,18 @@ Tests check only that impossible lengths are rejected.
 
 | Decision | Chosen | Alternatives Considered | Rationale |
 |----------|--------|------------------------|-----------|
+| Order of arguments | What to read, then the buffer | The buffer first | It follows the system calls, and what differs between calls comes first. |
+| Name of the function for open files | `metadata_fd` | `metadata_file` | It accepts an open directory too, while `file` elsewhere in the library means an object that is not a directory. |
+| Name of the buffer for one result | `MetadataBuffer` | `Buffer` | `Buffer` alone, imported at the top of a file, does not say what it holds. |
+| Name of what `read_directory` returns | `Batches` | `Entries` | It yields batches, and is not an iterator of entries. |
 | Memory for reads | Buffers the caller creates and reuses | A result that owns its memory; a closure given the metadata | Reuse avoids moving up to several kilobytes per single read, and an allocation per directory when walking a tree. A closure makes early returns and `?` awkward. |
 | Uninitialized memory | `MaybeUninit` | Clearing the memory when a buffer is created | Clearing would cost a write of the whole buffer that the kernel then repeats. |
-| Size of `Buffer` | The largest possible result, known at compile time | A size the caller chooses; growing and retrying | The caller cannot choose wrongly and there is no second system call. |
+| Size of `MetadataBuffer` | The largest possible result, known at compile time | A size the caller chooses; growing and retrying | The caller cannot choose wrongly and there is no second system call. |
 | Iterating a directory | Batches, each an ordinary iterator | One entry at a time from a lending `next` | Iterator adapters work, and entries of a batch can be compared with each other. |
 | Unreadable entries | An error item with the name | A `Metadata` with only a name | It cannot be mistaken for a file whose attributes are unsupported. |
-| Owner of the directory | Borrowed | Owned by `Entries` | A caller usually needs the open directory during iteration, to open entries relative to it. |
+| Owner of the directory | Borrowed | Owned by `Batches` | A caller usually needs the open directory during iteration, to open entries relative to it. |
 | Default size for bulk reads | 32 KB | 4 KB to 1 MB | Reading 20,000 files on APFS was no faster with more, and 50% slower with 4 KB. |
-| Symbolic links | Separate methods | A parameter; following only | The names follow `std::fs::symlink_metadata`, and most callers never see the choice. |
+| Symbolic links | Separate functions | A parameter; following only | The names follow `std::fs::symlink_metadata`, and most callers never see the choice. |
 | Name in `EntryError` | Owned | Borrowed from the buffer | A borrowed name would stop `?` from working with `Box<dyn Error>` and similar types. Copying it costs an allocation only when there is an error. |
 | Error type | `std::io::Error` | A type of the library's own | Callers already handle it, and the system's error code stays available. |
 
@@ -180,18 +185,18 @@ Tests check only that impossible lengths are rejected.
 ### Deferred
 
 1. Accepting a `CStr` as a path without a copy.
-   Names from a bulk read are `CStr`s, and passing one to `read_at` means converting it to a `Path` first.
+   Names from a bulk read are `CStr`s, and passing one to `metadata_at` means converting it to a `Path` first.
 
 ## Relies on
 
-- The masks to request, the check of an entry, the error code, and the bounds on a type come from the metadata types (`metadata-types` § How the reading component uses this one, META-LAYOUT-001, META-LAYOUT-002, META-CHECK-001 to META-CHECK-006, META-GET-008, META-DECL-007, META-DECL-008, META-DECL-011, META-SOUND-008).
-  Pinned by `every_method_reads_the_right_object` in `tests/reading/single.rs`, `an_unreadable_entry_does_not_affect_the_others` in `src/reading/tests.rs`, and the compile-failure tests in `tests/ui/reading`.
+- The masks to request, the check of an entry, the error code, and the bounds on a selection come from the metadata types (`metadata-types` § How the reading component uses this one, META-LAYOUT-001, META-LAYOUT-002, META-CHECK-001 to META-CHECK-006, META-GET-008, META-DECL-007, META-DECL-008, META-DECL-011, META-SOUND-008).
+  Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`, `an_unreadable_entry_does_not_affect_the_others` in `src/reading/tests.rs`, and the compile-failure tests in `tests/ui/reading`.
 - The attributes to request arrive in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).
-  Pinned by `every_method_reads_the_right_object` in `tests/reading/single.rs`.
+  Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`.
 - The name in an `EntryError` is read with the accessor for `name`, which works for an entry the kernel could not read (`metadata-types` § Accessors, § Checking a buffer, META-GET-001, META-GET-007).
   Pinned by `an_unreadable_entry_does_not_affect_the_others` in `src/reading/tests.rs`.
 - The options and other constants passed to the system calls come from the catalogue (`attribute-catalogue` § Constants from `libc`).
-  Pinned by `every_method_reads_the_right_object` in `tests/reading/single.rs`.
+  Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`.
 - The size of the largest possible entry decides the size of a buffer (`metadata-types` § Layout, META-LAYOUT-005, META-LAYOUT-006).
   Pinned by `a_path_of_the_greatest_length_fits` and `a_long_access_control_list_fits` in `tests/reading/single.rs`.
 - How the calls report size, errors, and the end of a directory (Apple, `getattrlist(2)` § Description, § Return Values, § Errors; `getattrlistbulk(2)` § Description, § Return Values).
@@ -207,4 +212,4 @@ Tests check only that impossible lengths are rejected.
 
 ## References
 
-- `high-level-design` § System Design, § Unsupported attributes keep their slot, § Object type decides which section is present, § The buffer is uninitialized until the kernel fills it, § Extended attributes always use the extended option, § `libc` stays internal, § The top level lists what callers start from
+- `high-level-design` § System Design, § Unsupported attributes keep their slot, § Object type decides which section is present, § The buffer is uninitialized until the kernel fills it, § Extended attributes always use the extended option, § `libc` stays internal, § Reading starts from functions, § The top level lists what callers start from

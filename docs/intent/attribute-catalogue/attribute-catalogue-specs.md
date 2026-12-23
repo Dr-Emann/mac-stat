@@ -17,21 +17,21 @@ Design: `attribute-catalogue-design.md`.
 - [x] **CAT-TABLE-010**: The table macro shall pass each row's documentation, with the row, to the macro it invokes.
 - [x] **CAT-TABLE-011**: The catalogue shall provide, for each section, a list usable in constant evaluation that gives, for every attribute of the section in table order, its name, its bit, the size of its stored type, whether its slot holds a value or a reference to variable-length data, and whether it can be set, which it can exactly when the design's § The table notes it as "Settable".
 - [x] **CAT-TABLE-012**: Each entry of the lists in CAT-TABLE-011 shall also give the largest size in bytes of the attribute's variable-length data: `PATH_MAX` (1024) for a value of type `CStr`, the size of a `kauth_filesec` with `KAUTH_ACL_MAX_ENTRIES` entries (3116) for a value of type `[u8]`, and 0 for any other.
-- [x] **CAT-TABLE-013**: Each entry of the lists in CAT-TABLE-011 shall also give whether volume types may request the attribute, which they may exactly when it is marked as allowed for them (CAT-MARK-005).
+- [x] **CAT-TABLE-013**: Each entry of the lists in CAT-TABLE-011 shall also give whether volume selections may request the attribute, which they may exactly when it is marked as allowed for them (CAT-MARK-005).
 
 ## Attribute markers
 
 - [x] **CAT-MARK-001**: The catalogue shall provide, for each attribute, a public marker type at the path `<section>::<name>` that gives the attribute's request field, bit, value type, and name through items hidden from the public documentation.
 - [x] **CAT-MARK-002**: When a module imports an attribute's marker type, code in that module shall still be able to bind a variable with the same name.
 - [x] **CAT-MARK-004**: The catalogue shall mark as allowed in bulk reads every common, directory, file, and extended attribute except those noted "Not in bulk" in the design's § The table, and no volume attribute.
-- [x] **CAT-MARK-005**: The catalogue shall mark as allowed for volume types every volume attribute, every common attribute except those noted "Not for volumes" in the design's § The table, and no directory, file, or extended attribute.
-- [x] **CAT-MARK-006**: If code requires an attribute to be allowed in bulk reads or allowed for volume types and the attribute is not, then compilation shall fail with a message that names the attribute and the use that is not allowed.
+- [x] **CAT-MARK-005**: The catalogue shall mark as allowed for volume selections every volume attribute, every common attribute except those noted "Not for volumes" in the design's § The table, and no directory, file, or extended attribute.
+- [x] **CAT-MARK-006**: If code requires an attribute to be allowed in bulk reads or allowed for volume selections and the attribute is not, then compilation shall fail with a message that names the attribute and the use that is not allowed.
 - [x] **CAT-MARK-007**: The public documentation of each attribute's marker type shall be the documentation carried by the attribute's row in the table.
 - [x] **CAT-MARK-008**: The attribute trait and the two marker traits for bulk and volume use shall be sealed, so that no crate other than this one can implement any of them for any type.
 
 ## Avoiding a kernel defect
 
-- [x] **CAT-SAFE-001**: The catalogue shall not permit a volume type to request `common::name` (CAT-MARK-005), so that the library never issues the volume request that faults the kernel (design § A kernel bug excludes `name` from volume types).
+- [x] **CAT-SAFE-001**: The catalogue shall not permit a volume selection to request `common::name` (CAT-MARK-005), so that the library never issues the volume request that faults the kernel (design § A kernel bug excludes `name` from volume selections).
 
 ## Deprecation
 

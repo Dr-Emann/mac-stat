@@ -10,7 +10,7 @@ use std::{env, io};
 use crate::catalogue::types::AttributeSet;
 use crate::metadata::check::{Mismatch, ReadKind, check};
 use crate::metadata::layout::requested;
-use crate::{BulkReadable, Declaration, Metadata};
+use crate::{BulkReadable, Metadata, Selection};
 
 const PACK_INVAL_ATTRS: u32 = 0x8;
 const ATTR_CMN_EXTENDED: u32 = 0x20;
@@ -23,7 +23,7 @@ pub(super) struct Entry {
 }
 
 impl Entry {
-    pub(super) fn check<D: Declaration>(&mut self) -> Result<Metadata<'_, D>, Mismatch> {
+    pub(super) fn check<S: Selection>(&mut self) -> Result<Metadata<'_, S>, Mismatch> {
         check(&mut self.bytes, self.read)
     }
 
@@ -36,14 +36,14 @@ impl Entry {
     }
 }
 
-fn request<D: Declaration>() -> libc::attrlist {
+fn request<S: Selection>() -> libc::attrlist {
     let AttributeSet {
         common,
         volume,
         directory,
         file,
         extended,
-    } = requested::<D>();
+    } = requested::<S>();
     libc::attrlist {
         bitmapcount: 5,
         reserved: 0,
@@ -55,9 +55,9 @@ fn request<D: Declaration>() -> libc::attrlist {
     }
 }
 
-pub(super) fn single<D: Declaration>(path: &Path) -> Entry {
+pub(super) fn single<S: Selection>(path: &Path) -> Entry {
     let c_path = CString::new(path.as_os_str().as_bytes()).unwrap();
-    let mut list = request::<D>();
+    let mut list = request::<S>();
     let mut bytes = vec![0; 8192];
     let status = unsafe {
         libc::getattrlist(
@@ -77,9 +77,9 @@ pub(super) fn single<D: Declaration>(path: &Path) -> Entry {
     }
 }
 
-pub(super) fn bulk<D: BulkReadable>(directory: &Path) -> Vec<Entry> {
+pub(super) fn bulk<S: BulkReadable>(directory: &Path) -> Vec<Entry> {
     let directory = File::open(directory).unwrap();
-    let mut list = request::<D>();
+    let mut list = request::<S>();
     let mut entries = Vec::new();
     loop {
         let mut bytes = vec![0_u8; 65536];

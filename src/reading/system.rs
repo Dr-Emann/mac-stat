@@ -10,8 +10,8 @@ use crate::catalogue::constants::{
 };
 use crate::catalogue::types::AttributeSet;
 use crate::metadata::check::{ReadKind, check};
-use crate::metadata::declaration::Declaration;
 use crate::metadata::layout::{requested, requested_in_bulk};
+use crate::metadata::selection::Selection;
 use crate::target::{Links, Target};
 use crate::{BulkReadable, Metadata};
 
@@ -53,20 +53,20 @@ pub(super) fn checked_length(reported: u32, capacity: usize) -> io::Result<usize
 
 /// Checks the bytes of an entry, as [`check`] does, with an error callers can handle.
 // @spec READ-ERR-004
-pub(super) fn metadata_or_error<D: Declaration>(
+pub(super) fn metadata_or_error<S: Selection>(
     bytes: &mut [u8],
     read: ReadKind,
-) -> io::Result<Metadata<'_, D>> {
+) -> io::Result<Metadata<'_, S>> {
     Ok(check(bytes, read)?)
 }
 
-/// Reads the attributes that `D` declares into `memory`, and returns the part the system wrote.
+/// Reads the attributes that `S` selects into `memory`, and returns the part the system wrote.
 // @spec READ-ERR-001, READ-MEM-002
-pub(super) fn read_one<'m, D: Declaration>(
+pub(super) fn read_one<'m, S: Selection>(
     target: Target<'_>,
     memory: &'m mut [MaybeUninit<u8>],
 ) -> io::Result<&'m mut [u8]> {
-    let mut request = request(requested::<D>());
+    let mut request = request(requested::<S>());
     let request = (&raw mut request).cast();
     let buffer = memory.as_mut_ptr();
     let status = match target {
@@ -122,11 +122,11 @@ pub(super) fn read_one<'m, D: Declaration>(
 /// On success, `memory` starts with that many consecutive entries, each beginning with its length
 /// and initialized for that length.
 // @spec READ-ERR-001
-pub(super) fn read_many<D: BulkReadable>(
+pub(super) fn read_many<S: BulkReadable>(
     directory: BorrowedFd<'_>,
     memory: &mut [MaybeUninit<u8>],
 ) -> io::Result<u32> {
-    let mut request = request(requested_in_bulk::<D>());
+    let mut request = request(requested_in_bulk::<S>());
     // SAFETY: the pointers are valid for the call, and `memory` for writes of the length given.
     let count = unsafe {
         getattrlistbulk(

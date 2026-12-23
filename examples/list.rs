@@ -9,9 +9,9 @@ use std::fs::File;
 use std::io;
 
 use mac_stat::types::{AccessMask, ObjectType};
-use mac_stat::{BulkBuffer, metadata};
+use mac_stat::{BulkBuffer, selection};
 
-metadata! {
+selection! {
     struct Entry {
         common { name, object_type, access_mask }
         directory { entry_count }
@@ -23,8 +23,8 @@ fn main() -> io::Result<()> {
     let path = env::args_os().nth(1).unwrap_or_else(|| ".".into());
     let directory = File::open(path)?;
     let mut buffer = BulkBuffer::<Entry>::new();
-    let mut entries = buffer.read_directory(&directory);
-    while let Some(batch) = entries.next_batch()? {
+    let mut batches = mac_stat::read_directory(&directory, &mut buffer);
+    while let Some(batch) = batches.next_batch()? {
         for entry in batch {
             let entry = match entry {
                 Ok(entry) => entry,

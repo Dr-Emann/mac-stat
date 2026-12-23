@@ -21,7 +21,7 @@ error[E0277]: the attribute `full_path` cannot be used in bulk reads
 note: required by a bound in `BulkBuffer`
   --> src/reading/bulk.rs
    |
-   | pub struct BulkBuffer<D: BulkReadable> {
+   | pub struct BulkBuffer<S: BulkReadable> {
    |                          ^^^^^^^^^^^^ required by this bound in `BulkBuffer`
 
 error[E0599]: the associated function or constant `new` exists for struct `BulkBuffer<Bad>`, but its trait bounds were not satisfied

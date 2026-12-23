@@ -7,15 +7,15 @@ error[E0277]: `Entry` does not describe volumes, so it has no `volume` section
 help: the trait `DescribesVolumes` is not implemented for `Entry`
  --> tests/ui/metadata/volume_of_object.rs:4:1
   |
-4 | mac_stat::metadata! { struct Entry { common { file_id } file { data_length } } }
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-note: required by a bound in `mac_stat::Metadata::<'a, D>::volume`
+4 | mac_stat::selection! { struct Entry { common { file_id } file { data_length } } }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `mac_stat::Metadata::<'a, S>::volume`
  --> src/metadata/mod.rs
   |
-  | impl<'a, D: Declaration> Metadata<'a, D> {
+  | impl<'a, S: Selection> Metadata<'a, S> {
 ...
-  |     pub fn volume(self) -> Volume<'a, D>
+  |     pub fn volume(self) -> Volume<'a, S>
   |     where
-  |         D: DescribesVolumes,
-  |            ^^^^^^^^^^^^^^^^ required by this bound in `Metadata::<'a, D>::volume`
-  = note: this error originates in the macro `mac_stat::metadata` (in Nightly builds, run with -Z macro-backtrace for more info)
+  |         S: DescribesVolumes,
+  |            ^^^^^^^^^^^^^^^^ required by this bound in `Metadata::<'a, S>::volume`
+  = note: this error originates in the macro `mac_stat::selection` (in Nightly builds, run with -Z macro-backtrace for more info)

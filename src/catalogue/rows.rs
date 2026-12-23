@@ -20,7 +20,7 @@ pub enum Access {
     Settable,
 }
 
-/// Whether a type that describes volumes can request an attribute.
+/// Whether a selection that describes volumes can request an attribute.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InVolumes {
     /// The attribute can be requested for a volume.
@@ -29,7 +29,7 @@ pub enum InVolumes {
     Forbidden,
 }
 
-/// The facts about an attribute that decide its place in a buffer and which types can request it.
+/// The facts about an attribute that decide its place in a buffer and which selections can request it.
 #[derive(Debug, Clone, Copy)]
 pub struct Row {
     /// The attribute's name.
@@ -44,7 +44,7 @@ pub struct Row {
     pub largest_data: usize,
     /// Whether the attribute can be set.
     pub access: Access,
-    /// Whether a type that describes volumes can request the attribute.
+    /// Whether a selection that describes volumes can request the attribute.
     pub in_volumes: InVolumes,
 }
 

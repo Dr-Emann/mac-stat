@@ -9,9 +9,9 @@ use std::ffi::CStr;
 use std::io;
 
 use mac_stat::types::InterfaceCapabilities;
-use mac_stat::{Buffer, extended, metadata};
+use mac_stat::{MetadataBuffer, extended, selection};
 
-metadata! {
+selection! {
     struct Disk {
         volume {
             name, mount_point, file_system_type_name, size, space_available, capabilities,
@@ -22,8 +22,8 @@ metadata! {
 
 fn main() -> io::Result<()> {
     let path = env::args_os().nth(1).unwrap_or_else(|| ".".into());
-    let mut buffer = Buffer::<Disk>::new();
-    let disk = buffer.read(path)?.volume();
+    let mut buffer = MetadataBuffer::<Disk>::new();
+    let disk = mac_stat::metadata(path, &mut buffer)?.volume();
 
     // Not every volume has every attribute: `/dev` has no name, for example.
     println!("Name:             {}", text(disk.name()));

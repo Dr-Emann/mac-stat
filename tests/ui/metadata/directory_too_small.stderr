@@ -1,49 +1,49 @@
-error[E0080]: evaluation panicked: the declaration's directory-section type has the wrong size for its attributes
+error[E0080]: evaluation panicked: the selection's directory-section type has the wrong size for its attributes
  --> $RUST/core/src/panic.rs
   |
   |           $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
-  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Bad as mac_stat::metadata::check::DeclarationChecked>::OK` failed here
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Bad as mac_stat::metadata::check::SelectionChecked>::OK` failed here
   |
  ::: src/metadata/check.rs
   |
   | /         assert!(
-  | |             size_of::<D::Directory>() == directory_size(declared::<D>()),
-  | |             "the declaration's directory-section type has the wrong size for its attributes",
+  | |             size_of::<S::Directory>() == directory_size(selected::<S>()),
+  | |             "the selection's directory-section type has the wrong size for its attributes",
   | |         );
   | |_________- in this macro invocation
 
 note: erroneous constant encountered
  --> src/metadata/layout.rs
   |
-  |     let () = <D as DeclarationChecked>::OK;
-  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |     let () = <S as SelectionChecked>::OK;
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 note: the above error was encountered while instantiating `fn mac_stat::metadata::layout::requested::<Bad>`
  --> src/reading/system.rs
   |
-  |     let mut request = request(requested::<D>());
+  |     let mut request = request(requested::<S>());
   |                               ^^^^^^^^^^^^^^^^
 
 note: erroneous constant encountered
  --> src/metadata/check.rs
   |
-  |     let () = <D as DeclarationChecked>::OK;
-  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |     let () = <S as SelectionChecked>::OK;
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 note: erroneous constant encountered
  --> src/metadata/check.rs
   |
-  |         Kind::Volumes => return Ok(const { section_size::<D>(Section::Volume) }),
+  |         Kind::Volumes => return Ok(const { section_size::<S>(Section::Volume) }),
   |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 note: erroneous constant encountered
  --> src/metadata/check.rs
   |
-  |     Ok(first + const { section_size::<D>(Section::Extended) })
+  |     Ok(first + const { section_size::<S>(Section::Extended) })
   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 note: erroneous constant encountered
  --> src/metadata/mod.rs
   |
-  |         let at = const { offset::<D, A>() };
+  |         let at = const { offset::<S, A>() };
   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^

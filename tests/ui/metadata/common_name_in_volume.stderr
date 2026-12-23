@@ -1,8 +1,8 @@
 error[E0277]: the attribute `mac_stat::common::name` cannot be read for a volume
  --> tests/ui/metadata/common_name_in_volume.rs:4:1
   |
-4 | mac_stat::metadata! { struct Disk { volume { size } common { name } } }
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `AllowedForVolumes` is not implemented for `mac_stat::common::name`
+4 | mac_stat::selection! { struct Disk { volume { size } common { name } } }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `AllowedForVolumes` is not implemented for `mac_stat::common::name`
   |
   = help: the following other types implement trait `AllowedForVolumes`:
             access_mask
@@ -15,8 +15,8 @@ error[E0277]: the attribute `mac_stat::common::name` cannot be read for a volume
             device_id
           and $N others
 note: required by a bound in `mac_stat::__private::require_volumes`
- --> src/metadata/declaration.rs
+ --> src/metadata/selection.rs
   |
   | pub const fn require_volumes<A: AllowedForVolumes>() {}
   |                                 ^^^^^^^^^^^^^^^^^ required by this bound in `require_volumes`
-  = note: this error originates in the macro `$crate::metadata` which comes from the expansion of the macro `mac_stat::metadata` (in Nightly builds, run with -Z macro-backtrace for more info)
+  = note: this error originates in the macro `$crate::selection` which comes from the expansion of the macro `mac_stat::selection` (in Nightly builds, run with -Z macro-backtrace for more info)

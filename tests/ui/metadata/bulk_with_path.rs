@@ -1,7 +1,7 @@
-//! A type that declares a path cannot be used for bulk reads.
+//! A selection that includes a path cannot be used for bulk reads.
 
 // @spec META-DECL-007
-mac_stat::metadata! { struct Entry { common { name, full_path } } }
+mac_stat::selection! { struct Entry { common { name, full_path } } }
 
 fn bulk<D: mac_stat::BulkReadable>() {}
 

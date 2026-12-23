@@ -4,24 +4,24 @@ error[E0277]: `Entry` cannot be used for bulk reads
 9 |     bulk::<Entry>();
   |            ^^^^^ unsatisfied trait bound
   |
-help: the trait `Declares<mac_stat::common::name>` is not implemented for `Entry`
+help: the trait `Selects<mac_stat::common::name>` is not implemented for `Entry`
  --> tests/ui/metadata/bulk_without_name.rs:4:1
   |
-4 | mac_stat::metadata! { struct Entry { common { file_id } file { data_length } } }
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  = note: a type for bulk reads must declare `name`, describe files and directories, and declare no paths
-help: `Entry` implements trait `Declares<A>`
+4 | mac_stat::selection! { struct Entry { common { file_id } file { data_length } } }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = note: a selection for bulk reads must include `name`, describe files and directories, and include no paths
+help: `Entry` implements trait `Selects<A>`
  --> tests/ui/metadata/bulk_without_name.rs:4:1
   |
-4 | mac_stat::metadata! { struct Entry { common { file_id } file { data_length } } }
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+4 | mac_stat::selection! { struct Entry { common { file_id } file { data_length } } }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   | |
-  | `Declares<file_id>`
-  | `Declares<mac_stat::file::data_length>`
+  | `Selects<file_id>`
+  | `Selects<mac_stat::file::data_length>`
   = note: required for `Entry` to implement `BulkReadable`
 note: required by a bound in `bulk`
  --> tests/ui/metadata/bulk_without_name.rs:6:12
   |
 6 | fn bulk<D: mac_stat::BulkReadable>() {}
   |            ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `bulk`
-  = note: this error originates in the macro `mac_stat::metadata` (in Nightly builds, run with -Z macro-backtrace for more info)
+  = note: this error originates in the macro `mac_stat::selection` (in Nightly builds, run with -Z macro-backtrace for more info)

@@ -18,20 +18,21 @@ const ENTRY_ALIGNMENT: usize = 8;
 
 /// Memory for reading the entries of directories, many at a time.
 ///
-/// `D` is a type declared with [`metadata!`](crate::metadata!).
-/// It must declare [`name`](crate::common::name), and only attributes that are allowed in bulk
+/// `S` is a type declared with [`selection!`](crate::selection!).
+/// It must include [`name`](crate::common::name), and only attributes that are allowed in bulk
 /// reads.
 ///
 /// The memory is on the heap, and one buffer can be used for any number of directories.
+/// Pass it to [`read_directory`].
 ///
 /// # Examples
 ///
 /// ```
 /// use std::fs::File;
 ///
-/// use mac_stat::{BulkBuffer, metadata};
+/// use mac_stat::{BulkBuffer, selection};
 ///
-/// metadata! {
+/// selection! {
 ///     struct Entry {
 ///         common { name }
 ///         file { data_length }
@@ -42,8 +43,8 @@ const ENTRY_ALIGNMENT: usize = 8;
 /// let mut total = 0;
 /// for path in ["src", "tests"] {
 ///     let directory = File::open(path)?;
-///     let mut entries = buffer.read_directory(&directory);
-///     while let Some(batch) = entries.next_batch()? {
+///     let mut batches = mac_stat::read_directory(&directory, &mut buffer);
+///     while let Some(batch) = batches.next_batch()? {
 ///         for entry in batch {
 ///             let entry = entry?;
 ///             total += entry.file().and_then(|file| file.data_length()).unwrap_or(0);
@@ -53,12 +54,12 @@ const ENTRY_ALIGNMENT: usize = 8;
 /// # Ok::<(), std::io::Error>(())
 /// ```
 // @spec READ-BULK-001, READ-MEM-001
-pub struct BulkBuffer<D: BulkReadable> {
+pub struct BulkBuffer<S: BulkReadable> {
     memory: Box<[MaybeUninit<u8>]>,
-    declaration: PhantomData<fn() -> D>,
+    selection: PhantomData<fn() -> S>,
 }
 
-impl<D: BulkReadable> BulkBuffer<D> {
+impl<S: BulkReadable> BulkBuffer<S> {
     /// Creates a buffer of 32 KB, without clearing its memory.
     // @spec READ-BULK-006
     pub fn new() -> Self {
@@ -67,42 +68,25 @@ impl<D: BulkReadable> BulkBuffer<D> {
 
     /// Creates a buffer of a number of bytes, without clearing its memory.
     ///
-    /// If `capacity` is too small for the largest entry `D` can have, the buffer is made large
+    /// If `capacity` is too small for the largest entry `S` can have, the buffer is made large
     /// enough for one.
     // @spec READ-BULK-007
     pub fn with_capacity(capacity: usize) -> Self {
-        let largest_entry = size_of::<D::Largest>().next_multiple_of(ENTRY_ALIGNMENT);
+        let largest_entry = size_of::<S::Largest>().next_multiple_of(ENTRY_ALIGNMENT);
         Self {
             memory: Box::new_uninit_slice(capacity.max(largest_entry)),
-            declaration: PhantomData,
-        }
-    }
-
-    /// Starts reading the entries of an open directory.
-    ///
-    /// Reading starts from the directory's current position, which is its beginning if it has just
-    /// been opened, and moves that position.
-    ///
-    /// The entry for a symbolic link describes the link itself.
-    /// The entry for a mount point describes the directory underneath the mounted volume, unlike a
-    /// read of the same path with a [`Buffer`](crate::Buffer).
-    // @spec READ-BULK-002, READ-BULK-004, READ-BULK-014, READ-API-002
-    pub fn read_directory<'a>(&'a mut self, directory: &'a impl AsFd) -> Entries<'a, D> {
-        Entries {
-            memory: &mut self.memory,
-            directory: directory.as_fd(),
-            declaration: PhantomData,
+            selection: PhantomData,
         }
     }
 }
 
-impl<D: BulkReadable> Default for BulkBuffer<D> {
+impl<S: BulkReadable> Default for BulkBuffer<S> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<D: BulkReadable> Debug for BulkBuffer<D> {
+impl<S: BulkReadable> Debug for BulkBuffer<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("BulkBuffer")
             .field("capacity", &self.memory.len())
@@ -110,17 +94,57 @@ impl<D: BulkReadable> Debug for BulkBuffer<D> {
     }
 }
 
-/// The entries of a directory, read in batches.
+/// Starts reading the entries of an open directory, many with each system call.
 ///
-/// This is created by [`BulkBuffer::read_directory`](crate::BulkBuffer::read_directory).
-/// The entries are in the filesystem's order, and do not include `.` and `..`.
-pub struct Entries<'a, D: BulkReadable> {
-    memory: &'a mut [MaybeUninit<u8>],
-    directory: BorrowedFd<'a>,
-    declaration: PhantomData<fn() -> D>,
+/// Reading starts from the directory's current position, which is its beginning if it has just been
+/// opened, and moves that position.
+///
+/// The entry for a symbolic link describes the link itself.
+/// The entry for a mount point describes the directory underneath the mounted volume, unlike a read
+/// of the same path with [`metadata`](crate::metadata()).
+///
+/// # Examples
+///
+/// ```
+/// use std::fs::File;
+///
+/// use mac_stat::{BulkBuffer, selection};
+///
+/// selection! { struct Entry { common { name } } }
+///
+/// let directory = File::open("src")?;
+/// let mut buffer = BulkBuffer::<Entry>::new();
+/// let mut batches = mac_stat::read_directory(&directory, &mut buffer);
+/// while let Some(batch) = batches.next_batch()? {
+///     for entry in batch {
+///         println!("{:?}", entry?.name());
+///     }
+/// }
+/// # Ok::<(), std::io::Error>(())
+/// ```
+// @spec READ-BULK-002, READ-BULK-004, READ-BULK-014, READ-API-002
+pub fn read_directory<'a, S: BulkReadable>(
+    directory: &'a impl AsFd,
+    buffer: &'a mut BulkBuffer<S>,
+) -> Batches<'a, S> {
+    Batches {
+        memory: &mut buffer.memory,
+        directory: directory.as_fd(),
+        selection: PhantomData,
+    }
 }
 
-impl<D: BulkReadable> Entries<'_, D> {
+/// The entries of a directory, read in batches.
+///
+/// This is created by [`read_directory`](crate::read_directory).
+/// The entries are in the filesystem's order, and do not include `.` and `..`.
+pub struct Batches<'a, S: BulkReadable> {
+    memory: &'a mut [MaybeUninit<u8>],
+    directory: BorrowedFd<'a>,
+    selection: PhantomData<fn() -> S>,
+}
+
+impl<S: BulkReadable> Batches<'_, S> {
     /// Reads as many of the remaining entries as fit in the buffer.
     ///
     /// Returns [`None`] when there are no more.
@@ -132,8 +156,8 @@ impl<D: BulkReadable> Entries<'_, D> {
     /// Returns the system's error if the directory cannot be read.
     /// Calling this again tries again from the same position.
     // @spec READ-BULK-003, READ-BULK-013, READ-BULK-015, READ-MEM-003
-    pub fn next_batch(&mut self) -> io::Result<Option<Batch<'_, D>>> {
-        let remaining = read_many::<D>(self.directory, self.memory)?;
+    pub fn next_batch(&mut self) -> io::Result<Option<Batch<'_, S>>> {
+        let remaining = read_many::<S>(self.directory, self.memory)?;
         if remaining == 0 {
             return Ok(None);
         }
@@ -142,9 +166,9 @@ impl<D: BulkReadable> Entries<'_, D> {
     }
 }
 
-impl<D: BulkReadable> Debug for Entries<'_, D> {
+impl<S: BulkReadable> Debug for Batches<'_, S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Entries")
+        f.debug_struct("Batches")
             .field("directory", &self.directory)
             .finish_non_exhaustive()
     }
@@ -156,13 +180,13 @@ impl<D: BulkReadable> Debug for Entries<'_, D> {
 ///
 /// The entries can be kept until the next batch is requested.
 // @spec READ-BULK-005
-pub struct Batch<'a, D: BulkReadable> {
+pub struct Batch<'a, S: BulkReadable> {
     memory: &'a mut [MaybeUninit<u8>],
     remaining: u32,
-    declaration: PhantomData<fn() -> D>,
+    selection: PhantomData<fn() -> S>,
 }
 
-impl<'a, D: BulkReadable> Batch<'a, D> {
+impl<'a, S: BulkReadable> Batch<'a, S> {
     /// # Safety
     ///
     /// `memory` must start with `remaining` consecutive entries, each beginning with its length in
@@ -173,7 +197,7 @@ impl<'a, D: BulkReadable> Batch<'a, D> {
         Self {
             memory,
             remaining,
-            declaration: PhantomData,
+            selection: PhantomData,
         }
     }
 
@@ -196,8 +220,8 @@ impl<'a, D: BulkReadable> Batch<'a, D> {
     }
 }
 
-impl<'a, D: BulkReadable + 'a> Iterator for Batch<'a, D> {
-    type Item = Result<Metadata<'a, D>, EntryError>;
+impl<'a, S: BulkReadable + 'a> Iterator for Batch<'a, S> {
+    type Item = Result<Metadata<'a, S>, EntryError>;
 
     // @spec READ-BULK-008, READ-BULK-009, READ-BULK-010
     fn next(&mut self) -> Option<Self::Item> {
@@ -209,7 +233,7 @@ impl<'a, D: BulkReadable + 'a> Iterator for Batch<'a, D> {
                 error: io::ErrorKind::InvalidData.into(),
             }));
         };
-        let entry = match metadata_or_error::<D>(bytes, ReadKind::Bulk) {
+        let entry = match metadata_or_error::<S>(bytes, ReadKind::Bulk) {
             Ok(entry) => entry,
             Err(error) => return Some(Err(EntryError { name: None, error })),
         };
@@ -228,9 +252,9 @@ impl<'a, D: BulkReadable + 'a> Iterator for Batch<'a, D> {
     }
 }
 
-impl<'a, D: BulkReadable + 'a> FusedIterator for Batch<'a, D> {}
+impl<'a, S: BulkReadable + 'a> FusedIterator for Batch<'a, S> {}
 
-impl<D: BulkReadable> Debug for Batch<'_, D> {
+impl<S: BulkReadable> Debug for Batch<'_, S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Batch")
             .field("remaining", &self.remaining)
@@ -240,7 +264,7 @@ impl<D: BulkReadable> Debug for Batch<'_, D> {
 
 /// Returns a batch of the entries in `bytes`.
 #[cfg(test)]
-pub(super) fn batch<D: BulkReadable>(bytes: &mut [u8], count: u32) -> Batch<'_, D> {
+pub(super) fn batch<S: BulkReadable>(bytes: &mut [u8], count: u32) -> Batch<'_, S> {
     // SAFETY: a `MaybeUninit<u8>` has the layout of a `u8`, and a batch writes only initialized
     // bytes, so `bytes` stays initialized.
     let memory = unsafe {

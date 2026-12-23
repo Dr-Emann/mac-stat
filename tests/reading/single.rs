@@ -6,11 +6,11 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use mac_stat::types::ObjectType;
-use mac_stat::{Buffer, metadata};
+use mac_stat::{MetadataBuffer, selection};
 
 use crate::empty_directory;
 
-metadata! {
+selection! {
     struct Entry {
         common { name, object_type, file_id, access_control_list, full_path }
         file { data_length }
@@ -18,12 +18,12 @@ metadata! {
     }
 }
 
-metadata! { struct Volume { volume { mount_point, size } } }
+selection! { struct Volume { volume { mount_point, size } } }
 
 // @spec READ-SINGLE-001, READ-SINGLE-002, READ-SINGLE-003, READ-SINGLE-004, READ-SINGLE-006
 // @spec READ-REQ-001
 #[test]
-fn every_method_reads_the_right_object() {
+fn every_function_reads_the_right_object() {
     let root = empty_directory("methods");
     let (target, link) = (root.join("target"), root.join("link"));
     fs::write(&target, "hello").unwrap();
@@ -33,27 +33,39 @@ fn every_method_reads_the_right_object() {
     let directory = File::open(&root).unwrap();
     let file = File::open(&target).unwrap();
 
-    let mut buffer = Buffer::<Entry>::new();
+    let mut buffer = MetadataBuffer::<Entry>::new();
     for (entry, id) in [
-        (buffer.read(&link).unwrap().file_id(), target_id),
-        (buffer.read_symlink(&link).unwrap().file_id(), link_id),
         (
-            buffer.read_at(&directory, "link").unwrap().file_id(),
+            mac_stat::metadata(&link, &mut buffer).unwrap().file_id(),
             target_id,
         ),
         (
-            buffer
-                .read_symlink_at(&directory, "link")
+            mac_stat::symlink_metadata(&link, &mut buffer)
                 .unwrap()
                 .file_id(),
             link_id,
         ),
-        (buffer.read_file(&file).unwrap().file_id(), target_id),
+        (
+            mac_stat::metadata_at(&directory, "link", &mut buffer)
+                .unwrap()
+                .file_id(),
+            target_id,
+        ),
+        (
+            mac_stat::symlink_metadata_at(&directory, "link", &mut buffer)
+                .unwrap()
+                .file_id(),
+            link_id,
+        ),
+        (
+            mac_stat::metadata_fd(&file, &mut buffer).unwrap().file_id(),
+            target_id,
+        ),
     ] {
         assert_eq!(entry, Some(id));
     }
 
-    let entry = buffer.read(&target).unwrap();
+    let entry = mac_stat::metadata(&target, &mut buffer).unwrap();
     assert_eq!(entry.name(), Some(c"target"));
     assert_eq!(entry.file().unwrap().data_length(), Some(5));
     assert_eq!(entry.object_type(), Some(ObjectType::VREG));
@@ -63,14 +75,22 @@ fn every_method_reads_the_right_object() {
 // @spec READ-SINGLE-005
 #[test]
 fn a_volume_is_read_through_any_object_on_it() {
-    let mut buffer = Buffer::<Volume>::new();
-    let volume = buffer.read("/dev/null").unwrap().volume();
+    let mut buffer = MetadataBuffer::<Volume>::new();
+    let volume = mac_stat::metadata("/dev/null", &mut buffer)
+        .unwrap()
+        .volume();
     assert_eq!(volume.mount_point(), Some(c"/dev"));
-    assert!(buffer.read("/").unwrap().volume().size() > Some(0));
+    assert!(
+        mac_stat::metadata("/", &mut buffer)
+            .unwrap()
+            .volume()
+            .size()
+            > Some(0)
+    );
 }
 
 // The path without firmlinks is left out because it is longer, and would not fit the limit.
-metadata! { struct Paths { common { full_path } extended { relative_path } } }
+selection! { struct Paths { common { full_path } extended { relative_path } } }
 
 // @spec READ-SINGLE-007, CAT-TABLE-012, META-LAYOUT-005, META-LAYOUT-006
 #[test]
@@ -85,8 +105,8 @@ fn a_path_of_the_greatest_length_fits() {
         fs::create_dir(&path).unwrap();
     }
     assert_eq!(path.as_os_str().len(), limit);
-    let mut buffer = Buffer::<Paths>::new();
-    let entry = buffer.read(&path).unwrap();
+    let mut buffer = MetadataBuffer::<Paths>::new();
+    let entry = mac_stat::metadata(&path, &mut buffer).unwrap();
     assert_eq!(
         entry.full_path().unwrap().to_bytes(),
         path.as_os_str().as_bytes()
@@ -94,7 +114,7 @@ fn a_path_of_the_greatest_length_fits() {
     assert!(entry.extended().relative_path().is_some());
 }
 
-metadata! { struct AccessControlList { common { access_control_list } } }
+selection! { struct AccessControlList { common { access_control_list } } }
 
 // @spec READ-SINGLE-007, CAT-TABLE-012, META-LAYOUT-005, META-LAYOUT-006
 #[test]
@@ -117,25 +137,25 @@ fn a_long_access_control_list_fits() {
         .unwrap();
     assert!(chmod.wait().unwrap().success());
 
-    let mut buffer = Buffer::<AccessControlList>::new();
-    let entry = buffer.read(&path).unwrap();
+    let mut buffer = MetadataBuffer::<AccessControlList>::new();
+    let entry = mac_stat::metadata(&path, &mut buffer).unwrap();
     assert_eq!(entry.access_control_list().unwrap().len(), 44 + 126 * 24);
 }
 
 // @spec READ-ERR-001, READ-ERR-002, READ-ERR-003
 #[test]
 fn failures_are_reported() {
-    let mut buffer = Buffer::<Entry>::new();
-    let error = buffer.read("/does/not/exist").unwrap_err();
+    let mut buffer = MetadataBuffer::<Entry>::new();
+    let error = mac_stat::metadata("/does/not/exist", &mut buffer).unwrap_err();
     assert_eq!(error.raw_os_error(), Some(libc::ENOENT));
-    let error = buffer.read("with\0nul").unwrap_err();
+    let error = mac_stat::metadata("with\0nul", &mut buffer).unwrap_err();
     assert_eq!(
         (error.kind(), error.raw_os_error()),
         (ErrorKind::InvalidInput, None)
     );
     for length in [1024, 5000] {
-        let error = buffer.read(Path::new(&"/".repeat(length))).unwrap_err();
+        let error = mac_stat::metadata(Path::new(&"/".repeat(length)), &mut buffer).unwrap_err();
         assert_eq!(error.raw_os_error(), Some(libc::ENAMETOOLONG));
     }
-    assert!(buffer.read("/".repeat(1023)).is_ok());
+    assert!(mac_stat::metadata("/".repeat(1023), &mut buffer).is_ok());
 }

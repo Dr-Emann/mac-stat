@@ -112,7 +112,7 @@ impl Changes {
 
     /// Changes an open file or directory, even if it was opened only for reading.
     // @spec WRITE-APPLY-004, WRITE-APPLY-005, WRITE-APPLY-006, WRITE-APPLY-007, WRITE-APPLY-008
-    pub fn apply_file(&self, file: impl AsFd) -> io::Result<()> {
+    pub fn apply_fd(&self, file: impl AsFd) -> io::Result<()> {
         self.apply_to(Target::File(file.as_fd()))
     }
 

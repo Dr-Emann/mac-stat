@@ -4,8 +4,8 @@
 #![deny(unsafe_code)]
 
 pub(crate) mod check;
-pub(crate) mod declaration;
 pub(crate) mod layout;
+pub(crate) mod selection;
 pub(crate) mod views;
 
 #[cfg(test)]
@@ -23,53 +23,53 @@ use crate::catalogue::types::AttributeSet;
 use crate::catalogue::value::Value;
 use crate::types::ObjectType;
 use crate::{Attribute, Section, common};
-use declaration::{Declaration, Declares, DescribesObjects, DescribesVolumes};
-use layout::{declared, offset, section_size};
+use layout::{offset, section_size, selected};
+use selection::{DescribesObjects, DescribesVolumes, Selection, Selects};
 use views::{Directory, Extended, File, Slots, View, Volume};
 
 /// One entry, as the kernel writes it.
 #[derive(FromBytes, KnownLayout, Immutable)]
 #[repr(C)]
-struct Buffer<D: Declaration> {
+struct Buffer<S: Selection> {
     length: Unalign<u32>,
     returned: Unalign<AttributeSet>,
-    common: D::Common,
+    common: S::Common,
     /// The slots of the other sections, then variable-length data.
     variable: [u8],
 }
 
 /// The attributes of a file, directory, or volume, as returned by the system.
 ///
-/// `D` is a type declared with [`metadata!`](crate::metadata!), and there is an accessor for each
-/// attribute it declares.
+/// `S` is a type declared with [`selection!`](crate::selection!), and there is an accessor for each
+/// attribute it includes.
 /// An accessor returns [`None`] if the system did not supply the attribute.
 ///
 /// This borrows the buffer the system wrote, and copying it is cheap.
 // @spec META-GET-006
-pub struct Metadata<'a, D: Declaration> {
-    buffer: &'a Buffer<D>,
+pub struct Metadata<'a, S: Selection> {
+    buffer: &'a Buffer<S>,
     /// Relative to the end of the common section.
     slots_end: usize,
 }
 
-impl<D: Declaration> Clone for Metadata<'_, D> {
+impl<S: Selection> Clone for Metadata<'_, S> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<D: Declaration> Copy for Metadata<'_, D> {}
+impl<S: Selection> Copy for Metadata<'_, S> {}
 
-impl<'a, D: Declaration> Metadata<'a, D> {
+impl<'a, S: Selection> Metadata<'a, S> {
     /// Returns the entry's attributes that apply only to directories.
     ///
     /// Returns [`None`] if the entry is not a directory, or if the system could not tell what it
     /// is.
     // @spec META-VIEW-001, META-VIEW-004, META-VIEW-005
     #[inline]
-    pub fn directory(self) -> Option<Directory<'a, D>>
+    pub fn directory(self) -> Option<Directory<'a, S>>
     where
-        D: DescribesObjects,
+        S: DescribesObjects,
     {
         self.find_directory()
     }
@@ -79,9 +79,9 @@ impl<'a, D: Declaration> Metadata<'a, D> {
     /// Returns [`None`] if the entry is a directory, or if the system could not tell what it is.
     // @spec META-VIEW-002, META-VIEW-004, META-VIEW-005
     #[inline]
-    pub fn file(self) -> Option<File<'a, D>>
+    pub fn file(self) -> Option<File<'a, S>>
     where
-        D: DescribesObjects,
+        S: DescribesObjects,
     {
         self.find_file()
     }
@@ -89,9 +89,9 @@ impl<'a, D: Declaration> Metadata<'a, D> {
     /// Returns the entry's extended attributes.
     // @spec META-VIEW-003, META-VIEW-004, META-VIEW-005
     #[inline]
-    pub fn extended(self) -> Extended<'a, D>
+    pub fn extended(self) -> Extended<'a, S>
     where
-        D: DescribesObjects,
+        S: DescribesObjects,
     {
         self.find_extended()
     }
@@ -99,19 +99,19 @@ impl<'a, D: Declaration> Metadata<'a, D> {
     /// Returns the attributes of the volume.
     // @spec META-VIEW-003, META-VIEW-005
     #[inline]
-    pub fn volume(self) -> Volume<'a, D>
+    pub fn volume(self) -> Volume<'a, S>
     where
-        D: DescribesVolumes,
+        S: DescribesVolumes,
     {
         self.find_volume()
     }
 
     #[inline]
-    fn find_directory(self) -> Option<Directory<'a, D>> {
+    fn find_directory(self) -> Option<Directory<'a, S>> {
         if self.attribute::<common::object_type>()? != ObjectType::VDIR {
             return None;
         }
-        let (slots, _) = D::Directory::ref_from_prefix(&self.buffer.variable).ok()?;
+        let (slots, _) = S::Directory::ref_from_prefix(&self.buffer.variable).ok()?;
         Some(Directory(Slots::new(
             self.buffer.returned.get().directory,
             slots,
@@ -119,29 +119,29 @@ impl<'a, D: Declaration> Metadata<'a, D> {
     }
 
     #[inline]
-    fn find_file(self) -> Option<File<'a, D>> {
+    fn find_file(self) -> Option<File<'a, S>> {
         if self.attribute::<common::object_type>()? == ObjectType::VDIR {
             return None;
         }
-        let (slots, _) = D::File::ref_from_prefix(&self.buffer.variable).ok()?;
+        let (slots, _) = S::File::ref_from_prefix(&self.buffer.variable).ok()?;
         Some(File(Slots::new(self.buffer.returned.get().file, slots)))
     }
 
     #[inline]
-    fn find_extended(self) -> Extended<'a, D> {
+    fn find_extended(self) -> Extended<'a, S> {
         let start = self
             .slots_end
-            .saturating_sub(const { section_size::<D>(Section::Extended) });
+            .saturating_sub(const { section_size::<S>(Section::Extended) });
         Extended(self.view(Section::Extended, start))
     }
 
     #[inline]
-    fn find_volume(self) -> Volume<'a, D> {
+    fn find_volume(self) -> Volume<'a, S> {
         Volume(self.view(Section::Volume, 0))
     }
 
     #[inline]
-    fn view(self, section: Section, start: usize) -> View<'a, D> {
+    fn view(self, section: Section, start: usize) -> View<'a, S> {
         let bytes = self.buffer.variable.get(start..).unwrap_or_default();
         View::new(
             self.buffer.returned.get().section(section),
@@ -157,9 +157,9 @@ impl<'a, D: Declaration> Metadata<'a, D> {
         if buffer.returned.get().common & A::BIT == 0 {
             return None;
         }
-        let at = const { offset::<D, A>() };
+        let at = const { offset::<S, A>() };
         let (stored, _) = FromBytes::read_from_prefix(buffer.common.as_bytes().get(at..)?).ok()?;
-        let slot = at.cast_signed() - size_of::<D::Common>().cast_signed();
+        let slot = at.cast_signed() - size_of::<S::Common>().cast_signed();
         let data = variable_data::<A>(&buffer.variable, slots_end)?;
         A::Value::decode(stored, slot - slots_end.cast_signed(), data)
     }
@@ -177,7 +177,7 @@ fn variable_data<A: Attribute>(bytes: &[u8], slots_end: usize) -> Option<&[u8]> 
 
 /// Returns the error the system met in reading an entry in bulk.
 // @spec META-GET-008
-pub(crate) fn error_code<D: DescribesObjects>(metadata: Metadata<'_, D>) -> Option<u32> {
+pub(crate) fn error_code<S: DescribesObjects>(metadata: Metadata<'_, S>) -> Option<u32> {
     if metadata.buffer.returned.get().common & ATTR_CMN_ERROR == 0 {
         return None;
     }
@@ -186,9 +186,9 @@ pub(crate) fn error_code<D: DescribesObjects>(metadata: Metadata<'_, D>) -> Opti
 }
 
 // @spec META-DEBUG-001, META-DEBUG-002, META-DEBUG-004
-impl<D: Declaration> Debug for Metadata<'_, D> {
+impl<S: Selection> Debug for Metadata<'_, S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut output = f.debug_struct(D::NAME);
+        let mut output = f.debug_struct(S::NAME);
         self.debug_attributes(&mut output);
         let AttributeSet {
             common: _,
@@ -196,7 +196,7 @@ impl<D: Declaration> Debug for Metadata<'_, D> {
             directory,
             file,
             extended,
-        } = declared::<D>();
+        } = selected::<S>();
         if directory != 0 {
             output.field("directory", &self.find_directory());
         }
@@ -214,11 +214,11 @@ impl<D: Declaration> Debug for Metadata<'_, D> {
 }
 
 macro_rules! view {
-    (common $a:lifetime $D:ident) => { Metadata<$a, $D> };
-    (directory $a:lifetime $D:ident) => { Directory<$a, $D> };
-    (file $a:lifetime $D:ident) => { File<$a, $D> };
-    (extended $a:lifetime $D:ident) => { Extended<$a, $D> };
-    (volume $a:lifetime $D:ident) => { Volume<$a, $D> };
+    (common $a:lifetime $S:ident) => { Metadata<$a, $S> };
+    (directory $a:lifetime $S:ident) => { Directory<$a, $S> };
+    (file $a:lifetime $S:ident) => { File<$a, $S> };
+    (extended $a:lifetime $S:ident) => { Extended<$a, $S> };
+    (volume $a:lifetime $S:ident) => { Volume<$a, $S> };
 }
 
 /// Expands to the type an accessor returns for a value type, so that documentation shows the type
@@ -243,13 +243,13 @@ macro_rules! define_accessors {
     })*) => {
         $(
             #[allow(deprecated)]
-            impl<'a, D: Declaration> view!($section 'a D) {
+            impl<'a, S: Selection> view!($section 'a S) {
                 $(
                     $(#[$meta])*
                     #[inline]
                     pub fn $name(self) -> Option<returned!('a $value)>
                     where
-                        D: Declares<crate::$section::$name>,
+                        S: Selects<crate::$section::$name>,
                     {
                         self.attribute::<crate::$section::$name>()
                     }
@@ -257,7 +257,7 @@ macro_rules! define_accessors {
 
                 fn debug_attributes(self, output: &mut fmt::DebugStruct<'_, '_>) {
                     $(
-                        if const { declared::<D>().$section & <crate::$section::$name>::BIT != 0 } {
+                        if const { selected::<S>().$section & <crate::$section::$name>::BIT != 0 } {
                             output.field(
                                 stringify!($name),
                                 &self.attribute::<crate::$section::$name>(),

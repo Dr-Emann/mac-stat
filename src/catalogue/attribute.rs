@@ -31,7 +31,7 @@ pub(crate) mod sealed {
 ///
 /// The trait is sealed: only this library implements it, for the attributes in its catalogue.
 pub trait Attribute: sealed::Sealed {
-    /// The attribute's name, as used in declarations.
+    /// The attribute's name, as used in selections.
     #[doc(hidden)]
     const NAME: &'static str;
     /// The section the attribute belongs to.

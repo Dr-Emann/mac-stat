@@ -8,12 +8,12 @@ It reads values directly from the memory the system wrote, so it costs about the
 
 ## Reading a file
 
-Declare a type that names the attributes you want, and read it into a buffer:
+Declare a selection, a type that names the attributes you want, and read them into a buffer:
 
 ```rust
-use mac_stat::{Buffer, metadata};
+use mac_stat::{MetadataBuffer, selection};
 
-metadata! {
+selection! {
     struct Entry {
         common { name, modified_time }
         file { data_length }
@@ -22,8 +22,8 @@ metadata! {
 }
 
 fn main() -> std::io::Result<()> {
-    let mut buffer = Buffer::<Entry>::new();
-    let entry = buffer.read("Cargo.toml")?;
+    let mut buffer = MetadataBuffer::<Entry>::new();
+    let entry = mac_stat::metadata("Cargo.toml", &mut buffer)?;
     println!("{:?} was modified at {:?}", entry.name(), entry.modified_time());
     if let Some(file) = entry.file() {
         println!("It holds {:?} bytes", file.data_length());
@@ -33,7 +33,7 @@ fn main() -> std::io::Result<()> {
 ```
 
 Every accessor returns an `Option`, because not every filesystem supports every attribute.
-Using an attribute that the type does not declare is a compile error.
+Using an attribute that the selection does not include is a compile error.
 
 ## Reading a directory
 
@@ -42,9 +42,9 @@ A `BulkBuffer` reads many entries with each system call:
 ```rust
 use std::fs::File;
 
-use mac_stat::{BulkBuffer, metadata};
+use mac_stat::{BulkBuffer, selection};
 
-metadata! {
+selection! {
     struct Entry {
         common { name }
         file { data_length }
@@ -54,8 +54,8 @@ metadata! {
 fn main() -> std::io::Result<()> {
     let directory = File::open("src")?;
     let mut buffer = BulkBuffer::<Entry>::new();
-    let mut entries = buffer.read_directory(&directory);
-    while let Some(batch) = entries.next_batch()? {
+    let mut batches = mac_stat::read_directory(&directory, &mut buffer);
+    while let Some(batch) = batches.next_batch()? {
         for entry in batch {
             let entry = entry?;
             println!("{:?}: {:?}", entry.name(), entry.file().and_then(|file| file.data_length()));
@@ -69,20 +69,20 @@ One buffer can read any number of directories, and reading allocates no memory.
 
 ## Reading a volume
 
-A type with a `volume` section describes the volume that contains a path:
+A selection with a `volume` section describes the volume that contains a path:
 
 ```rust
-use mac_stat::{Buffer, metadata};
+use mac_stat::{MetadataBuffer, selection};
 
-metadata! {
+selection! {
     struct Disk {
         volume { name, size, space_available }
     }
 }
 
 fn main() -> std::io::Result<()> {
-    let mut buffer = Buffer::<Disk>::new();
-    let disk = buffer.read("/")?.volume();
+    let mut buffer = MetadataBuffer::<Disk>::new();
+    let disk = mac_stat::metadata("/", &mut buffer)?.volume();
     println!("{:?} has {:?} bytes available", disk.name(), disk.space_available());
     Ok(())
 }

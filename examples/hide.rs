@@ -8,18 +8,18 @@ use std::env;
 use std::io;
 
 use mac_stat::types::FileFlags;
-use mac_stat::{Buffer, Changes, metadata};
+use mac_stat::{Changes, MetadataBuffer, selection};
 
-metadata! {
+selection! {
     struct Entry {
         common { flags }
     }
 }
 
 fn main() -> io::Result<()> {
-    let mut buffer = Buffer::<Entry>::new();
+    let mut buffer = MetadataBuffer::<Entry>::new();
     for path in env::args_os().skip(1) {
-        let Some(flags) = buffer.read(&path)?.flags() else {
+        let Some(flags) = mac_stat::metadata(&path, &mut buffer)?.flags() else {
             eprintln!("{} does not support flags", path.display());
             continue;
         };

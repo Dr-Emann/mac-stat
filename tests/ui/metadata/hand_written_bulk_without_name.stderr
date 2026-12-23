@@ -1,25 +1,25 @@
-error[E0080]: evaluation panicked: a type for bulk reads must declare `name`
+error[E0080]: evaluation panicked: a selection for bulk reads must include `name`
  --> $RUST/core/src/panic.rs
   |
   |           $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
-  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Bad as mac_stat::metadata::check::DeclarationChecked>::OK_IN_BULK` failed here
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Bad as mac_stat::metadata::check::SelectionChecked>::OK_IN_BULK` failed here
   |
  ::: src/metadata/check.rs
   |
   | /         assert!(
-  | |             declared::<D>().common & common::name::BIT != 0,
-  | |             "a type for bulk reads must declare `name`",
+  | |             selected::<S>().common & common::name::BIT != 0,
+  | |             "a selection for bulk reads must include `name`",
   | |         );
   | |_________- in this macro invocation
 
 note: erroneous constant encountered
  --> src/metadata/layout.rs
   |
-  |     let () = <D as DeclarationChecked>::OK_IN_BULK;
-  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |     let () = <S as SelectionChecked>::OK_IN_BULK;
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 note: the above error was encountered while instantiating `fn mac_stat::metadata::layout::requested_in_bulk::<Bad>`
  --> src/reading/system.rs
   |
-  |     let mut request = request(requested_in_bulk::<D>());
+  |     let mut request = request(requested_in_bulk::<S>());
   |                               ^^^^^^^^^^^^^^^^^^^^^^^^
