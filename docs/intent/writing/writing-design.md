@@ -111,7 +111,7 @@ These have no test, so a change that touches them needs a reviewer to check them
 - The format of the values, and the treatment of symbolic links (Apple, `setattrlist(2)` § Description).
   Pinned by `every_attribute_is_set_whatever_the_order` and `every_method_changes_the_right_object` in `tests/writing/main.rs`.
 - What setting an attribute does beyond its value, including to other attributes (`attribute-catalogue` § Effects of setting).
-  Pinned by `attributes_affect_each_other_as_documented` and `every_attribute_is_set_whatever_the_order` in `tests/writing/main.rs`.
+  Pinned by `attributes_affect_each_other_as_documented`, `every_attribute_is_set_whatever_the_order`, and `some_classes_need_data_protection` in `tests/writing/main.rs`.
 
 ## References
 

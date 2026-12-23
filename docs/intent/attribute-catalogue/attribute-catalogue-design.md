@@ -328,6 +328,8 @@ Setting some attributes does something their values do not suggest:
 - `finder_info` and `flags` both record whether an object is hidden, so setting one changes the other.
   When both are set in one call and disagree, `finder_info` decides.
 - `flags` can unlock an object in the same call that changes its other attributes, although changing those alone would fail.
+- `data_protection_class` accepts only some classes on a volume without data protection, whose `mount_flags` lack `MNT_CPROTECT`.
+  The kernel refuses the others with `EINVAL`, along with the rest of the call.
 
 The documentation of each attribute whose setting has such an effect says so.
 `finder_info` and `flags` each describe theirs, because a caller setting one may not read about the other.
@@ -385,6 +387,7 @@ The pairs that stay equal, such as free and available space, are checked only ag
 
 A further test sets `changed_time` and checks that the call succeeds and the changed time does not become the value supplied.
 Another applies `Changes` to check how setting one attribute affects others, and that a locked object can be unlocked.
+A third sets a data protection class that needs a volume with data protection, and checks that the kernel stores or refuses it as the volume's `mount_flags` predict.
 If a macOS release behaves differently, these tests fail and the documentation is corrected.
 
 ## What is checked by review
@@ -454,7 +457,7 @@ That each named flag is a single bit is tested.
 - Setting an earlier `modified_time` moves `created_time`, and `changed_time` can be set (Apple, `setattrlist(2)` § Description).
   Pinned by `attributes_affect_each_other_as_documented` in `tests/writing/main.rs` and `the_kernel_still_ignores_changed_time` in `tests/catalogue/kernel.rs`.
 - The kernel's other effects of setting are as § Effects of setting describes (observed on APFS; Apple does not document them).
-  Pinned by `attributes_affect_each_other_as_documented` and `every_attribute_is_set_whatever_the_order` in `tests/writing/main.rs`, and `the_kernel_still_ignores_changed_time` in `tests/catalogue/kernel.rs`; that a value of `access_mask` with its file type can be set unchanged is pinned by `settable_values_read_from_a_file_can_be_set_as_bytes` there.
+  Pinned by `attributes_affect_each_other_as_documented`, `every_attribute_is_set_whatever_the_order`, and `some_classes_need_data_protection` in `tests/writing/main.rs`, and `the_kernel_still_ignores_changed_time` in `tests/catalogue/kernel.rs`; that a value of `access_mask` with its file type can be set unchanged is pinned by `settable_values_read_from_a_file_can_be_set_as_bytes` there.
 - A volume request combining `ATTR_CMN_NAME` with an owner, group, permission, or flags common attribute faults the kernel against a non-root object (observed on macOS 27.0.1; Darwin 27.0.0, APFS).
   Unpinned: it cannot be tested without panicking the machine, and the reproducer is kept out of the repository.
 

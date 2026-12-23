@@ -3,7 +3,7 @@ use std::io::ErrorKind;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-use mac_stat::types::{AccessMask, FileFlags, Timespec};
+use mac_stat::types::{AccessMask, FileFlags, MountFlags, Timespec};
 use mac_stat::{Buffer, Changes, metadata};
 
 metadata! {
@@ -14,6 +14,12 @@ metadata! {
             group_id, access_mask, flags, owner_uuid, group_uuid, added_time,
             data_protection_class,
         }
+    }
+}
+
+metadata! {
+    struct Disk {
+        volume { mount_flags }
     }
 }
 
@@ -61,6 +67,12 @@ fn modified(path: &Path) -> Option<Timespec> {
         .modified_time()
 }
 
+fn has_data_protection(path: &Path) -> bool {
+    let mut buffer = Buffer::<Disk>::new();
+    let flags = buffer.read(path).unwrap().volume().mount_flags().unwrap();
+    flags.contains(MountFlags::MNT_CPROTECT)
+}
+
 unsafe extern "C" {
     fn mbr_uid_to_uuid(id: libc::uid_t, uuid: *mut u8) -> libc::c_int;
 }
@@ -81,6 +93,8 @@ fn every_attribute_is_set_whatever_the_order() {
     let mut finder_info = [0; 32];
     finder_info[..4].copy_from_slice(b"TEXT");
     let access_mask = AccessMask::S_IRUSR | AccessMask::S_IWUSR;
+    // Without data protection, a file keeps the class it was created with, which is 3.
+    let class = if has_data_protection(&root) { 2 } else { 3 };
     let mut additions: [&dyn Fn(Changes) -> Changes; 14] = [
         &|changes| changes.created_time(time(1_100_000_001)),
         &|changes| changes.modified_time(time(1_100_000_002)),
@@ -95,7 +109,7 @@ fn every_attribute_is_set_whatever_the_order() {
         &|changes| changes.owner_uuid(owner_uuid),
         &|changes| changes.group_uuid(STAFF),
         &|changes| changes.added_time(time(1_100_000_006)),
-        &|changes| changes.data_protection_class(2),
+        &|changes| changes.data_protection_class(class),
     ];
     // Forwards, backwards, and then from the middle outwards.
     for _ in 0..3 {
@@ -121,7 +135,7 @@ fn every_attribute_is_set_whatever_the_order() {
         assert_eq!(entry.owner_uuid(), Some(owner_uuid));
         assert_eq!(entry.group_uuid(), Some(STAFF));
         assert_eq!(entry.added_time(), Some(time(1_100_000_006)));
-        assert_eq!(entry.data_protection_class(), Some(2));
+        assert_eq!(entry.data_protection_class(), Some(class));
 
         fs::remove_file(&path).unwrap();
         additions.reverse();
@@ -218,6 +232,21 @@ fn debug_shows_what_was_added() {
         "Changes { created_time: Timespec { seconds: 1, nanoseconds: 123 }, group_id: 20, \
          flags: FileFlags(UF_HIDDEN) }"
     );
+}
+
+// @spec CAT-SET-006, WRITE-ERR-001
+#[test]
+fn some_classes_need_data_protection() {
+    let path = new_file(&empty_directory("class"), "file");
+    let result = Changes::new().data_protection_class(2).apply(&path);
+    let result = result.map_err(|error| error.raw_os_error());
+    let mut buffer = Buffer::<Settable>::new();
+    let stored = buffer.read(&path).unwrap().data_protection_class();
+    if has_data_protection(&path) {
+        assert_eq!((result, stored), (Ok(()), Some(2)));
+    } else {
+        assert_eq!((result, stored), (Err(Some(libc::EINVAL)), Some(3)));
+    }
 }
 
 /// The documentation of the attributes describes these.
