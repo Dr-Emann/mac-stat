@@ -213,13 +213,17 @@ Conversions between kernel bytes and Rust types go through the `zerocopy` crate,
 The library's value types implement `zerocopy`'s traits publicly, so an incompatible release of `zerocopy` may require one here.
 Hiding the traits would mean a second, private copy of each type.
 
-### Only the newest macOS is supported
+### Attributes come from the newest macOS, and older versions still work
 
-The library is written for and tested on the newest version of macOS.
-Attributes are not marked with the version that introduced them, and nothing checks for it.
+The library offers the attributes the newest version of macOS has, whichever version a program runs on.
+On an older version, a type or a `Changes` works if that version has every attribute it names and everything the library adds to requests.
+Otherwise the kernel rejects the whole request, and the caller gets its error.
 
-The kernel rejects a request only if it includes something the kernel does not know.
-A type or a `Changes` whose attributes an older version has therefore works there too, as long as that version also knows what the library adds to every request.
+The library does not record which version introduced each attribute, so neither the compiler nor the documentation warns about one that is too new.
+One program can run on several versions, so the compiler cannot know which attributes will be there.
+A check when the program runs would only repeat the kernel's own, and would need a history of every attribute kept correct.
+
+Tests run only on the newest version.
 
 ## Relies on
 

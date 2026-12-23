@@ -131,8 +131,9 @@ mac-stat = "0.1"
 
 ## macOS versions
 
-The library is tested only on the newest version of macOS.
-An older version rejects a request that includes an attribute it does not have, so types and changes that use only attributes it does have should work there.
+The library offers the attributes of the newest version of macOS, but does not require that version.
+On an older one, types and changes that use only attributes it has work as usual, and a request that includes any other fails with the system's error.
+Tests run only on the newest version.
 
 ## License
 
