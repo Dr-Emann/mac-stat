@@ -41,11 +41,14 @@ A "single read" is a call to one of the methods of `Buffer`, and a "bulk read" i
 - [x] **READ-ERR-003**: If a path given to a single read is longer than the system's limit, then the read shall return an error with the system error code `ENAMETOOLONG`.
 - [x] **READ-ERR-004**: If the result of a single read fails the layout check (META-CHECK-001, META-CHECK-002, META-CHECK-005), then the read shall return an error of kind `InvalidData`.
 
-## Memory and requests
+## Memory
 
 - [x] **READ-MEM-001**: `Buffer` and `BulkBuffer` shall hold their memory as `MaybeUninit`, and shall not clear it when they are created or reused.
 - [x] **READ-MEM-002**: The library shall treat memory in a `Buffer` or `BulkBuffer` as initialized only where it lies within the length the kernel reported for the result or entry it holds.
 - [x] **READ-MEM-003**: Single reads and bulk reads shall not allocate memory, except to report an error.
+
+## Requests
+
 - [x] **READ-REQ-001**: Single reads and bulk reads shall request the attributes of the declared type (META-LAYOUT-001, META-LAYOUT-002) with `FSOPT_PACK_INVAL_ATTRS` and `FSOPT_ATTR_CMN_EXTENDED`, and single reads also with `FSOPT_REPORT_FULLSIZE`.
 
 ## Public items
