@@ -301,4 +301,4 @@ Only the traits are visible to callers, because they appear in the signatures of
 
 ## References
 
-- `high-level-design` § System Design, § Metadata is a view of the kernel buffer, § The macro is declarative and builds no new names, § Buffer fields are private to the library, § Accessors follow the sections, § Volumes have their own types, § Object type decides which section is present, § The layout rests on documented rules
+- `high-level-design` § System Design, § Metadata is a view of the kernel buffer, § The macro is declarative and builds no new names, § Buffer fields are private to the library, § Accessors follow the sections, § Volumes have their own types, § Object type decides which section is present, § The layout rests on documented rules, § `libc` stays internal

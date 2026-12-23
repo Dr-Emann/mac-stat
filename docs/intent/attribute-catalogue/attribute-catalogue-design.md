@@ -197,8 +197,7 @@ The catalogue defines only the constants `libc` lacks, under the system's name a
 - some of the flag bits below, including all of `ExtendedFlags`;
 - the codes for `ObjectType`.
 
-`libc` is an internal dependency.
-None of its types appear in the public API, and code generated in a caller's crate reaches constants through this library, so callers neither need `libc` nor have to match its version.
+`libc` stays internal to the library (`high-level-design` § `libc` stays internal), so code generated in a caller's crate reaches constants through this library.
 
 ### Structures
 
@@ -386,7 +385,7 @@ Documentation, the constants defined here because `libc` lacks them, and which a
 | Deprecated attributes | Rust's `#[deprecated]` on the row | A note in the documentation only; removing the attribute at once | The compiler warns only the callers affected and names the replacement, and existing code keeps compiling. |
 | Source of order | Row position | A number per attribute; sorting by bit | A number can disagree with the row. Bit order is wrong for volumes. |
 | Source of constants | `libc`, with local definitions only for what it lacks | All defined locally | Less to maintain. Attribute bits from either source are tested against the kernel. |
-| Structured value types | Library types | Types from the `libc` crate | Returning a `libc` type would make its version part of this library's public API. `zerocopy` traits cannot be implemented here for them, and some hide their contents or hold flags as plain integers. |
+| Structured value types | Library types | Types from the `libc` crate | `libc` stays internal (`high-level-design` § `libc` stays internal). `zerocopy` traits cannot be implemented here for them, and some hide their contents or hold flags as plain integers. |
 | Return type of an accessor | Decided by the value type | A kind recorded beside each stored type; a hand-written accessor per variable-length attribute | One fact per row instead of two that must agree, and a new kind of value needs one trait implementation. |
 | Malformed variable-length reference | `None` | An error from the accessor; a panic | An error would put a `Result` in every string accessor for a case only a kernel fault can cause. |
 | Volume's supported attributes | Queried by attribute marker | Public flag types for each request field; leaving the attribute out | The markers already name every attribute, so flag types would be a second public vocabulary for the same things. |
@@ -433,4 +432,4 @@ Documentation, the constants defined here because `libc` lacks them, and which a
 
 ## References
 
-- `high-level-design` § System Design, § Buffer fields are private to the library, § The macro is declarative and builds no new names, § Volumes have their own types, § Unsupported attributes keep their slot
+- `high-level-design` § System Design, § Buffer fields are private to the library, § The macro is declarative and builds no new names, § Volumes have their own types, § Unsupported attributes keep their slot, § `libc` stays internal

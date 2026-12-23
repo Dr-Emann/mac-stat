@@ -213,6 +213,12 @@ Conversions between kernel bytes and Rust types go through the `zerocopy` crate,
 The library's value types implement `zerocopy`'s traits publicly, so an incompatible release of `zerocopy` may require one here.
 Hiding the traits would mean a second, private copy of each type.
 
+### `libc` stays internal
+
+The library uses the `libc` crate for the system's functions and constants, but no component's public API includes a type from it.
+Callers therefore neither need `libc` nor have to match its version.
+Where the system defines a structure that callers see, the library defines its own.
+
 ### Attributes come from the newest macOS, and older versions still work
 
 The library offers the attributes the newest version of macOS has, whichever version a program runs on.

@@ -188,4 +188,4 @@ Every request takes its masks from the declared type and passes these options:
 
 ## References
 
-- `high-level-design` § System Design, § Unsupported attributes keep their slot, § Object type decides which section is present, § The buffer is uninitialized until the kernel fills it, § Extended attributes always use the extended option
+- `high-level-design` § System Design, § Unsupported attributes keep their slot, § Object type decides which section is present, § The buffer is uninitialized until the kernel fills it, § Extended attributes always use the extended option, § `libc` stays internal

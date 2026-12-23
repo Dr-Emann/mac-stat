@@ -115,4 +115,4 @@ The documentation of `Changes` tells callers not to depend on either.
 
 ## References
 
-- `high-level-design` § Setting uses one ordinary type, § zerocopy provides the byte-to-type conversions
+- `high-level-design` § Setting uses one ordinary type, § zerocopy provides the byte-to-type conversions, § `libc` stays internal
