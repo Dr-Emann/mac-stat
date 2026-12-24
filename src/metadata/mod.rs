@@ -17,7 +17,7 @@ use std::fmt::{self, Debug};
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unalign};
 
 use crate::catalogue::constants::ATTR_CMN_ERROR;
-use crate::catalogue::rows::Slot;
+use crate::catalogue::rows::SlotKind;
 use crate::catalogue::table;
 use crate::catalogue::types::AttributeSet;
 use crate::catalogue::value::Value;
@@ -175,9 +175,9 @@ impl<'a, S: Selection> Metadata<'a, S> {
 /// attribute that has no reference, so that reading a plain value costs nothing extra.
 #[inline]
 fn variable_data<A: Attribute>(bytes: &[u8], slots_end: usize) -> Option<&[u8]> {
-    match <A::Value as Value>::SLOT {
-        Slot::Value => Some(&[]),
-        Slot::Reference => bytes.get(slots_end..),
+    match <A::Value as Value>::SLOT_KIND {
+        SlotKind::Value => Some(&[]),
+        SlotKind::Reference => bytes.get(slots_end..),
     }
 }
 

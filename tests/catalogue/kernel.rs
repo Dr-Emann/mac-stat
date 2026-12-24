@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::SystemTime;
 
-use mac_stat::__private::{ATTR_VOL_INFO, Access, Row, Section, Slot, rows};
+use mac_stat::__private::{ATTR_VOL_INFO, Access, Row, Section, SlotKind, rows};
 use mac_stat::types::{ObjectType, Timespec};
 use mac_stat::{Attribute, common};
 use zerocopy::{FromBytes, IntoBytes};
@@ -81,9 +81,9 @@ fn read(path: &Path, section: Section, bits: u32) -> Vec<u8> {
 /// Returns the value of a row whose slot is at `at`, following its reference if it has one.
 fn value<'a>(row: &Row, bytes: &'a [u8], at: usize) -> Option<&'a [u8]> {
     let slot = bytes.get(at..at + row.size)?;
-    match row.slot {
-        Slot::Value => Some(slot),
-        Slot::Reference => {
+    match row.slot_kind {
+        SlotKind::Value => Some(slot),
+        SlotKind::Reference => {
             let offset = i32::from_ne_bytes(slot[..4].try_into().unwrap());
             let length = u32::from_ne_bytes(slot[4..].try_into().unwrap()) as usize;
             let start = at.checked_add_signed(offset as isize)?;
@@ -209,10 +209,10 @@ fn stored_types_have_the_size_of_the_kernels_slots() {
         for path in paths_for(section, &objects) {
             for row in rows(section) {
                 let bytes = read(&path, section, row.bit);
-                let size = match row.slot {
-                    Slot::Value => bytes.len(),
+                let size = match row.slot_kind {
+                    SlotKind::Value => bytes.len(),
                     // The slot's own size cannot be told apart from the data it refers to.
-                    Slot::Reference => continue,
+                    SlotKind::Reference => continue,
                 };
                 assert_eq!(size, row.size, "{} of {}", row.name, path.display());
             }

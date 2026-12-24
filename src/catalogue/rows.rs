@@ -4,7 +4,7 @@ use super::value::Value;
 
 /// What an attribute's slot in the kernel's buffer holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Slot {
+pub enum SlotKind {
     /// The attribute's value.
     Value,
     /// The position of the attribute's value.
@@ -39,7 +39,7 @@ pub struct Row {
     /// The size of the attribute's slot, in bytes.
     pub size: usize,
     /// What the slot holds.
-    pub slot: Slot,
+    pub slot_kind: SlotKind,
     /// The largest size of the data that a reference in the slot leads to, in bytes.
     pub largest_data: usize,
     /// Whether the attribute can be set.
@@ -53,7 +53,7 @@ const fn row<A: Attribute>(access: Access, in_volumes: InVolumes) -> Row {
         name: A::NAME,
         bit: A::BIT,
         size: size_of::<<A::Value as Value>::Stored>(),
-        slot: <A::Value as Value>::SLOT,
+        slot_kind: <A::Value as Value>::SLOT_KIND,
         largest_data: <A::Value as Value>::LARGEST_DATA,
         access,
         in_volumes,

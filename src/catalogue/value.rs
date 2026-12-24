@@ -5,7 +5,7 @@ use std::hash::Hash;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 use super::constants::{LARGEST_ACCESS_CONTROL_LIST, LONGEST_PATH};
-use super::rows::Slot;
+use super::rows::SlotKind;
 
 /// What an attribute holds, which decides both its slot in the kernel's buffer and what its
 /// accessor returns.
@@ -14,7 +14,7 @@ pub trait Value {
     /// The type occupying the attribute's slot.
     type Stored: FromBytes + KnownLayout + Immutable + Copy + Debug + Eq + Hash;
     /// Whether the slot holds the value or a reference to it.
-    const SLOT: Slot;
+    const SLOT_KIND: SlotKind;
     /// The largest size of the data a reference leads to, in bytes, or zero if there is none.
     const LARGEST_DATA: usize;
     /// The type an accessor returns.
@@ -38,7 +38,8 @@ macro_rules! sized_values {
         $(impl $crate::catalogue::value::Value for $value {
             type Stored = $value;
             type Output<'a> = $value;
-            const SLOT: $crate::catalogue::rows::Slot = $crate::catalogue::rows::Slot::Value;
+            const SLOT_KIND: $crate::catalogue::rows::SlotKind =
+                $crate::catalogue::rows::SlotKind::Value;
             const LARGEST_DATA: usize = 0;
 
             #[inline]
@@ -66,7 +67,7 @@ pub struct AttributeReference {
 impl Value for [u8] {
     type Stored = AttributeReference;
     type Output<'a> = &'a [u8];
-    const SLOT: Slot = Slot::Reference;
+    const SLOT_KIND: SlotKind = SlotKind::Reference;
     // An access control list is the only value of this type.
     const LARGEST_DATA: usize = LARGEST_ACCESS_CONTROL_LIST;
 
@@ -84,7 +85,7 @@ impl Value for [u8] {
 impl Value for CStr {
     type Stored = AttributeReference;
     type Output<'a> = &'a CStr;
-    const SLOT: Slot = Slot::Reference;
+    const SLOT_KIND: SlotKind = SlotKind::Reference;
     // Longer than the limit for a name.
     const LARGEST_DATA: usize = LONGEST_PATH;
 

@@ -6,7 +6,7 @@ use zerocopy::{FromBytes, Immutable, IntoBytes};
 use super::layout::offset;
 use super::selection::Selection;
 use super::variable_data;
-use crate::catalogue::rows::{Row, Slot, rows};
+use crate::catalogue::rows::{Row, SlotKind, rows};
 use crate::catalogue::value::Value;
 use crate::{Attribute, Section};
 
@@ -20,9 +20,9 @@ const _: () = {
 const fn holds_only_values(rows: &[Row]) -> bool {
     let mut index = 0;
     while index < rows.len() {
-        match rows[index].slot {
-            Slot::Value => {}
-            Slot::Reference => return false,
+        match rows[index].slot_kind {
+            SlotKind::Value => {}
+            SlotKind::Reference => return false,
         }
         index += 1;
     }
