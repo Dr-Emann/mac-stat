@@ -8,6 +8,8 @@ An "object selection" is one declared with `selection!` that has no `volume` sec
 "Selected attributes" are those in the list a type's `Selection` implementation gives, whether `selection!` or the caller wrote it.
 A selection "describes objects" or "describes volumes" as the kind its `Selection` implementation gives says, whatever other traits it implements.
 "Requested attributes" are the selected attributes plus those the library adds, as META-LAYOUT-001 and META-LAYOUT-002 state.
+A "string attribute" is one whose value type in the catalogue is `CStr`.
+Its "bytes accessor" is the additional accessor that META-GET-011 requires, and "each accessor" includes bytes accessors unless a spec says otherwise.
 "The mismatch error" is the error that building a `Metadata` from an entry's bytes yields when the bytes do not have the expected layout.
 
 ## Declaring a selection
@@ -22,7 +24,7 @@ A selection "describes objects" or "describes volumes" as the kind its `Selectio
 - [x] **META-DECL-008**: If a selection is used for a bulk read and does not include `common::name`, then compilation shall fail with a message that names `name`.
 - [x] **META-DECL-009**: When a `selection!` declaration lists a deprecated attribute, compilation shall produce exactly one deprecation warning for that attribute at the declaration.
 - [x] **META-DECL-010**: `selection!` shall work in a crate that depends on this library and on none of its dependencies.
-- [x] **META-DECL-011**: `Selects<A>` shall be public and implemented for exactly the attributes a selection includes, and `DescribesObjects` and `DescribesVolumes` shall be public and implemented for object selections and volume selections respectively, so that a function generic over a selection with these bounds can call the accessor of `A` on `Metadata<'_, S>` or on the view for `A`'s section.
+- [x] **META-DECL-011**: `Selects<A>` shall be public and implemented for exactly the attributes a selection includes, and `DescribesObjects` and `DescribesVolumes` shall be public and implemented for object selections and volume selections respectively, so that a function generic over a selection with these bounds can call every accessor of `A` on `Metadata<'_, S>` or on the view for `A`'s section.
 
 ## Layout
 
@@ -57,15 +59,19 @@ A selection "describes objects" or "describes volumes" as the kind its `Selectio
 
 ## Reading values
 
-- [x] **META-GET-001**: Each accessor shall return `None` when its attribute is not in the entry's returned set or is one META-CHECK-003 excludes, and otherwise the value in the attribute's slot, decoded as the catalogue defines (CAT-VALUE-001 to CAT-VALUE-006).
-- [x] **META-GET-002**: If a reference in an entry describes bytes that are not wholly after the entry's last slot and within the entry, then the accessor for its attribute shall return `None`.
+- [x] **META-GET-001**: Each accessor except a bytes accessor shall return `None` when its attribute is not in the entry's returned set or is one META-CHECK-003 excludes, and otherwise the value in the attribute's slot, decoded as the catalogue defines (CAT-VALUE-001 to CAT-VALUE-006).
+- [x] **META-GET-002**: If a reference in an entry describes bytes that are not wholly after the entry's last slot and within the entry, then every accessor for its attribute shall return `None`.
 - [x] **META-GET-007**: Where META-GET-002 applies to an entry returned without its object type, the entry's last slot shall be its last common slot.
 - [x] **META-GET-008**: The library shall make available to its reading component the error code the kernel returned for an entry of an object selection.
 - [x] **META-GET-009**: The public signature of each accessor shall name the type it returns without referring to a trait's associated type.
-- [x] **META-GET-003**: If code calls the accessor of an attribute the selection of its `Metadata` or view does not include, then compilation shall fail with a message that names the selection and the attribute.
+- [x] **META-GET-003**: If code calls an accessor of an attribute the selection of its `Metadata` or view does not include, then compilation shall fail with a message that names the selection and the attribute.
 - [x] **META-GET-004**: A string or byte slice returned by an accessor shall remain usable after the `Metadata` or view it was read through is dropped, for as long as the buffer is borrowed.
 - [x] **META-GET-005**: Each accessor shall carry the documentation and any deprecation of its attribute's row in the catalogue.
 - [x] **META-GET-010**: When compiled with optimizations, the accessor of an attribute in the common, directory, or file section whose slot holds the value itself shall have no conditional branch except the test of the attribute's bit in the returned set, and shall call no function.
+- [x] **META-GET-011**: Wherever a string attribute has an accessor named after it, there shall also be a bytes accessor for it, under the name the catalogue gives (CAT-TABLE-014).
+- [x] **META-GET-012**: Each bytes accessor shall return `None` when its attribute is not in the entry's returned set or is one META-CHECK-003 excludes, and otherwise the attribute's slot decoded as a `[u8]` (CAT-VALUE-003 to CAT-VALUE-005).
+- [x] **META-GET-013**: No bytes accessor shall read any of the bytes it returns.
+- [x] **META-GET-014**: The public documentation of each bytes accessor shall state that the bytes include the terminating NUL the system writes, and that the library does not check that it is there.
 - [x] **META-GET-006**: `Metadata` and every view shall be `Copy`, whatever type parameter they have.
 
 ## Section views
@@ -80,7 +86,7 @@ A selection "describes objects" or "describes volumes" as the kind its `Selectio
 
 ## Debug output
 
-- [x] **META-DEBUG-001**: The `Debug` output of a `Metadata` shall show the selection's name, then each selected common attribute as its accessor's name and result, in the catalogue's order.
+- [x] **META-DEBUG-001**: The `Debug` output of a `Metadata` shall show the selection's name, then each selected common attribute as the name and result of the accessor named after it, in the catalogue's order.
 - [x] **META-DEBUG-002**: The `Debug` output of a `Metadata` shall show, after the common attributes, the result of the view method of each section in which the selection has an attribute, and no other section.
-- [x] **META-DEBUG-003**: The `Debug` output of a view shall show the view's name and each attribute the selection has in that section as its accessor's name and result, in the catalogue's order.
+- [x] **META-DEBUG-003**: The `Debug` output of a view shall show the view's name and each attribute the selection has in that section as the name and result of the accessor named after it, in the catalogue's order.
 - [x] **META-DEBUG-004**: The `Debug` output of a `Metadata` shall show the object type only when the selection includes `common::object_type`.

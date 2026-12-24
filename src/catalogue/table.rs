@@ -4,12 +4,14 @@
 /// group of rows per section.
 /// Each row is `name: CONSTANT => {value type} [marks];`, where the marks are `settable`, `bulk`
 /// (allowed in bulk reads), and `volumes` (allowed for volumes).
+/// The row of a string starts with `name / name_bytes:` instead, which also names the accessor for
+/// its bytes.
 /// The braces let a macro tell one value type from another.
 ///
 /// The order of the rows decides where values are read from, and is not always the order of the
 /// constants' bits.
 // @spec CAT-TABLE-001, CAT-TABLE-002, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-006, CAT-TABLE-009
-// @spec CAT-TABLE-010, CAT-DEPR-002
+// @spec CAT-TABLE-010, CAT-TABLE-014, CAT-DEPR-002
 macro_rules! catalogue {
     ($($callback:ident)::+ ! { $($tokens:tt)* }) => { $($callback)::+! { { $($tokens)* }
         common {
@@ -20,7 +22,7 @@ macro_rules! catalogue {
             /// Cannot be requested by a volume type, because a bug in macOS faults the kernel when
             /// a volume request asks for it against an object that is not the volume's root.
             /// Read a volume's own name through [`volume::name`](crate::volume::name).
-            name: ATTR_CMN_NAME => {::core::ffi::CStr} [bulk];
+            name / name_bytes: ATTR_CMN_NAME => {::core::ffi::CStr} [bulk];
             /// The device number of the device the object's volume is mounted on.
             ///
             /// Corresponds to `ATTR_CMN_DEVID`, and to `st_dev` in the result of `stat`.
@@ -194,7 +196,7 @@ macro_rules! catalogue {
             ///
             /// Not available in bulk reads.
             /// Cannot be read for a volume.
-            full_path: ATTR_CMN_FULLPATH => {::core::ffi::CStr} [];
+            full_path / full_path_bytes: ATTR_CMN_FULLPATH => {::core::ffi::CStr} [];
             /// The time the object was created in, or moved into, its directory.
             ///
             /// Corresponds to `ATTR_CMN_ADDEDTIME`.
@@ -282,7 +284,7 @@ macro_rules! catalogue {
             /// For a file with several hard links, this may be the path of any of them.
             ///
             /// Not available in bulk reads.
-            relative_path: ATTR_CMNEXT_RELPATH => {::core::ffi::CStr} [];
+            relative_path / relative_path_bytes: ATTR_CMNEXT_RELPATH => {::core::ffi::CStr} [];
             /// The space that would be freed at once by deleting the object, in bytes.
             ///
             /// Corresponds to `ATTR_CMNEXT_PRIVATESIZE`.
@@ -303,7 +305,8 @@ macro_rules! catalogue {
             /// For a file with several hard links, this may be the path of any of them.
             ///
             /// Not available in bulk reads.
-            no_firmlink_path: ATTR_CMNEXT_NOFIRMLINKPATH => {::core::ffi::CStr} [];
+            no_firmlink_path / no_firmlink_path_bytes: ATTR_CMNEXT_NOFIRMLINKPATH =>
+                {::core::ffi::CStr} [];
             /// The device number of the volume that really contains the object.
             ///
             /// Corresponds to `ATTR_CMNEXT_REALDEVID`.
@@ -405,11 +408,11 @@ macro_rules! catalogue {
             ///
             /// Corresponds to `ATTR_VOL_MOUNTPOINT`, and to `f_mntonname` in the result of
             /// `statfs`.
-            mount_point: ATTR_VOL_MOUNTPOINT => {::core::ffi::CStr} [volumes];
+            mount_point / mount_point_bytes: ATTR_VOL_MOUNTPOINT => {::core::ffi::CStr} [volumes];
             /// The volume's name.
             ///
             /// Corresponds to `ATTR_VOL_NAME`.
-            name: ATTR_VOL_NAME => {::core::ffi::CStr} [volumes];
+            name / name_bytes: ATTR_VOL_NAME => {::core::ffi::CStr} [volumes];
             /// The options the volume was mounted with.
             ///
             /// Corresponds to `ATTR_VOL_MOUNTFLAGS`, and to `f_flags` in the result of `statfs`.
@@ -419,7 +422,8 @@ macro_rules! catalogue {
             ///
             /// Corresponds to `ATTR_VOL_MOUNTEDDEVICE`, and to `f_mntfromname` in the result of
             /// `statfs`.
-            mounted_device: ATTR_VOL_MOUNTEDDEVICE => {::core::ffi::CStr} [volumes];
+            mounted_device / mounted_device_bytes: ATTR_VOL_MOUNTEDDEVICE =>
+                {::core::ffi::CStr} [volumes];
             /// The optional features the volume supports.
             ///
             /// Corresponds to `ATTR_VOL_CAPABILITIES`.
@@ -449,7 +453,8 @@ macro_rules! catalogue {
             ///
             /// Corresponds to `ATTR_VOL_FSTYPENAME`, and to `f_fstypename` in the result of
             /// `statfs`.
-            file_system_type_name: ATTR_VOL_FSTYPENAME => {::core::ffi::CStr} [volumes];
+            file_system_type_name / file_system_type_name_bytes: ATTR_VOL_FSTYPENAME =>
+                {::core::ffi::CStr} [volumes];
             /// A number for the variant of the volume's filesystem.
             ///
             /// Corresponds to `ATTR_VOL_FSSUBTYPE`, and to `f_fssubtype` in the result of

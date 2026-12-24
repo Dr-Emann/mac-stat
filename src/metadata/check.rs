@@ -164,7 +164,7 @@ fn slots_end<S: Selection>(metadata: Metadata<'_, S>) -> Result<usize, Mismatch>
         Kind::Volumes => return Ok(const { section_size::<S>(Section::Volume) }),
         Kind::Objects => {}
     }
-    let Some(object_type) = metadata.attribute::<common::object_type>() else {
+    let Some(object_type) = metadata.attribute::<common::object_type, ObjectType>() else {
         let AttributeSet {
             common: _,
             volume: _,

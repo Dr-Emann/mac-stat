@@ -21,6 +21,7 @@ use crate::catalogue::rows::Slot;
 use crate::catalogue::table;
 use crate::catalogue::types::AttributeSet;
 use crate::catalogue::value::Value;
+use crate::catalogue::value_type;
 use crate::types::ObjectType;
 use crate::{Attribute, Section, common};
 use layout::{offset, section_size, selected};
@@ -108,7 +109,7 @@ impl<'a, S: Selection> Metadata<'a, S> {
 
     #[inline]
     fn find_directory(self) -> Option<Directory<'a, S>> {
-        if self.attribute::<common::object_type>()? != ObjectType::VDIR {
+        if self.attribute::<common::object_type, ObjectType>()? != ObjectType::VDIR {
             return None;
         }
         let (slots, _) = S::Directory::ref_from_prefix(&self.buffer.variable).ok()?;
@@ -120,7 +121,7 @@ impl<'a, S: Selection> Metadata<'a, S> {
 
     #[inline]
     fn find_file(self) -> Option<File<'a, S>> {
-        if self.attribute::<common::object_type>()? == ObjectType::VDIR {
+        if self.attribute::<common::object_type, ObjectType>()? == ObjectType::VDIR {
             return None;
         }
         let (slots, _) = S::File::ref_from_prefix(&self.buffer.variable).ok()?;
@@ -150,9 +151,14 @@ impl<'a, S: Selection> Metadata<'a, S> {
         )
     }
 
-    // @spec META-GET-001, META-GET-002, META-GET-004, META-GET-007, META-GET-010
+    /// Decodes the slot of `A` as a `V`.
+    // @spec META-GET-001, META-GET-002, META-GET-004, META-GET-007, META-GET-010, META-GET-012
     #[inline]
-    fn attribute<A: Attribute>(self) -> Option<<A::Value as Value>::Output<'a>> {
+    fn attribute<A, V>(self) -> Option<V::Output<'a>>
+    where
+        A: Attribute,
+        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+    {
         let Self { buffer, slots_end } = self;
         if buffer.returned.get().common & A::BIT == 0 {
             return None;
@@ -161,7 +167,7 @@ impl<'a, S: Selection> Metadata<'a, S> {
         let (stored, _) = FromBytes::read_from_prefix(buffer.common.as_bytes().get(at..)?).ok()?;
         let slot = at.cast_signed() - size_of::<S::Common>().cast_signed();
         let data = variable_data::<A>(&buffer.variable, slots_end)?;
-        A::Value::decode(stored, slot - slots_end.cast_signed(), data)
+        V::decode(stored, slot - slots_end.cast_signed(), data)
     }
 }
 
@@ -236,10 +242,41 @@ macro_rules! returned {
     };
 }
 
+/// Expands to the accessor for the bytes of a string, or to nothing for any other value.
+// @spec CAT-TABLE-015, META-GET-005, META-GET-011, META-GET-013, META-GET-014
+macro_rules! bytes_accessor {
+    ({$($meta:tt)*} $a:lifetime $S:ident $section:ident $name:ident / $bytes:ident
+        {::core::ffi::CStr}
+    ) => {
+        $($meta)*
+        ///
+        /// Returns the bytes exactly as the system wrote them, including the terminating NUL.
+        /// The library does not check that the NUL is there, or that it is the only one.
+        #[doc = concat!(
+            "This makes it faster than [`", stringify!($name), "`](Self::", stringify!($name),
+            "), which searches the whole string.",
+        )]
+        #[inline]
+        pub fn $bytes(self) -> Option<&$a [u8]>
+        where
+            $S: Selects<crate::$section::$name>,
+        {
+            self.attribute::<crate::$section::$name, [u8]>()
+        }
+    };
+    ({$($meta:tt)*} $a:lifetime $S:ident $section:ident $name:ident {::core::ffi::CStr}) => {
+        compile_error!(concat!("`", stringify!($name), "` needs a name for its bytes accessor"));
+    };
+    ({$($meta:tt)*} $a:lifetime $S:ident $section:ident $name:ident $value:tt) => {};
+}
+
 // @spec META-GET-003, META-GET-005, META-DEBUG-003
 macro_rules! define_accessors {
     ({} $($section:ident {
-        $($(#[$meta:meta])* $name:ident: $constant:ident => $value:tt [$($mark:ident)*];)*
+        $(
+            $(#[$meta:meta])*
+            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*];
+        )*
     })*) => {
         $(
             #[allow(deprecated)]
@@ -251,8 +288,10 @@ macro_rules! define_accessors {
                     where
                         S: Selects<crate::$section::$name>,
                     {
-                        self.attribute::<crate::$section::$name>()
+                        self.attribute::<crate::$section::$name, value_type!($value)>()
                     }
+
+                    bytes_accessor!({$(#[$meta])*} 'a S $section $name $(/ $bytes)? $value);
                 )*
 
                 fn debug_attributes(self, output: &mut fmt::DebugStruct<'_, '_>) {
@@ -260,7 +299,7 @@ macro_rules! define_accessors {
                         if const { selected::<S>().$section & <crate::$section::$name>::BIT != 0 } {
                             output.field(
                                 stringify!($name),
-                                &self.attribute::<crate::$section::$name>(),
+                                &self.attribute::<crate::$section::$name, value_type!($value)>(),
                             );
                         }
                     )*

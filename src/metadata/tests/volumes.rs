@@ -26,7 +26,7 @@ fn statfs(path: &str) -> libc::statfs {
     unsafe { stat.assume_init() }
 }
 
-// @spec META-LAYOUT-002, META-VIEW-003
+// @spec META-LAYOUT-002, META-VIEW-003, META-GET-011, META-GET-012
 #[test]
 fn values_match_statfs() {
     for path in ["/", "/dev", "/System/Volumes/Data"] {
@@ -52,6 +52,22 @@ fn values_match_statfs() {
             volume.file_system_type_name(),
             Some(string(&stat.f_fstypename).as_c_str())
         );
+        assert_eq!(
+            volume.mount_point_bytes(),
+            Some(string(&stat.f_mntonname).as_bytes_with_nul())
+        );
+        assert_eq!(
+            volume.mounted_device_bytes(),
+            Some(string(&stat.f_mntfromname).as_bytes_with_nul())
+        );
+        assert_eq!(
+            volume.file_system_type_name_bytes(),
+            Some(string(&stat.f_fstypename).as_bytes_with_nul())
+        );
+        assert_eq!(
+            volume.name_bytes(),
+            volume.name().map(CStr::to_bytes_with_nul)
+        );
         assert_eq!(volume.owner(), Some(stat.f_owner));
         assert_eq!(
             entry.file_system_id().unwrap().parts[0],
@@ -60,9 +76,10 @@ fn values_match_statfs() {
     }
 }
 
-// @spec META-GET-001
+// @spec META-GET-001, META-GET-012
 #[test]
 fn a_volume_without_a_name_can_be_read() {
     let mut entry = single::<VolumeName>(Path::new("/dev"));
-    assert_eq!(entry.check::<VolumeName>().unwrap().volume().name(), None);
+    let volume = entry.check::<VolumeName>().unwrap().volume();
+    assert_eq!((volume.name(), volume.name_bytes()), (None, None));
 }

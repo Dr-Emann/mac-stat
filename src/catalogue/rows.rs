@@ -83,7 +83,10 @@ macro_rules! in_volumes {
 
 macro_rules! define_rows {
     ({} $($section:ident {
-        $($(#[$meta:meta])* $name:ident: $constant:ident => $value:tt [$($mark:ident)*];)*
+        $(
+            $(#[$meta:meta])*
+            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*];
+        )*
     })*) => {
         /// Returns the attributes of a section in the order the kernel packs them.
         // @spec CAT-TABLE-011, CAT-TABLE-012, CAT-TABLE-013

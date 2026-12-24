@@ -100,7 +100,7 @@ fn missing_finder_information_hides_later_values_only_in_single_reads() {
     assert!(entry.extended().clone_id().is_some());
 }
 
-// @spec META-GET-002, META-GET-007
+// @spec META-GET-002, META-GET-007, META-GET-012
 #[test]
 fn references_to_slots_or_past_the_end_are_not_followed() {
     let end = file("references").bytes.len();
@@ -110,7 +110,9 @@ fn references_to_slots_or_past_the_end_are_not_followed() {
         entry.bytes[SLOTS_END - 4] = 0;
         entry.set_word(NAME, (target as i32 - NAME as i32) as u32);
         entry.set_word(NAME + 4, 1);
-        assert_eq!(entry.check::<Listed>().unwrap().name(), None, "{target}");
+        let entry = entry.check::<Listed>().unwrap();
+        assert_eq!(entry.name(), None, "{target}");
+        assert_eq!(entry.name_bytes(), None, "{target}");
     }
 
     let mut entry = file("references");
@@ -118,7 +120,26 @@ fn references_to_slots_or_past_the_end_are_not_followed() {
     entry.set_word(NAME, 8);
     entry.bytes[NAME + 8] = 0;
     entry.set_word(NAME + 4, 1);
-    assert_eq!(entry.check::<Listed>().unwrap().name(), None);
+    let entry = entry.check::<Listed>().unwrap();
+    assert_eq!((entry.name(), entry.name_bytes()), (None, None));
+}
+
+// @spec META-GET-001, META-GET-012
+#[test]
+fn bytes_of_a_malformed_string_are_returned_as_they_are() {
+    let cases = [
+        (0, &b""[..]),
+        (4, &b"file"[..]),
+        (9, &b"file.txt\0"[..]),
+        (10, &b"file.txt\0\0"[..]),
+    ];
+    for (length, bytes) in cases {
+        let mut entry = file("malformed");
+        entry.set_word(NAME + 4, length);
+        let entry = entry.check::<Listed>().unwrap();
+        assert_eq!(entry.name_bytes(), Some(bytes));
+        assert_eq!(entry.name().is_some(), length == 9, "{length}");
+    }
 }
 
 // @spec META-CHECK-006

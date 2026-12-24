@@ -30,5 +30,40 @@ note: required by a bound in `mac_stat::Metadata::<'a, S>::name`
   |
  ::: src/catalogue/table.rs
   |
-  |             name: ATTR_CMN_NAME => {::core::ffi::CStr} [bulk];
+  |             name / name_bytes: ATTR_CMN_NAME => {::core::ffi::CStr} [bulk];
+  = note: this error originates in the macro `mac_stat::selection` which comes from the expansion of the macro `table::catalogue` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Entry` does not select the attribute `mac_stat::common::name`
+ --> tests/ui/metadata/unselected.rs:8:11
+  |
+8 |     entry.name_bytes();
+  |           ^^^^^^^^^^ unsatisfied trait bound
+  |
+help: the trait `Selects<mac_stat::common::name>` is not implemented for `Entry`
+ --> tests/ui/metadata/unselected.rs:4:1
+  |
+4 | mac_stat::selection! { struct Entry { common { file_id } file { data_length } } }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: `Entry` implements trait `Selects<A>`
+ --> tests/ui/metadata/unselected.rs:4:1
+  |
+4 | mac_stat::selection! { struct Entry { common { file_id } file { data_length } } }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  | |
+  | `Selects<file_id>`
+  | `Selects<mac_stat::file::data_length>`
+note: required by a bound in `mac_stat::Metadata::<'a, S>::name_bytes`
+ --> src/metadata/mod.rs
+  |
+  |             $S: Selects<crate::$section::$name>,
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Metadata::<'a, S>::name_bytes`
+...
+  |             impl<'a, S: Selection> view!($section 'a S) {
+...
+  | table::catalogue!(define_accessors! {});
+  | --------------------------------------- in this macro invocation
+  |
+ ::: src/catalogue/table.rs
+  |
+  |             name / name_bytes: ATTR_CMN_NAME => {::core::ffi::CStr} [bulk];
   = note: this error originates in the macro `mac_stat::selection` which comes from the expansion of the macro `table::catalogue` (in Nightly builds, run with -Z macro-backtrace for more info)

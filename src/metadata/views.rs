@@ -56,7 +56,11 @@ impl<'a, S: Selection, T: IntoBytes + Immutable> Slots<'a, S, T> {
 
     // @spec META-GET-001, META-GET-010
     #[inline]
-    fn attribute<A: Attribute>(self) -> Option<<A::Value as Value>::Output<'a>> {
+    fn attribute<A, V>(self) -> Option<V::Output<'a>>
+    where
+        A: Attribute,
+        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+    {
         let Self {
             returned,
             slots,
@@ -67,7 +71,7 @@ impl<'a, S: Selection, T: IntoBytes + Immutable> Slots<'a, S, T> {
         }
         let at = const { offset::<S, A>() };
         let (stored, _) = FromBytes::read_from_prefix(slots.as_bytes().get(at..)?).ok()?;
-        A::Value::decode(stored, 0, &[])
+        V::decode(stored, 0, &[])
     }
 }
 
@@ -98,9 +102,13 @@ impl<'a, S: Selection> View<'a, S> {
         }
     }
 
-    // @spec META-GET-001, META-GET-002, META-GET-004
+    // @spec META-GET-001, META-GET-002, META-GET-004, META-GET-012
     #[inline]
-    fn attribute<A: Attribute>(self) -> Option<<A::Value as Value>::Output<'a>> {
+    fn attribute<A, V>(self) -> Option<V::Output<'a>>
+    where
+        A: Attribute,
+        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+    {
         let Self {
             returned,
             bytes,
@@ -113,7 +121,7 @@ impl<'a, S: Selection> View<'a, S> {
         let at = const { offset::<S, A>() };
         let (stored, _) = FromBytes::read_from_prefix(bytes.get(at..)?).ok()?;
         let slot = at.cast_signed() - slots_end.cast_signed();
-        A::Value::decode(stored, slot, variable_data::<A>(bytes, slots_end)?)
+        V::decode(stored, slot, variable_data::<A>(bytes, slots_end)?)
     }
 }
 
@@ -136,10 +144,12 @@ macro_rules! views {
 
             impl<'a, S: Selection> $name<'a, S> {
                 #[inline]
-                pub(super) fn attribute<A: Attribute>(
-                    self,
-                ) -> Option<<A::Value as Value>::Output<'a>> {
-                    self.0.attribute::<A>()
+                pub(super) fn attribute<A, V>(self) -> Option<V::Output<'a>>
+                where
+                    A: Attribute,
+                    V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+                {
+                    self.0.attribute::<A, V>()
                 }
             }
 

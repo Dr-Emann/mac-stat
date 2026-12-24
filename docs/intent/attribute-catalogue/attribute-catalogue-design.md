@@ -23,6 +23,7 @@ It does not know how a buffer is laid out as a whole, make system calls, or defi
 | Constant | The system's `ATTR_*` constant, giving the bit within that field |
 | Position | Where the kernel places the attribute within its section |
 | Value type | What the attribute holds; decides both what occupies its slot and what its accessor returns |
+| Bytes accessor | Strings only; the name of the accessor that returns the string's bytes, which is the attribute's name followed by `_bytes` |
 | Access | Read-only, or readable and settable |
 | Availability | Whether bulk reads and volume selections may request it |
 | Documentation | What the attribute means, as Rust doc comments on its row |
@@ -280,8 +281,13 @@ The value type decides, so an accessor needs no case for any particular attribut
 A trait implemented by every value type names its stored type and its returned type, and converts one to the other given the slot's position and the entry's variable-length data.
 It is the only code that follows an `AttributeReference`.
 
-A reference that starts or ends outside the entry's variable-length data, even one with no length, or a string that is not terminated by its only NUL, yields `None`.
-The conversion checks this on every access, so a corrupt reference cannot cause a read outside the entry.
+The slot of a string can also be decoded as a `[u8]`, because both value types have the same stored type.
+That gives every byte the reference describes, including the terminating NUL, without looking at any of them.
+It is what a string's bytes accessor returns, as `Option<&[u8]>`.
+
+A reference that starts or ends outside the entry's variable-length data, even one with no length, yields `None`.
+Decoding as a `CStr` also yields `None` if the string is not terminated by its only NUL, which takes a search of the whole string.
+The conversion makes these checks on every access, so a corrupt reference cannot cause a read outside the entry.
 
 Strings are `CStr` rather than `str` because the kernel does not guarantee that every filesystem supplies valid UTF-8, and checking costs time the caller may not want to spend.
 `access_control_list` is the kernel's `kauth_filesec` structure as unparsed bytes.
@@ -402,6 +408,7 @@ These have no test, so a change that touches them needs a reviewer to check them
 - deprecation, while no attribute is deprecated (CAT-DEPR-001, CAT-DEPR-002, CAT-DEPR-003).
 
 That each named flag is a single bit is tested.
+The compiler enforces that every string's row names a bytes accessor (CAT-TABLE-015).
 
 ## Decisions & Alternatives
 
@@ -417,6 +424,7 @@ That each named flag is a single bit is tested.
 | Malformed variable-length reference | `None` | An error from the accessor; a panic | An error would put a `Result` in every string accessor for a case only a kernel fault can cause. |
 | Volume's supported attributes | Queried by attribute marker | Public flag types for each request field; leaving the attribute out | The markers already name every attribute, so flag types would be a second public vocabulary for the same things. |
 | Converting `Timespec` to `SystemTime` | `From`, keeping the seconds at the limit if they would pass it | `TryFrom`; `From` that panics; rejecting `nanoseconds` outside 0 to 999,999,999 | Every time the kernel returns converts exactly, so an error would be a case that every caller handles and none meets. A panic could be caused by a corrupt filesystem. The kernel accepts any `nanoseconds`, so rejecting some would disagree with it. |
+| Name of a bytes accessor | Written on the row | Built from the attribute's name; a separate list of strings | A declarative macro cannot join identifiers (`high-level-design` § The macro is declarative and builds no new names). With the name on the row, the library can refuse to compile a string that has none. |
 | Times returned by accessors | `Timespec` | `SystemTime` | An accessor returns what the kernel wrote with no conversion, and a caller who wants a `SystemTime` asks for one. |
 | Object type | Wrapped integer with constants | Enum | An unknown value would make an enum conversion fail or be undefined. |
 | Flag words | `bitflags` types that keep unknown bits, using system names | Plain integers; dropping unknown bits; names without prefixes | Callers get named, type-checked flags with no loss of what the kernel returned. Unprefixed names would collide. The types implement the crate's traits publicly, so an incompatible release of `bitflags` may require one here. |

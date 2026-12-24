@@ -14,7 +14,7 @@ use crate::{DescribesObjects, Metadata, Selects, file, selection};
 
 selection! {
     struct Entry {
-        extended { no_firmlink_path, link_id }
+        extended { no_firmlink_path, link_id, relative_path }
         file { data_length, link_count }
         common {
             full_path, file_id, access_mask, group_id, owner_id, modified_time, object_type,
@@ -25,7 +25,7 @@ selection! {
 }
 
 // @spec META-DECL-001, META-DECL-002, META-LAYOUT-001, META-GET-001, META-VIEW-001, META-VIEW-002
-// @spec META-VIEW-003
+// @spec META-VIEW-003, META-GET-011, META-GET-012
 #[test]
 fn values_match_stat() {
     let root = directory("stat");
@@ -44,6 +44,8 @@ fn values_match_stat() {
         let name = CString::new(path.file_name().unwrap().as_bytes()).unwrap();
         assert_eq!(entry.name(), Some(name.as_c_str()));
         assert_eq!(entry.full_path(), Some(c_path.as_c_str()));
+        assert_eq!(entry.name_bytes(), Some(name.as_bytes_with_nul()));
+        assert_eq!(entry.full_path_bytes(), Some(c_path.as_bytes_with_nul()));
         assert_eq!(entry.object_type(), Some(object_type));
         assert_eq!(entry.device_id(), Some(stat.dev() as i32));
         assert_eq!(entry.file_id(), Some(stat.ino()));
@@ -51,7 +53,17 @@ fn values_match_stat() {
         assert_eq!(entry.group_id(), Some(stat.gid()));
         assert_eq!(entry.access_mask().unwrap().bits(), stat.mode());
         assert_eq!(entry.modified_time().unwrap().seconds, stat.mtime());
-        assert!(entry.extended().no_firmlink_path().is_some());
+        let extended = entry.extended();
+        assert!(extended.no_firmlink_path().is_some());
+        assert_eq!(
+            extended.no_firmlink_path_bytes(),
+            extended.no_firmlink_path().map(CStr::to_bytes_with_nul)
+        );
+        assert!(extended.relative_path().is_some());
+        assert_eq!(
+            extended.relative_path_bytes(),
+            extended.relative_path().map(CStr::to_bytes_with_nul)
+        );
 
         assert_eq!(entry.directory().is_some(), stat.is_dir());
         assert_eq!(entry.file().is_some(), !stat.is_dir());
