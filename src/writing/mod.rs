@@ -193,7 +193,10 @@ macro_rules! debug_field {
 // @spec WRITE-COLLECT-001, WRITE-COLLECT-004, WRITE-COLLECT-006, WRITE-API-002
 macro_rules! define_setters {
     ({} common {
-        $($(#[$meta:meta])* $name:ident: $constant:ident => $value:tt [$($mark:ident)*];)*
+        $(
+            $(#[$meta:meta])*
+            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*];
+        )*
     } $($other:ident $rows:tt)*) => {
         #[allow(deprecated)]
         impl Changes {

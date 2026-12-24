@@ -194,7 +194,8 @@ Tests compare the layout with the running kernel instead.
 
 ### Accessors
 
-Every attribute has one accessor, named after it, generated from the catalogue.
+Every attribute has an accessor named after it, generated from the catalogue.
+Every string attribute has a second one for its bytes, covered under *Strings and byte slices*.
 Common attributes are methods of `Metadata`; the rest are methods of the view for their section.
 
 An accessor:
@@ -202,6 +203,8 @@ An accessor:
 - compiles only if the selection includes the attribute, and otherwise the message is "`Entry` does not select the attribute `flags`";
 - returns `None` if the attribute's bit is not in the returned set;
 - otherwise reads the slot at a constant offset and converts it as the catalogue defines.
+
+Both accessors of a string follow these rules, and selecting the attribute provides both.
 
 The signature of an accessor names the type it returns, such as `Option<&'a CStr>` or `Option<u64>`, so that documentation and editors show it.
 Accessors take `self` by value and carry the documentation and any deprecation of the attribute's row.
@@ -225,6 +228,21 @@ The values themselves are at the end of the entry, after all the slots:
 
 Before following a reference, an accessor checks that the bytes it describes lie after the last slot and within the entry.
 A reference that fails the check gives `None`, so a corrupt one can never return the contents of a slot.
+
+A string has two accessors, named in the catalogue:
+
+```rust
+let name: Option<&CStr> = entry.name();
+let bytes: Option<&[u8]> = entry.name_bytes();   // b"notes.txt\0"
+```
+
+`name` searches the string for NULs, because a `CStr` promises that its only NUL is the last byte.
+`name_bytes` makes no search, so its cost does not depend on the string's length.
+It returns exactly the bytes the reference describes, which for a string the kernel wrote correctly include the terminating NUL.
+
+The bytes accessor does not check for that NUL.
+If the string is malformed, `name` returns `None` and `name_bytes` returns the bytes as they are.
+Its documentation says that the terminating NUL is included and that it is not checked, because a caller who passes the pointer to a C function relies on it.
 
 ### Section views
 
@@ -273,6 +291,7 @@ Entry {
 ```
 
 An attribute that was not returned shows as `None`.
+A string appears once, as the result of the accessor named after it.
 A section appears only if the selection has an attribute in it.
 Each view has the same output on its own.
 
@@ -299,6 +318,7 @@ These have no test, so a change that touches them needs a reviewer to check them
 - that a deprecated attribute gives one warning, while the catalogue has none (META-DECL-009);
 - that no public item builds a `Metadata` from a caller's bytes (META-CHECK-010);
 - that the accessor of a fixed-size common, directory, or file attribute compiles to a bit test and a load (META-GET-010);
+- that a bytes accessor reads none of the bytes it returns, and that its documentation describes the NUL (META-GET-013, META-GET-014);
 - that `selection!` works in a crate without this library's dependencies, which would take a separate crate to test (META-DECL-010).
 
 To see the compiled code of an accessor, call it from a function in a library crate that depends on this one, such as these for a selection `Entry` that includes `file_id` and `data_length`:
@@ -342,6 +362,8 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 | Tests that check bytes of their own | Inside the library's source | In `tests`, reaching the check through a hidden public item, a Cargo feature, or an `unsafe` function | A hidden item or a feature would let any crate build a `Metadata` from bytes the kernel never wrote. Marking the check `unsafe` would claim a risk of undefined behaviour that it does not have. |
 | Object type in `Debug` and accessors | Only if selected | Always, since it is always requested | A selection shows and offers what its author listed. `file()` and `directory()` answer the common question without it. |
 | Slots of the directory and file views | A reference to a type of the section's size, given by the selection | The bytes from the section's start, as in the other views; those bytes cut to the section's size; a type for the other views too | With a slice, each accessor compares lengths, and cutting it to size avoids that only where the accessor is inlined beside the call that makes the view. File sizes are among the attributes read most in bulk, so they are worth two more types on the selection. An entry the kernel could not read may have no extended slots although `extended()` always gives a view, and a volume is seldom read more than once. |
+| Reading a string without searching it | A second accessor, such as `name_bytes` | A generic method, as in `entry.bytes::<common::name>()`; a string type that converts to a `CStr` on request | Documentation and editors list the accessor beside the one for the `CStr`, and needs no bounds to reject other attributes. A string type would give every caller who wants a `CStr` a second failure to handle. |
+| Contents of a string's bytes | Everything the reference describes, unchecked | Without the terminating NUL; `None` if the last byte is not a NUL | The caller gets what the kernel wrote and can pass it to a C function without a copy. Removing the NUL is easy for the caller, but it cannot be put back. |
 | Place of the views | A `views` module | The top level | Callers receive them from the methods of `Metadata`, so they are in a module (`high-level-design` § The top level lists what callers start from). |
 
 ## Relies on
@@ -354,7 +376,7 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
   Pinned by the compile-failure tests in `tests/ui/metadata`.
 - The set of attributes selected, requested, and returned is held in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).
   Pinned by `values_match_stat` in `src/metadata/tests/objects.rs`.
-- Accessors and `Debug` are generated from the table, with each row's documentation and deprecation (`attribute-catalogue` § Table macro, CAT-TABLE-006, CAT-TABLE-010, CAT-DEPR-002).
+- Accessors and `Debug` are generated from the table, with each row's documentation and deprecation (`attribute-catalogue` § Table macro, § Facts recorded for each attribute, CAT-TABLE-006, CAT-TABLE-010, CAT-TABLE-014, CAT-DEPR-002).
   Pinned by `debug_shows_what_is_selected` in `src/metadata/tests/objects.rs`, for order; documentation and deprecation are unpinned.
 - Every request for a volume includes the bit macOS requires, and an object is a directory when its type has the catalogue's code for one (`attribute-catalogue` § Volume, § Structures, CAT-TABLE-005, CAT-TYPE-004).
   Pinned by `values_match_statfs` in `src/metadata/tests/volumes.rs` and `values_match_stat` in `src/metadata/tests/objects.rs`.

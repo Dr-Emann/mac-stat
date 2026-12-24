@@ -18,6 +18,8 @@ Design: `attribute-catalogue-design.md`.
 - [x] **CAT-TABLE-011**: The catalogue shall provide, for each section, a list usable in constant evaluation that gives, for every attribute of the section in table order, its name, its bit, the size of its stored type, whether its slot holds a value or a reference to variable-length data, and whether it can be set, which it can exactly when the design's § The table notes it as "Settable".
 - [x] **CAT-TABLE-012**: Each entry of the lists in CAT-TABLE-011 shall also give the largest size in bytes of the attribute's variable-length data: `PATH_MAX` (1024) for a value of type `CStr`, the size of a `kauth_filesec` with `KAUTH_ACL_MAX_ENTRIES` entries (3116) for a value of type `[u8]`, and 0 for any other.
 - [x] **CAT-TABLE-013**: Each entry of the lists in CAT-TABLE-011 shall also give whether volume selections may request the attribute, which they may exactly when it is marked as allowed for them (CAT-MARK-005).
+- [x] **CAT-TABLE-014**: Each row of the table whose value type is `CStr`, and no other row, shall give the name of the attribute's bytes accessor, which is the attribute's name followed by `_bytes`.
+- [x] **CAT-TABLE-015**: If a row of the table whose value type is `CStr` gives no name for a bytes accessor, then compilation of the library shall fail.
 
 ## Attribute markers
 
@@ -42,11 +44,11 @@ Design: `attribute-catalogue-design.md`.
 ## Reading a value from its slot
 
 - [x] **CAT-VALUE-001**: When an attribute's value type is sized, decoding its slot shall yield a copy of the value in the slot.
-- [x] **CAT-VALUE-002**: When an attribute's value type is `CStr`, decoding its slot shall yield a `&CStr` that borrows the bytes the slot's reference describes.
-- [x] **CAT-VALUE-003**: When an attribute's value type is `[u8]`, decoding its slot shall yield a `&[u8]` that borrows exactly the bytes the slot's reference describes, which may be none.
+- [x] **CAT-VALUE-002**: When a slot that holds a reference is decoded as a `CStr`, decoding shall yield a `&CStr` that borrows the bytes the slot's reference describes.
+- [x] **CAT-VALUE-003**: When a slot that holds a reference is decoded as a `[u8]`, whether the attribute's value type is `[u8]` or `CStr`, decoding shall yield a `&[u8]` that borrows exactly the bytes the slot's reference describes, whatever they contain and even if there are none.
 - [x] **CAT-VALUE-004**: The catalogue shall interpret the offset in a slot's reference as relative to the start of that reference.
-- [x] **CAT-VALUE-005**: If the start or end of the bytes a slot's reference describes lies outside the bytes supplied as the entry's variable-length data, even when the reference has no length, or computing either position overflows, then decoding a `CStr` or `[u8]` value shall yield `None`.
-- [x] **CAT-VALUE-006**: If the bytes a slot's reference describes do not end with a NUL, or contain an earlier NUL, then decoding a `CStr` value shall yield `None`.
+- [x] **CAT-VALUE-005**: If the start or end of the bytes a slot's reference describes lies outside the bytes supplied as the entry's variable-length data, even when the reference has no length, or computing either position overflows, then decoding the slot as a `CStr` or a `[u8]` shall yield `None`.
+- [x] **CAT-VALUE-006**: If the bytes a slot's reference describes do not end with a NUL, or contain an earlier NUL, then decoding the slot as a `CStr` shall yield `None`.
 
 ## Value types
 

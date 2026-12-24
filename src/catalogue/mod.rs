@@ -62,7 +62,10 @@ pub(crate) use value_type;
 // @spec CAT-MARK-001, CAT-MARK-002, CAT-MARK-007, CAT-DEPR-001, CAT-DEPR-003
 macro_rules! define_markers {
     ({} $($section:ident {
-        $($(#[$meta:meta])* $name:ident: $constant:ident => $value:tt [$($mark:ident)*];)*
+        $(
+            $(#[$meta:meta])*
+            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*];
+        )*
     })*) => {
         $(
             #[doc = concat!("Attributes in the ", stringify!($section), " section.")]

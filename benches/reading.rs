@@ -55,8 +55,11 @@ fn combine_entry(entry: Metadata<'_, Entry>) -> Option<u64> {
         seconds,
         nanoseconds,
     } = entry.modified_time()?;
+    let [name @ .., _nul] = entry.name_bytes()? else {
+        return None;
+    };
     Some(combine(
-        entry.name()?.to_bytes(),
+        name,
         seconds,
         nanoseconds,
         entry.file_id()?,
