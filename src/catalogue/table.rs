@@ -3,7 +3,7 @@
 /// `catalogue!(callback! { tokens })` expands to `callback!` with `{ tokens }` followed by one
 /// group of rows per section.
 /// Each row is `name: CONSTANT => {value type} [marks];`, where the marks are `settable`, `bulk`
-/// (allowed in bulk reads), and `volumes` (allowed for volumes).
+/// (allowed in bulk reads), and `volumes` (allowed for volumes), in any order.
 /// The row of a string starts with `name / name_bytes:` instead, which also names the accessor for
 /// its bytes.
 /// The braces let a macro tell one value type from another.

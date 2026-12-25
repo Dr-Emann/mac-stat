@@ -60,15 +60,7 @@ const fn row<A: Attribute>(access: Access, in_volumes: InVolumes) -> Row {
     }
 }
 
-macro_rules! access {
-    (settable $($mark:ident)*) => {
-        Access::Settable
-    };
-    ($($mark:ident)*) => {
-        Access::ReadOnly
-    };
-}
-
+// @spec CAT-TABLE-016
 macro_rules! in_volumes {
     (volumes $($mark:ident)*) => {
         InVolumes::Allowed
@@ -95,7 +87,7 @@ macro_rules! define_rows {
             match section {
                 $(super::section!($section) => const {
                     &[$(row::<crate::$section::$name>(
-                        access!($($mark)*),
+                        super::if_settable!([$($mark)*] { Access::Settable } { Access::ReadOnly }),
                         in_volumes!($($mark)*),
                     )),*]
                 },)*

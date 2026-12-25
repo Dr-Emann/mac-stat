@@ -8,6 +8,9 @@ pub(crate) mod table;
 pub(crate) mod types;
 pub(crate) mod value;
 
+#[cfg(test)]
+mod tests;
+
 use attribute::Attribute;
 use zerocopy::IntoBytes;
 
@@ -38,6 +41,22 @@ macro_rules! marks {
         $(mark!($mark $name);)*
     };
 }
+
+/// Expands to the first group of tokens if `settable` is among a row's marks, and to the second if
+/// it is not.
+// @spec CAT-TABLE-016
+macro_rules! if_settable {
+    ([settable $($mark:ident)*] { $($settable:tt)* } { $($read_only:tt)* }) => {
+        $($settable)*
+    };
+    ([$other:ident $($mark:ident)*] $settable:tt $read_only:tt) => {
+        $crate::catalogue::if_settable! { [$($mark)*] $settable $read_only }
+    };
+    ([] { $($settable:tt)* } { $($read_only:tt)* }) => {
+        $($read_only)*
+    };
+}
+pub(crate) use if_settable;
 
 macro_rules! section {
     (common) => {

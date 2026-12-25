@@ -20,6 +20,7 @@ Design: `attribute-catalogue-design.md`.
 - [x] **CAT-TABLE-013**: Each entry of the lists in CAT-TABLE-011 shall also give whether volume selections may request the attribute, which they may exactly when it is marked as allowed for them (CAT-MARK-005).
 - [x] **CAT-TABLE-014**: Each row of the table whose value type is `CStr`, and no other row, shall give the name of the attribute's bytes accessor, which is the attribute's name followed by `_bytes`.
 - [x] **CAT-TABLE-015**: If a row of the table whose value type is `CStr` gives no name for a bytes accessor, then compilation of the library shall fail.
+- [x] **CAT-TABLE-016**: The order in which a row of the table lists its marks shall not affect whether the library treats the attribute as settable, allowed in bulk reads, or allowed for volume selections.
 
 ## Attribute markers
 
