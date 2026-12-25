@@ -360,7 +360,10 @@ The seal is a real restriction, not only the hiding of the traits' items, which 
 ### Table macro
 
 The table is a macro, private to the library, that passes all its rows to another macro given by name, along with tokens that macro needs.
-The library uses it to define the attribute markers, the accessors, and the attribute lists.
+The library uses it to define the attribute markers, the accessors, the setters, and the attribute lists.
+
+A row marks whether its attribute can be set, read in bulk, and requested for a volume.
+The marks can be listed in any order, because an attribute that lost one through its position would still compile, and would silently be missing a setter or a permitted use.
 
 ### Attribute lists
 

@@ -10,7 +10,7 @@ use std::path::Path;
 use zerocopy::{FromBytes, Immutable, IntoBytes};
 
 use crate::catalogue::rows::{Access, rows};
-use crate::catalogue::{table, value_type};
+use crate::catalogue::{if_settable, table, value_type};
 use crate::target::{Links, Target, with_path};
 use crate::{Attribute, Section};
 
@@ -170,26 +170,6 @@ impl Default for Changes {
     }
 }
 
-macro_rules! define_setter {
-    ({$($meta:tt)*} $name:ident $value:tt [settable $($mark:ident)*]) => {
-        $($meta)*
-        #[inline]
-        pub fn $name(self, value: value_type!($value)) -> Self {
-            self.with::<crate::common::$name>(value)
-        }
-    };
-    ({$($meta:tt)*} $name:ident $value:tt [$($mark:ident)*]) => {};
-}
-
-macro_rules! debug_field {
-    ($self:ident $output:ident $name:ident [settable $($mark:ident)*]) => {
-        if let Some(value) = $self.get::<crate::common::$name>() {
-            $output.field(stringify!($name), &value);
-        }
-    };
-    ($self:ident $output:ident $name:ident [$($mark:ident)*]) => {};
-}
-
 // @spec WRITE-COLLECT-001, WRITE-COLLECT-004, WRITE-COLLECT-006, WRITE-API-002
 macro_rules! define_setters {
     ({} common {
@@ -200,14 +180,24 @@ macro_rules! define_setters {
     } $($other:ident $rows:tt)*) => {
         #[allow(deprecated)]
         impl Changes {
-            $(define_setter!({$(#[$meta])*} $name $value [$($mark)*]);)*
+            $(if_settable!([$($mark)*] {
+                $(#[$meta])*
+                #[inline]
+                pub fn $name(self, value: value_type!($value)) -> Self {
+                    self.with::<crate::common::$name>(value)
+                }
+            } {});)*
         }
 
         #[allow(deprecated)]
         impl Debug for Changes {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 let mut output = f.debug_struct("Changes");
-                $(debug_field!(self output $name [$($mark)*]);)*
+                $(if_settable!([$($mark)*] {
+                    if let Some(value) = self.get::<crate::common::$name>() {
+                        output.field(stringify!($name), &value);
+                    }
+                } {});)*
                 output.finish()
             }
         }
