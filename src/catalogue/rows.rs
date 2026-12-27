@@ -74,7 +74,7 @@ macro_rules! define_rows {
     ({} $($section:ident {
         $(
             $(#[$meta:meta])*
-            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*];
+            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*] $(data: $bound:ident)?;
         )*
     })*) => {
         /// Returns the attributes of a section in the order the kernel packs them.

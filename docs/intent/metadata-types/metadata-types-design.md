@@ -168,8 +168,9 @@ The first section in the tail is the volume section, or the directory or file se
 For objects the extended section follows the directory or file section, so its position is one of two constants.
 
 A buffer for a single read is sized for the largest possible entry.
-Its type has the header, the slots of every section, with the directory and file sections sharing the same space, and then room for the longest value of every requested string and byte slice.
-The common, extended, and volume sections each have a struct describing that room, with each length rounded up to a multiple of 4.
+Its type has the header and the slots of every section, with the directory and file sections sharing the same space.
+The common, extended, and volume sections each have a struct reserving room for variable-length data.
+Each struct rounds the bound on each selected attribute's marker up to a multiple of 4.
 Directory and file slots hold only fixed-size values (§ Section views).
 
 ## Checking an entry
@@ -386,8 +387,8 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 
 - The structs that give offsets and section sizes are generated from the table, with its rows in order and each value's stored type (`attribute-catalogue` § Table macro, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-006).
   Pinned by `an_attribute_has_the_same_value_whatever_else_is_selected` in `src/metadata/tests/objects.rs`.
-- The room for variable-length data in the largest possible entry comes from the largest size of each value type (`attribute-catalogue` § What an accessor returns, CAT-TABLE-012).
-  Pinned by `a_path_of_the_greatest_length_fits` and `a_long_access_control_list_fits` in `tests/reading/single.rs`.
+- Entry sizing uses the catalogue's variable-length data bounds (`attribute-catalogue` § Variable-length data bounds, CAT-TABLE-012).
+  Pinned by `entry_size_uses_the_selected_attributes_variable_length_data_bounds` in `src/metadata/tests/layout.rs`.
 - The directory and file views hold no variable-length data, because no attribute the catalogue lists in those sections has a reference in its slot (`attribute-catalogue` § Catalogue rows, CAT-TABLE-011).
   Pinned by a compile-time assertion in `src/metadata/views.rs`.
 - Which attributes a selection may request follows the availability the catalogue rows give (`attribute-catalogue` § Catalogue rows, § A kernel bug excludes `name` from volume selections, CAT-TABLE-011, CAT-TABLE-013, CAT-SAFE-001).

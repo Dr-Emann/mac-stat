@@ -23,6 +23,7 @@ It does not know how a buffer is laid out as a whole, make system calls, or defi
 | Constant | The system's `ATTR_*` constant, giving the bit within that field |
 | Position | Where the kernel places the attribute within its section |
 | Value type | What the attribute holds; decides both what occupies its slot and what its accessor returns |
+| Variable-length data bound | How many bytes to reserve for the data an attribute reference points to |
 | Bytes accessor | Strings only; the name of the accessor that returns the string's bytes, which is the attribute's name followed by `_bytes` |
 | Access | Read-only, or readable and settable |
 | Availability | Whether bulk reads and volume selections may request it |
@@ -282,11 +283,6 @@ Each value type names its stored type and the type inside `Some` when decoding s
 Its `Value` implementation decodes the stored value given the slot's position and the entry's variable-length data.
 It is the only code that follows an `AttributeReference`.
 
-The same trait gives the largest size of the data a reference leads to, which contributes to the maximum entry size.
-For `CStr` it is `PATH_MAX`, the system's limit for a path, which is longer than its limit for a name.
-For `[u8]` it is the size of an access control list with the system's limit of 128 entries.
-For a type that is in the slot itself it is zero.
-
 The slot of a string can also be decoded as a `[u8]`, because both value types have the same stored type.
 That gives every byte the reference describes, including the terminating NUL, without looking at any of them.
 It is what a string's bytes accessor returns, as `Option<&[u8]>`.
@@ -352,7 +348,7 @@ The documentation of each attribute whose setting has such an effect says so.
 ### Attribute markers
 
 Each attribute has a public marker type in its section's module, such as `file::data_length`.
-It implements a trait giving the attribute's bit, value type, and name.
+It implements `Attribute`, which gives the attribute's bit, value type, name, and variable-length data bound.
 Those items are hidden from the documentation, because callers only name attributes.
 Markers are empty enums, which are never constructed and, unlike unit structs, do not stop a caller who imports one from using its name for a variable.
 Generated code reaches an attribute by path, using the name the caller wrote.
@@ -365,6 +361,17 @@ Both diagnostics name the attribute.
 The attribute trait and its two marker traits are sealed: only the library implements them, for the markers in this table.
 A caller cannot define a new attribute, nor claim that an attribute is allowed in bulk reads or for volumes when the catalogue does not, so the bits and slot sizes the layout trusts always come from the catalogue.
 The seal is a real restriction, not only the hiding of the traits' items, which would merely discourage naming them.
+
+### Variable-length data bounds
+
+The `Attribute::LARGEST_DATA` constant gives the bound in bytes for an attribute's variable-length data.
+Each attribute stored by reference records its bound in its catalogue row.
+String bounds include the terminating NUL.
+The object name uses `NAME_MAX * 3 + 1` bytes, the volume name uses `NAME_MAX + 1` bytes, and the filesystem type name uses `MFSTYPENAMELEN` bytes.
+The full, mount-relative, and no-firmlink paths use `PATH_MAX`.
+The volume mount point and mounted device use `MAXPATHLEN`, which equals `PATH_MAX` on macOS.
+The access control list uses the size of a `kauth_filesec` with `KAUTH_ACL_MAX_ENTRIES` entries.
+An attribute stored entirely in its slot contributes zero bytes of variable-length data.
 
 ### Table macro
 
@@ -429,6 +436,7 @@ The compiler enforces that every string's row names a bytes accessor (CAT-TABLE-
 | Source of constants | `libc`, with local definitions only for what it lacks | All defined locally | Less to maintain. Attribute bits from either source are tested against the kernel. |
 | Structured value types | Library types | Types from the `libc` crate | `libc` stays internal (`high-level-design` § `libc` stays internal). `zerocopy` traits cannot be implemented here for them, and some hide their contents or hold flags as plain integers. |
 | Return type of an accessor | Decided by the value type | A kind recorded beside each stored type; a hand-written accessor per variable-length attribute | One fact per row instead of two that must agree, and a new kind of value needs one trait implementation. |
+| Where variable-length data bounds live | On the attribute marker, from its catalogue row | A bound on each value type | Attributes that share a representation and decoder can have different kernel size limits. |
 | Malformed variable-length reference | `None` | An error from the accessor; a panic | An error would put a `Result` in every string accessor for a case only a kernel fault can cause. |
 | Volume's supported attributes | Queried by attribute marker | Public flag types for each request field; leaving the attribute out | The markers already name every attribute, so flag types would be a second public vocabulary for the same things. |
 | Converting `Timespec` to `SystemTime` | `From`, keeping the seconds at the limit if they would pass it | `TryFrom`; `From` that panics; rejecting `nanoseconds` outside 0 to 999,999,999 | Every time the kernel returns converts exactly, so an error would be a case that every caller handles and none meets. A panic could be caused by a corrupt filesystem. The kernel accepts any `nanoseconds`, so rejecting some would disagree with it. |
@@ -462,7 +470,9 @@ The compiler enforces that every string's row names a bytes accessor (CAT-TABLE-
 
 - Constants come from the `libc` crate (docs.rs).
   Attribute bits are pinned by the kernel tests above; flag values are unpinned.
-- The largest sizes of strings and access control lists (Apple, `PATH_MAX` in `<sys/syslimits.h>`; `KAUTH_ACL_MAX_ENTRIES` in `<sys/kauth.h>`).
+- String payload bounds follow Apple's `getattrlist(2)` § Common Attributes, § Volume Attributes, and § Common Extended Attributes, with constants from `<sys/syslimits.h>`, `<sys/param.h>`, and `<sys/mount.h>`.
+  Unpinned.
+- The largest access control list uses Apple's `KAUTH_FILESEC_SIZE` and `KAUTH_ACL_MAX_ENTRIES` from `<sys/kauth.h>`.
   Unpinned.
 - Flag types keep unknown bits (`bitflags` crate, docs.rs § Externally defined flags).
   Pinned by `unknown_bits_are_kept_and_printed` in `tests/catalogue/flags.rs`.

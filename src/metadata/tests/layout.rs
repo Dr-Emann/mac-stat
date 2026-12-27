@@ -6,16 +6,17 @@ use super::kernel::{directory, single};
 use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS, ATTR_VOL_INFO};
 use crate::catalogue::table;
 use crate::catalogue::types::AttributeSet;
+use crate::catalogue::value::AttributeReference;
 use crate::metadata::layout::{Largest, requested, selected};
 use crate::metadata::selection::{Kind, Objects, SelectionKind};
 use crate::metadata::slots::{self, Holds};
-use crate::{Attribute, Selection, common, file, selection};
+use crate::{Attribute, Selection, common, extended, file, selection, volume};
 
 macro_rules! define_attributes_with_slots {
     ({} $($section:ident {
         $(
             $(#[$meta:meta])*
-            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*];
+            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*] $(data: $bound:ident)?;
         )*
     })*) => {
         fn attributes_with_slots<S: Selection>() -> AttributeSet {
@@ -73,6 +74,35 @@ fn the_request_matches_the_slots_and_control_bits() {
     check_slots::<Mixed>();
     check_slots::<Disk>();
     check_slots::<Repeated>();
+}
+
+// @spec META-LAYOUT-005
+#[test]
+fn entry_size_uses_the_selected_attributes_variable_length_data_bounds() {
+    selection! {
+        struct ObjectData {
+            common { name, access_control_list }
+            extended { relative_path }
+        }
+    }
+    selection! { struct EmptyVolume { volume {} } }
+    selection! { struct VolumeData { volume { name, file_system_type_name } } }
+
+    let reference_size = size_of::<AttributeReference>();
+    let object_data = common::name::LARGEST_DATA.next_multiple_of(4)
+        + common::access_control_list::LARGEST_DATA.next_multiple_of(4)
+        + extended::relative_path::LARGEST_DATA.next_multiple_of(4);
+    assert_eq!(
+        size_of::<Largest<ObjectData>>(),
+        size_of::<Largest<Nothing>>() + 3 * reference_size + object_data,
+    );
+
+    let volume_data = volume::name::LARGEST_DATA.next_multiple_of(4)
+        + volume::file_system_type_name::LARGEST_DATA.next_multiple_of(4);
+    assert_eq!(
+        size_of::<Largest<VolumeData>>(),
+        size_of::<Largest<EmptyVolume>>() + 2 * reference_size + volume_data,
+    );
 }
 
 selection! {

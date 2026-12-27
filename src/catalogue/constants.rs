@@ -46,6 +46,12 @@ pub(crate) const VOL_CAP_INT_BARRIERFSYNC: u32 = 0x0100_0000;
 /// The system's limit for a path, including its NUL.
 pub(crate) const LONGEST_PATH: usize = libc::PATH_MAX as usize;
 
+const NAME_MAX: usize = 255;
+/// The bound from `getattrlist(2)`, including UTF-8 expansion and the terminating NUL.
+pub(crate) const LONGEST_OBJECT_NAME: usize = NAME_MAX * 3 + 1;
+pub(crate) const LONGEST_VOLUME_NAME: usize = NAME_MAX + 1;
+pub(crate) const MFSTYPENAMELEN: usize = 16;
+
 const KAUTH_ACL_MAX_ENTRIES: usize = 128;
 /// The size of a `kauth_filesec`: a magic number, two UUIDs, an entry count, and flags, followed by
 /// entries that each hold a UUID, flags, and rights.

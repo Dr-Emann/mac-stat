@@ -4,6 +4,7 @@
 /// group of rows per section.
 /// Each row is `name: CONSTANT => {value type} [marks];`, where the marks are `settable`, `bulk`
 /// (allowed in bulk reads), and `volumes` (allowed for volumes), in any order.
+/// A row for an attribute stored by reference includes `data: BOUND` after its marks.
 /// The row of a string starts with `name / name_bytes:` instead, which also names the accessor for
 /// its bytes.
 /// The braces let a macro tell one value type from another.
@@ -22,7 +23,7 @@ macro_rules! catalogue {
             /// A volume selection cannot include this attribute because a bug in macOS can fault
             /// the kernel on a volume request made outside the volume's root.
             /// Read a volume's own name through [`volume::name`](crate::volume::name).
-            name / name_bytes: ATTR_CMN_NAME => {::core::ffi::CStr} [bulk];
+            name / name_bytes: ATTR_CMN_NAME => {::core::ffi::CStr} [bulk] data: LONGEST_OBJECT_NAME;
             /// The device number of the device the object's volume is mounted on.
             ///
             /// Corresponds to `ATTR_CMN_DEVID`, and to `st_dev` in the result of `stat`.
@@ -159,7 +160,8 @@ macro_rules! catalogue {
             /// Not returned for an object that has no list.
             ///
             /// Cannot be read for a volume.
-            access_control_list: ATTR_CMN_EXTENDED_SECURITY => {[u8]} [bulk];
+            access_control_list: ATTR_CMN_EXTENDED_SECURITY =>
+                {[u8]} [bulk] data: LARGEST_ACCESS_CONTROL_LIST;
             /// The UUID of the object's owner.
             ///
             /// Corresponds to `ATTR_CMN_UUID`.
@@ -196,7 +198,8 @@ macro_rules! catalogue {
             ///
             /// Not available in bulk reads.
             /// Cannot be read for a volume.
-            full_path / full_path_bytes: ATTR_CMN_FULLPATH => {::core::ffi::CStr} [];
+            full_path / full_path_bytes: ATTR_CMN_FULLPATH =>
+                {::core::ffi::CStr} [] data: LONGEST_PATH;
             /// The time the object was created in, or moved into, its directory.
             ///
             /// Corresponds to `ATTR_CMN_ADDEDTIME`.
@@ -284,7 +287,8 @@ macro_rules! catalogue {
             /// For a file with several hard links, this may be the path of any of them.
             ///
             /// Not available in bulk reads.
-            relative_path / relative_path_bytes: ATTR_CMNEXT_RELPATH => {::core::ffi::CStr} [];
+            relative_path / relative_path_bytes: ATTR_CMNEXT_RELPATH =>
+                {::core::ffi::CStr} [] data: LONGEST_PATH;
             /// The space that would be freed at once by deleting the object, in bytes.
             ///
             /// Corresponds to `ATTR_CMNEXT_PRIVATESIZE`.
@@ -306,7 +310,7 @@ macro_rules! catalogue {
             ///
             /// Not available in bulk reads.
             no_firmlink_path / no_firmlink_path_bytes: ATTR_CMNEXT_NOFIRMLINKPATH =>
-                {::core::ffi::CStr} [];
+                {::core::ffi::CStr} [] data: LONGEST_PATH;
             /// The device number of the volume that really contains the object.
             ///
             /// Corresponds to `ATTR_CMNEXT_REALDEVID`.
@@ -408,11 +412,13 @@ macro_rules! catalogue {
             ///
             /// Corresponds to `ATTR_VOL_MOUNTPOINT`, and to `f_mntonname` in the result of
             /// `statfs`.
-            mount_point / mount_point_bytes: ATTR_VOL_MOUNTPOINT => {::core::ffi::CStr} [volumes];
+            mount_point / mount_point_bytes: ATTR_VOL_MOUNTPOINT =>
+                {::core::ffi::CStr} [volumes] data: LONGEST_PATH;
             /// The volume's name.
             ///
             /// Corresponds to `ATTR_VOL_NAME`.
-            name / name_bytes: ATTR_VOL_NAME => {::core::ffi::CStr} [volumes];
+            name / name_bytes: ATTR_VOL_NAME =>
+                {::core::ffi::CStr} [volumes] data: LONGEST_VOLUME_NAME;
             /// The options the volume was mounted with.
             ///
             /// Corresponds to `ATTR_VOL_MOUNTFLAGS`, and to `f_flags` in the result of `statfs`.
@@ -423,7 +429,7 @@ macro_rules! catalogue {
             /// Corresponds to `ATTR_VOL_MOUNTEDDEVICE`, and to `f_mntfromname` in the result of
             /// `statfs`.
             mounted_device / mounted_device_bytes: ATTR_VOL_MOUNTEDDEVICE =>
-                {::core::ffi::CStr} [volumes];
+                {::core::ffi::CStr} [volumes] data: LONGEST_PATH;
             /// The optional features the volume supports.
             ///
             /// Corresponds to `ATTR_VOL_CAPABILITIES`.
@@ -454,7 +460,7 @@ macro_rules! catalogue {
             /// Corresponds to `ATTR_VOL_FSTYPENAME`, and to `f_fstypename` in the result of
             /// `statfs`.
             file_system_type_name / file_system_type_name_bytes: ATTR_VOL_FSTYPENAME =>
-                {::core::ffi::CStr} [volumes];
+                {::core::ffi::CStr} [volumes] data: MFSTYPENAMELEN;
             /// A number for the variant of the volume's filesystem.
             ///
             /// Corresponds to `ATTR_VOL_FSSUBTYPE`, and to `f_fssubtype` in the result of
