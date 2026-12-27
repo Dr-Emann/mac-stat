@@ -4,7 +4,7 @@ use std::hash::Hash;
 
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
-use super::rows::Slot;
+use super::rows::SlotContents;
 
 /// What an attribute holds, which decides both its slot in the entry and what its
 /// accessor returns.
@@ -13,7 +13,7 @@ pub trait Value {
     /// The type occupying the attribute's slot.
     type Stored: FromBytes + KnownLayout + Immutable + Copy + Debug + Eq + Hash;
     /// Whether the slot holds the value or a reference to it.
-    const SLOT: Slot;
+    const SLOT_CONTENTS: SlotContents;
     /// The type inside `Some` when decoding succeeds.
     type Output<'a>;
 
@@ -35,7 +35,8 @@ macro_rules! sized_values {
         $(impl $crate::catalogue::value::Value for $value {
             type Stored = $value;
             type Output<'a> = $value;
-            const SLOT: $crate::catalogue::rows::Slot = $crate::catalogue::rows::Slot::Value;
+            const SLOT_CONTENTS: $crate::catalogue::rows::SlotContents =
+                $crate::catalogue::rows::SlotContents::Value;
 
             #[inline]
             fn decode(stored: $value, _: isize, _: &[u8]) -> Option<$value> {
@@ -62,7 +63,7 @@ pub struct AttributeReference {
 impl Value for [u8] {
     type Stored = AttributeReference;
     type Output<'a> = &'a [u8];
-    const SLOT: Slot = Slot::Reference;
+    const SLOT_CONTENTS: SlotContents = SlotContents::Reference;
 
     #[inline]
     fn decode(stored: AttributeReference, slot: isize, variable: &[u8]) -> Option<&[u8]> {
@@ -78,7 +79,7 @@ impl Value for [u8] {
 impl Value for CStr {
     type Stored = AttributeReference;
     type Output<'a> = &'a CStr;
-    const SLOT: Slot = Slot::Reference;
+    const SLOT_CONTENTS: SlotContents = SlotContents::Reference;
 
     #[inline]
     fn decode(stored: AttributeReference, slot: isize, variable: &[u8]) -> Option<&CStr> {

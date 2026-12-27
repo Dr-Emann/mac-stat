@@ -3,7 +3,7 @@ use std::fmt::{self, Debug};
 use super::selection::Selection;
 use super::slot_from_end;
 use super::slots::{Holds, directory, extended, file, volume};
-use crate::catalogue::rows::{Row, Slot, rows};
+use crate::catalogue::rows::{Row, SlotContents, rows};
 use crate::catalogue::value::Value;
 use crate::{Attribute, Section};
 
@@ -17,9 +17,9 @@ const _: () = {
 const fn holds_only_values(rows: &[Row]) -> bool {
     let mut index = 0;
     while index < rows.len() {
-        match rows[index].slot {
-            Slot::Value => {}
-            Slot::Reference => return false,
+        match rows[index].slot_contents {
+            SlotContents::Value => {}
+            SlotContents::Reference => return false,
         }
         index += 1;
     }

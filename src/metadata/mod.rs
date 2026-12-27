@@ -18,7 +18,7 @@ use std::fmt::{self, Debug};
 use zerocopy::{FromBytes, Immutable, KnownLayout, Unalign, Unaligned};
 
 use crate::catalogue::constants::ATTR_CMN_ERROR;
-use crate::catalogue::rows::Slot;
+use crate::catalogue::rows::SlotContents;
 use crate::catalogue::table;
 use crate::catalogue::types::AttributeSet;
 use crate::catalogue::value::Value;
@@ -191,9 +191,9 @@ const fn slot_from_end<A: Attribute, T: Holds<A>>() -> isize {
 /// attribute that has no reference, so that reading a plain value costs nothing extra.
 #[inline]
 fn variable_data<A: Attribute>(bytes: &[u8], slots_end: usize) -> Option<&[u8]> {
-    match <A::Value as Value>::SLOT {
-        Slot::Value => Some(&[]),
-        Slot::Reference => bytes.get(slots_end..),
+    match <A::Value as Value>::SLOT_CONTENTS {
+        SlotContents::Value => Some(&[]),
+        SlotContents::Reference => bytes.get(slots_end..),
     }
 }
 
