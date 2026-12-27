@@ -294,6 +294,8 @@ The view then holds none, and all its accessors return `None`.
 The four views are in a `views` module.
 
 `Metadata` and the views are `Copy`, whatever the type parameter implements.
+They are also `Send`, `Sync`, `UnwindSafe`, and `RefUnwindSafe` for every selection, so code generic over the selection can pass them between threads without adding bounds.
+The compiler cannot infer this from a generic selection, whose slots have types it does not yet know, so the trait that chooses the type of a field requires it of every field.
 
 ### Debug
 
@@ -373,6 +375,7 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 | Offsets | The compiler's, for generic structs the library generates from the catalogue | `const` functions that add up slot sizes from the catalogue rows; structs generated in the caller's crate | The compiled code is the same. Adding up sizes repeats the compiler's work and reads every value from untyped bytes. Structs in the caller's crate would need the whole catalogue exported to it. |
 | Deciding which fields are zero-sized | Traits in the library, applied to the list of attributes | The macro passes a count or a type for every attribute; an array whose length is a constant of the selection | Passing one item per attribute would export the catalogue's names to callers, and a hand-written selection could pass wrong ones. Stable Rust cannot use a generic parameter's constant as an array length. The cost is that the library implements a trait for each attribute that lists every attribute in its section, which a macro writes, and that code using a selection takes longer to compile, by a fraction of a second for a selection of many attributes. |
 | Type of a field | `[T; 1]` if the attribute is requested and `[T; 0]` if not | `T` and `()` | Both arrays convert to a slice, so the same code reads either. `T` and `()` would need a trait for that. |
+| Thread and unwind safety of a field | Required by the trait that chooses the field's type | Leaving it to the compiler to infer; requiring it of every stored type in the catalogue | Inference works only once the selection is known, so generic code would need bounds that name private types. The catalogue's stored types are plain values that already qualify, so a requirement there would add a rule for the catalogue without protecting anything more. |
 | Source of the request | The fields with length 1 plus header and control bits | The selected attributes' bits, with those always requested added separately | The request and the layout cannot disagree. |
 | Attributes after a skipped slot | Excluded from the present set once | A flag checked by each accessor; an error for the whole entry | Accessors already check the present set, so there is no further cost, and the attributes before the slot stay readable. |
 | Bulk entries whose report omits Finder information | Later attributes excluded, as in a single read | Trusting the report; excluding them only for selections that rule out the native implementation | The slot may be missing, and trusting the report would then return wrong values, such as an `owner_id` of 0. The selection does not show whether the filesystem has a native implementation. The cost is that an entry that kept its slot also loses its later attributes. |

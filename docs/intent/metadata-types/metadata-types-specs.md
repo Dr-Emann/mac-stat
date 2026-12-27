@@ -69,6 +69,7 @@ Its "bytes accessor" is the additional accessor that META-GET-011 requires, and 
 - [x] **META-GET-013**: No bytes accessor shall read any of the bytes it returns.
 - [x] **META-GET-014**: The public documentation of each bytes accessor shall state that the bytes include the terminating NUL the system writes, and that the library does not check that it is there.
 - [x] **META-GET-006**: `Metadata` and every view shall be `Copy`, whatever type parameter they have.
+- [x] **META-GET-015**: `Metadata` and every view shall be `Send`, `Sync`, `UnwindSafe`, and `RefUnwindSafe` for every `Selection`, without further bounds on the selection in generic code.
 
 ## Section views
 
