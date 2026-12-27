@@ -294,6 +294,9 @@ The conversion makes these checks on every access, so a corrupt reference cannot
 Strings are `CStr` rather than `str` because the kernel does not guarantee that every filesystem supplies valid UTF-8, and checking costs time the caller may not want to spend.
 `access_control_list` is the kernel's `kauth_filesec` structure as unparsed bytes.
 
+Selecting `finder_info` can cost a caller other values: if the system returns an entry without it, the attributes after it are `None` too.
+Its documentation says so and names them, because nothing else would tell a caller why an attribute such as `owner_id` is missing.
+
 ### Fields
 
 `Timespec`, `FileSystemId`, and `VolumeCapabilities` have public fields, because callers receive them by copy and changing one affects nothing else.
@@ -415,7 +418,7 @@ If a macOS release behaves differently, these tests fail and the documentation i
 
 These have no test, so a change that touches them needs a reviewer to check them:
 
-- documentation, and that the table's macro carries it to where it is used (CAT-TABLE-009, CAT-TABLE-010, CAT-MARK-007, CAT-TYPE-008, CAT-TYPE-017, CAT-FLAG-008);
+- documentation, and that the table's macro carries it to where it is used (CAT-TABLE-009, CAT-TABLE-010, CAT-MARK-007, CAT-TYPE-008, CAT-TYPE-017, CAT-FLAG-008, CAT-VALUE-007);
 - which attributes and restrictions the table lists, and that its macro passes on every row in order (CAT-TABLE-001, CAT-TABLE-006);
 - which flags each type names, and that their values match the system's headers (CAT-FLAG-001, CAT-FLAG-002);
 - the other constants defined here because `libc` lacks them;
@@ -484,6 +487,8 @@ The compiler enforces that every string's row names a bytes accessor (CAT-TABLE-
   Pinned by `attributes_affect_each_other_as_documented` in `tests/writing/main.rs` and `the_kernel_still_ignores_changed_time` in `tests/catalogue/kernel.rs`.
 - The kernel's other effects of setting are as § Effects of setting describes (observed on APFS; Apple does not document them).
   Pinned by `attributes_affect_each_other_as_documented`, `every_attribute_is_set_whatever_the_order`, and `some_classes_need_data_protection` in `tests/writing/main.rs`, and `the_kernel_still_ignores_changed_time` in `tests/catalogue/kernel.rs`; that a value of `access_mask` with its file type can be set unchanged is pinned by `settable_values_read_from_a_file_can_be_set_as_bytes` there.
+- The documentation of `finder_info` describes which attributes are missing along with it (`metadata-types` § Checking an entry, META-CHECK-003).
+  Unpinned: documentation is checked by review.
 - A volume request combining `ATTR_CMN_NAME` with an owner, group, permission, or flags common attribute faults the kernel against a non-root object (observed on macOS 27.0.1; Darwin 27.0.0, APFS).
   Unpinned: it cannot be tested without panicking the machine, and the reproducer is kept out of the repository.
 

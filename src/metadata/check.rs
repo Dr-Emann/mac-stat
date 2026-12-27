@@ -12,15 +12,6 @@ use crate::catalogue::types::AttributeSet;
 use crate::types::ObjectType;
 use crate::{Attribute, common};
 
-/// The kind of call an entry came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ReadKind {
-    /// A read of one object or volume.
-    Single,
-    /// A read of a directory's entries.
-    Bulk,
-}
-
 /// The error for an entry that does not have the layout its type expects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Mismatch;
@@ -84,10 +75,7 @@ impl<S: Selection> SelectionChecked for S {
 ///
 /// Replaces the kernel's report in the header with the present set after validating it.
 // @spec META-CHECK-001, META-CHECK-002, META-CHECK-005, META-CHECK-006, META-CHECK-010, META-SOUND-002
-pub(crate) fn check<S: Selection>(
-    bytes: &mut [u8],
-    read: ReadKind,
-) -> Result<Metadata<'_, S>, Mismatch> {
+pub(crate) fn check<S: Selection>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, Mismatch> {
     let () = <S as SelectionChecked>::OK;
     let length = bytes.len();
     let Ok((header, _)) = Header::mut_from_prefix(bytes) else {
@@ -103,7 +91,7 @@ pub(crate) fn check<S: Selection>(
     {
         return Err(Mismatch);
     }
-    header.returned.set(present::<S>(returned, read));
+    header.returned.set(present::<S>(returned));
 
     let Ok(entry) = Entry::<S>::ref_from_bytes(bytes) else {
         return Err(Mismatch);
@@ -121,26 +109,22 @@ pub(crate) fn check<S: Selection>(
 
 /// Derives the present set from the kernel's report.
 ///
-/// A single read that does not return Finder information leaves out its slot, although the slots of
-/// other attributes are kept.
+/// An entry missing Finder information may also be missing its slot, so later attributes may not
+/// be at the positions the request specifies.
 // @spec META-CHECK-003, META-CHECK-004
-fn present<S: Selection>(returned: AttributeSet, read: ReadKind) -> AttributeSet {
+fn present<S: Selection>(returned: AttributeSet) -> AttributeSet {
     let finder_info = common::finder_info::BIT;
-    let slot_is_missing =
+    let slot_may_be_missing =
         selected::<S>().common & finder_info != 0 && returned.common & finder_info == 0;
-    match read {
-        ReadKind::Single if slot_is_missing => {
-            let kept = const {
-                common_bits_before::<common::finder_info>()
-                    | ATTR_CMN_RETURNED_ATTRS
-                    | ATTR_CMN_ERROR
-            };
-            AttributeSet {
-                common: returned.common & kept,
-                ..AttributeSet::EMPTY
-            }
-        }
-        ReadKind::Single | ReadKind::Bulk => returned,
+    if !slot_may_be_missing {
+        return returned;
+    }
+    let kept = const {
+        common_bits_before::<common::finder_info>() | ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_ERROR
+    };
+    AttributeSet {
+        common: returned.common & kept,
+        ..AttributeSet::EMPTY
     }
 }
 

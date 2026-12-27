@@ -8,7 +8,6 @@ use std::mem::{self, MaybeUninit};
 use std::os::fd::{AsFd, BorrowedFd};
 
 use super::system::{metadata_or_error, read_many};
-use crate::metadata::check::ReadKind;
 use crate::metadata::error_code;
 use crate::metadata::layout::Largest;
 use crate::{BulkReadable, Metadata};
@@ -235,7 +234,7 @@ impl<'a, S: BulkReadable + 'a> Iterator for Batch<'a, S> {
                 error: io::ErrorKind::InvalidData.into(),
             }));
         };
-        let entry = match metadata_or_error::<S>(bytes, ReadKind::Bulk) {
+        let entry = match metadata_or_error::<S>(bytes) {
             Ok(entry) => entry,
             Err(error) => return Some(Err(EntryError { name: None, error })),
         };

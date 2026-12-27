@@ -175,7 +175,7 @@ Directory and file slots hold only fixed-size values (§ Section views).
 
 ## Checking an entry
 
-`Metadata` is built only by the library, from the bytes of one entry and whether they came from a single or a bulk read.
+`Metadata` is built only by the library, from the bytes of one entry.
 No public item builds one from bytes a caller supplies, not even an item hidden from the documentation, so a `Metadata` always holds what the kernel wrote.
 Tests that check bytes of their own are therefore part of the library's source.
 Building it establishes everything the accessors rely on:
@@ -184,10 +184,10 @@ Building it establishes everything the accessors rely on:
 2. For an object selection, the kernel's report must include the object type if it reports any directory, file, or extended attribute.
    The library checks the unmodified report before deriving the present set.
 3. The library keeps the kernel's report in a local `returned` value, derives the present set from it, and stores the present set in place of the report in the entry header.
-   The present set equals the report unless a single read requested Finder information and the report omits it.
-   In that case the kernel skips the Finder information slot, so later attributes are not at their positions in the requested layout.
+   The present set equals the report unless the selection includes Finder information and the report omits it.
+   In that case the kernel may have skipped the Finder information slot, so later attributes may not be at their positions in the requested layout.
    The present set therefore retains only reported bits before that slot, including reported header bits; later attributes are absent from it.
-   Bulk reads keep the slot.
+   This applies to single and bulk reads alike (§ A bulk read can skip the Finder information slot).
 4. For volumes and objects with an object type in the report, the entry must reach the end of the slots in the requested layout, even when the present set excludes attributes after Finder information.
    When the object type is in the report, only `VDIR` selects the directory layout, and every other value selects the file layout.
 
@@ -199,6 +199,14 @@ An entry that fails a check is reported to the reading component as a mismatch.
 
 The checks cannot tell that the kernel arranged the slots differently within an entry of sufficient length.
 Tests compare the layout with the running kernel instead.
+
+### A bulk read can skip the Finder information slot
+
+A single read skips the slot when the kernel fails to read the Finder information for a reason other than the object having none or being unable to have any.
+A bulk read that uses the filesystem's native implementation keeps the slot.
+The kernel otherwise carries out a bulk read as a single read of each entry, which can skip the slot.
+It does so when the selection includes `access_control_list`, `owner_uuid`, or `group_uuid`, and on filesystems with no native implementation.
+Nothing in an entry shows which way it was read, so the library assumes the slot was skipped whenever the report omits Finder information.
 
 ## Reading values
 
@@ -312,7 +320,7 @@ The reading component makes the system calls, and this one knows the layout, so 
 
 1. The reading component asks which attributes to request for the caller's selection, in a single or a bulk read, and how large the result can be, and gets one mask per section and a size.
 2. It calls the kernel with those masks and receives the bytes of an entry.
-3. It passes the bytes back, with whether they came from a single or a bulk read, and gets a checked `Metadata` or a mismatch.
+3. It passes the bytes back and gets a checked `Metadata` or a mismatch.
 
 It also needs two things that are not part of that exchange:
 
@@ -367,6 +375,7 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 | Type of a field | `[T; 1]` if the attribute is requested and `[T; 0]` if not | `T` and `()` | Both arrays convert to a slice, so the same code reads either. `T` and `()` would need a trait for that. |
 | Source of the request | The fields with length 1 plus header and control bits | The selected attributes' bits, with those always requested added separately | The request and the layout cannot disagree. |
 | Attributes after a skipped slot | Excluded from the present set once | A flag checked by each accessor; an error for the whole entry | Accessors already check the present set, so there is no further cost, and the attributes before the slot stay readable. |
+| Bulk entries whose report omits Finder information | Later attributes excluded, as in a single read | Trusting the report; excluding them only for selections that rule out the native implementation | The slot may be missing, and trusting the report would then return wrong values, such as an `owner_id` of 0. The selection does not show whether the filesystem has a native implementation. The cost is that an entry that kept its slot also loses its later attributes. |
 | Pairing a section's slots and presence mask | A private `SectionView` | Separate fields in each section view | Accessors need both the slots and the section's present mask; pairing them keeps that data together without making slot location another attribute state. |
 | Checking where the slots end | Only that the entry is long enough | Comparing with the first reference, which points there on current macOS | The placement of variable-length data is not documented, so a macOS release could change it and make valid entries fail. |
 | Where a reference may point | Only after the last slot | Anywhere in the entry after the common slots | The wider range would let a corrupt reference return the contents of a slot. Keeping the position costs one word in `Metadata` and a comparison per string access. |
@@ -405,8 +414,8 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
   Pinned by the compile-failure tests in `tests/ui/metadata`.
 - Attributes are packed in order, aligned to 4 bytes, and present even when unsupported, and a reference's offset is relative to itself (Apple, `getattrlist(2)` § Attribute Buffer, and `FSOPT_PACK_INVAL_ATTRS` under its options).
   Pinned by `values_match_stat` in `src/metadata/tests/objects.rs` and `values_match_statfs` in `src/metadata/tests/volumes.rs`.
-- The slot of missing Finder information may be absent in a single read (Apple, XNU `bsd/vfs/vfs_attrlist.c`).
-  Unpinned.
+- The slot of missing Finder information may be absent in a single read, or in a bulk read that does not use the filesystem's native implementation (Apple, XNU `bsd/vfs/vfs_attrlist.c`).
+  Pinned by `unreadable_finder_information_never_gives_wrong_values` in `src/metadata/tests/unreadable.rs`, which mounts a damaged FAT volume that it generates.
 - Byte conversions for a type with an unsized tail (`zerocopy` crate, docs.rs).
   Unpinned.
 

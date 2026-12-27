@@ -1,7 +1,6 @@
 //! Checks entries altered to be ones the kernel rarely or never returns.
 
 use super::kernel::{Entry, directory, single};
-use crate::metadata::check::ReadKind;
 use crate::metadata::error_code;
 use crate::{Attribute, common, selection};
 
@@ -35,7 +34,6 @@ fn remove(entry: &mut Entry, at: usize, bit: u32) {
 
 /// Makes the entry look like one the kernel could not read.
 fn make_unreadable(entry: &mut Entry) {
-    entry.read = ReadKind::Bulk;
     entry.set_word(RETURNED_COMMON, common::name::BIT | ATTR_CMN_ERROR);
     entry.set_word(RETURNED_FILE, 0);
     entry.set_word(RETURNED_EXTENDED, 0);
@@ -104,28 +102,17 @@ fn missing_finder_information_does_not_shorten_the_requested_layout() {
     assert!(entry.check::<Listed>().is_err());
 }
 
-// @spec META-CHECK-003, META-CHECK-004
+// @spec META-CHECK-003
 #[test]
-fn missing_finder_information_hides_later_values_only_in_single_reads() {
+fn missing_finder_information_hides_later_values() {
     let mut entry = file("finder");
-    remove(&mut entry, RETURNED_COMMON, common::finder_info::BIT);
-    {
-        let entry = entry.check::<Listed>().unwrap();
-        assert_eq!(entry.name(), Some(c"file.txt"));
-        assert_eq!(entry.finder_info(), None);
-        assert_eq!((entry.owner_id(), entry.file_id()), (None, None));
-        assert_eq!(entry.file().unwrap().data_length(), None);
-        assert_eq!(entry.extended().clone_id(), None);
-    }
-
-    let mut entry = file("finder");
-    entry.read = ReadKind::Bulk;
     remove(&mut entry, RETURNED_COMMON, common::finder_info::BIT);
     let entry = entry.check::<Listed>().unwrap();
+    assert_eq!(entry.name(), Some(c"file.txt"));
     assert_eq!(entry.finder_info(), None);
-    assert!(entry.owner_id().is_some() && entry.file_id().is_some());
-    assert_eq!(entry.file().unwrap().data_length(), Some(5));
-    assert!(entry.extended().clone_id().is_some());
+    assert_eq!((entry.owner_id(), entry.file_id()), (None, None));
+    assert_eq!(entry.file().unwrap().data_length(), None);
+    assert_eq!(entry.extended().clone_id(), None);
 }
 
 // @spec META-GET-002, META-GET-007, META-GET-012
