@@ -19,7 +19,7 @@ A "selection" is a type that implements `Selection`, and the selection of a buff
 ## Bulk reads
 
 - [x] **READ-BULK-001**: `BulkBuffer` shall accept only selections that can be used for bulk reads (META-DECL-007, META-DECL-008).
-- [x] **READ-BULK-002**: A bulk read of a directory opened for the purpose shall yield exactly one item for each object that is in the directory throughout the read, and none for `.` and `..`.
+- [x] **READ-BULK-002**: A bulk read of a directory opened for the purpose shall yield exactly one item for each directory entry present throughout the read, counting hard links separately, excluding `.` and `..`, and leaving the inclusion of entries added or removed during the read to the filesystem.
 - [x] **READ-BULK-003**: `Batches::next_batch` shall return `None` when the directory has no more entries, and a batch otherwise.
 - [x] **READ-BULK-004**: When a bulk read ends or is abandoned, the same `BulkBuffer` shall be usable to read the same or another directory.
 - [x] **READ-BULK-005**: The entries of a batch shall remain usable until the next batch is requested, including while other entries of the batch are in use.

@@ -50,6 +50,7 @@ fn directories_are_read_completely_with_one_buffer() {
     for index in 0..300 {
         fs::write(many.join(format!("a file with number {index}")), "").unwrap();
     }
+    fs::hard_link(many.join("a file with number 0"), many.join("another name")).unwrap();
     symlink("missing", many.join("link")).unwrap();
     let few = empty_directory("few");
     fs::create_dir(few.join("inner")).unwrap();

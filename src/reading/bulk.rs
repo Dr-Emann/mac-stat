@@ -100,6 +100,7 @@ impl<S: BulkReadable> Debug for BulkBuffer<S> {
 /// Reading starts from the directory's current position, which is its beginning if it has just been
 /// opened, and moves that position.
 ///
+/// Each hard link gets its own entry, even when several names refer to the same object.
 /// The entry for a symbolic link describes the link itself.
 /// The entry for a mount point describes the directory underneath the mounted volume, unlike a read
 /// of the same path with [`metadata`](crate::metadata()).

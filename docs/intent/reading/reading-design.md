@@ -16,7 +16,8 @@ It is the only part of reading that contains `unsafe` code, and that code is lim
 The caller creates the buffers and can reuse them for any number of reads.
 There are two kinds: `MetadataBuffer` for one file or volume, and `BulkBuffer` for directories.
 Both hold `MaybeUninit` memory, so creating one or reusing one never clears it.
-Reads themselves allocate nothing.
+Successful reads reuse this storage without allocating.
+Reporting an error can allocate, for example to keep a copy of a directory entry's name.
 
 ## Reading one file or volume
 
@@ -74,11 +75,13 @@ for path in ["Documents", "Downloads"] {
 
 `BulkBuffer` holds memory for many entries read with a selection, and accepts only selections that can be used for bulk reads.
 `read_directory` borrows an open directory and the buffer, and returns a `Batches`.
-When the `Batches` is no longer used, the buffer can read another directory.
+When the `Batches` is no longer used, the caller can reuse the buffer for another directory.
 
 Each call to `next_batch` makes one system call and returns as many entries as fit in the buffer.
 It returns `None` when there are no more.
-Entries come in the filesystem's order, without `.` and `..`.
+Each directory entry except `.` and `..` yields one item in filesystem order.
+Hard links to the same object yield separate items with distinct names.
+The filesystem determines whether an entry added or removed during the read appears.
 
 Reading starts from the position of the open directory, which is the beginning for one that has just been opened.
 Two `Batches` that share an open directory also share its position.
@@ -197,7 +200,7 @@ Tests check only that impossible lengths are rejected.
   Pinned by `an_unreadable_entry_does_not_affect_the_others` in `src/reading/tests.rs`.
 - The options and other constants passed to the system calls come from the catalogue (`attribute-catalogue` § Constants from `libc`).
   Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`.
-- The size of the largest possible entry decides the size of a buffer (`metadata-types` § Layout, META-LAYOUT-005).
+- The size of the largest possible entry determines the size of a single-read buffer and the minimum capacity of a bulk buffer before padding (`metadata-types` § Layout, META-LAYOUT-005).
   Pinned by `a_path_of_the_greatest_length_fits` and `a_long_access_control_list_fits` in `tests/reading/single.rs`.
 - How the calls report size, errors, and the end of a directory (Apple, `getattrlist(2)` § Description, § Return Values, § Errors; `getattrlistbulk(2)` § Description, § Return Values).
   Pinned by `failures_are_reported` in `tests/reading/single.rs` and `directories_are_read_completely_with_one_buffer` in `tests/reading/bulk.rs`.
