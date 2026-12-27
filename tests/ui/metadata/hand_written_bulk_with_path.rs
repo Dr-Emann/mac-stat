@@ -2,21 +2,11 @@
 //! out the path's slot.
 
 // @spec META-DECL-007, META-SOUND-006
-use mac_stat::__private::{AttributeList, AttributeSet, Kind, common_size, largest_entry};
-
-const KIND: Kind = Kind::Objects;
-type Attributes = (mac_stat::common::name, (mac_stat::common::full_path, ()));
-const SELECTED: AttributeSet = <Attributes as AttributeList>::SET;
-
 enum Bad {}
 impl mac_stat::Selection for Bad {
     const NAME: &'static str = "Bad";
-    const KIND: Kind = KIND;
-    type Common = [u8; common_size(SELECTED, KIND)];
-    type Directory = [u8; 0];
-    type File = [u8; 0];
-    type Largest = [u8; largest_entry(SELECTED, KIND)];
-    type Attributes = Attributes;
+    type Kind = mac_stat::__private::Objects;
+    type Attributes = (mac_stat::common::name, (mac_stat::common::full_path, ()));
 }
 impl mac_stat::DescribesObjects for Bad {}
 impl mac_stat::Selects<mac_stat::common::name> for Bad {}

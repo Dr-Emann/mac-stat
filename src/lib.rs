@@ -59,8 +59,7 @@ pub mod __private {
     pub use crate::catalogue::rows::{Access, InVolumes, Row, Slot, rows};
     pub use crate::catalogue::types::AttributeSet;
     pub use crate::catalogue::value::{AttributeReference, Value};
-    pub use crate::metadata::layout::{
-        common_size, directory_size, file_size, largest_entry, selected,
+    pub use crate::metadata::selection::{
+        AllAllowedInBulk, AttributeList, Kind, Objects, SelectionKind, Volumes, require_volumes,
     };
-    pub use crate::metadata::selection::{AllAllowedInBulk, AttributeList, Kind, require_volumes};
 }

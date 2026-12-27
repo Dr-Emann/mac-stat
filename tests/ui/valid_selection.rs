@@ -1,25 +1,15 @@
 //! A hand-written selection that follows the rules can be used to read.
 
-use mac_stat::__private::{
-    AttributeList, AttributeSet, Kind, common_size, file_size, largest_entry,
-};
-use mac_stat::{MetadataBuffer, Selection, Selects, DescribesObjects, common, file};
-
-const KIND: Kind = Kind::Objects;
-type Attributes = (common::file_id, (file::data_length, ()));
-const SELECTED: AttributeSet = <Attributes as AttributeList>::SET;
+use mac_stat::__private::Objects;
+use mac_stat::{DescribesObjects, MetadataBuffer, Selection, Selects, common, file};
 
 enum Valid {}
 
-// @spec META-SOUND-001, META-SOUND-004, META-SOUND-005
+// @spec META-SOUND-004, META-SOUND-006
 impl Selection for Valid {
     const NAME: &'static str = "Valid";
-    const KIND: Kind = KIND;
-    type Common = [u8; common_size(SELECTED, KIND)];
-    type Directory = [u8; 0];
-    type File = [u8; file_size(SELECTED)];
-    type Largest = [u8; largest_entry(SELECTED, KIND)];
-    type Attributes = Attributes;
+    type Kind = Objects;
+    type Attributes = (common::file_id, (file::data_length, ()));
 }
 
 impl Selects<common::file_id> for Valid {}

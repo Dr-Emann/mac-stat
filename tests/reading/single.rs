@@ -92,7 +92,7 @@ fn a_volume_is_read_through_any_object_on_it() {
 // The path without firmlinks is left out because it is longer, and would not fit the limit.
 selection! { struct Paths { common { full_path } extended { relative_path } } }
 
-// @spec READ-SINGLE-007, CAT-TABLE-012, META-LAYOUT-005, META-LAYOUT-006
+// @spec READ-SINGLE-007, CAT-TABLE-012, META-LAYOUT-005
 #[test]
 fn a_path_of_the_greatest_length_fits() {
     let mut path = empty_directory("long").canonicalize().unwrap();
@@ -116,7 +116,7 @@ fn a_path_of_the_greatest_length_fits() {
 
 selection! { struct AccessControlList { common { access_control_list } } }
 
-// @spec READ-SINGLE-007, CAT-TABLE-012, META-LAYOUT-005, META-LAYOUT-006
+// @spec READ-SINGLE-007, CAT-TABLE-012, META-LAYOUT-005
 #[test]
 fn a_long_access_control_list_fits() {
     let path = empty_directory("acl").join("file");

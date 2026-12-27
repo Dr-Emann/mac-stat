@@ -16,6 +16,7 @@ pub trait Value {
     /// Whether the slot holds the value or a reference to it.
     const SLOT: Slot;
     /// The largest size of the data a reference leads to, in bytes, or zero if there is none.
+    // @spec CAT-TABLE-012
     const LARGEST_DATA: usize;
     /// The type an accessor returns.
     type Output<'a>;

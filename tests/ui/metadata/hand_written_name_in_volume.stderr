@@ -7,7 +7,7 @@ error[E0080]: evaluation panicked: the selection requests an attribute that this
  ::: src/metadata/check.rs
   |
   | /         assert!(
-  | |             can_request(selected::<S>(), S::KIND),
+  | |             can_request(selected::<S>(), S::Kind::KIND),
   | |             "the selection requests an attribute that this kind of selection cannot have",
   | |         );
   | |_________- in this macro invocation
@@ -29,21 +29,3 @@ note: erroneous constant encountered
   |
   |     let () = <S as SelectionChecked>::OK;
   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-note: erroneous constant encountered
- --> src/metadata/check.rs
-  |
-  |         Kind::Volumes => return Ok(const { section_size::<S>(Section::Volume) }),
-  |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-note: erroneous constant encountered
- --> src/metadata/check.rs
-  |
-  |     Ok(first + const { section_size::<S>(Section::Extended) })
-  |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-note: erroneous constant encountered
- --> src/metadata/mod.rs
-  |
-  |         let at = const { offset::<S, A>() };
-  |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^

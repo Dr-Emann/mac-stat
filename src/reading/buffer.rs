@@ -8,6 +8,7 @@ use std::slice;
 use super::system::{metadata_or_error, read_one};
 use crate::Metadata;
 use crate::metadata::check::ReadKind;
+use crate::metadata::layout::Largest;
 use crate::metadata::selection::Selection;
 use crate::target::{Links, Target, with_path};
 
@@ -40,7 +41,7 @@ use crate::target::{Links, Target, with_path};
 /// ```
 // @spec READ-SINGLE-007, READ-MEM-001
 pub struct MetadataBuffer<S: Selection> {
-    memory: MaybeUninit<S::Largest>,
+    memory: MaybeUninit<Largest<S>>,
 }
 
 impl<S: Selection> MetadataBuffer<S> {
@@ -198,7 +199,7 @@ fn read_target<'b, S: Selection>(
     let memory = unsafe {
         slice::from_raw_parts_mut(
             buffer.memory.as_mut_ptr().cast::<MaybeUninit<u8>>(),
-            size_of::<S::Largest>(),
+            size_of::<Largest<S>>(),
         )
     };
     metadata_or_error(read_one::<S>(target, memory)?, ReadKind::Single)

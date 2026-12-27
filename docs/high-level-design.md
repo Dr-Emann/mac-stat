@@ -82,13 +82,14 @@ directory:  [length | returned set | error | common] [directory section] [extend
 volume:     [length | returned set | common]         [volume section]                       [names, paths]
 ```
 
-The library describes one entry's buffer as a fixed header and common section followed by an unsized tail of bytes.
+The library describes each section as a struct with a field for every attribute the section can have, in the catalogue's order.
+Fields for attributes that were not requested are zero-sized.
+The kernel packs the requested attributes in the same order, so the struct's field offsets, which are known at compile time, are also the offsets in the kernel's buffer.
+
+One entry's buffer is a fixed header and common section followed by an unsized tail of bytes.
 The remaining sections are found within the tail, so a reference to the buffer covers exactly the bytes the kernel wrote for that entry.
 `Metadata` holds that reference.
 A section the selection does not request takes no space.
-
-The position of an attribute within its section is the total size of the requested attributes that precede it in the catalogue.
-The library computes it while compiling the caller's crate, so it is a constant in the compiled program.
 
 ### Access by section
 
@@ -118,10 +119,11 @@ Computing every offset from the returned set on each access avoids both but make
 `selection!` is a `macro_rules!` macro, and every name it uses is either one the caller wrote or one the library defines.
 The name of an attribute is also the name of a catalogue item, so the macro looks up its bit and value type by path.
 The macro expands to little more than the set of attributes the caller named.
-The library turns that set into positions and sizes with `const` functions over the catalogue, so the order in which the caller lists attributes does not affect the layout, and the catalogue does not have to be visible to other crates.
+The library defines one generic struct per section, and uses that set to decide which fields are zero-sized.
+The order in which the caller lists attributes therefore does not affect the layout, and the catalogue does not have to be visible to other crates.
 
-Generating a struct per section in the caller's crate would let the compiler lay out the fields, but every selection would repeat the whole catalogue, and the macro holding the catalogue would have to be exported.
-The compiled accessors are the same.
+The library's types would be simpler if the macro generated the structs, or said for every attribute whether it is selected.
+But then every selection would repeat the whole catalogue, and the macro holding the catalogue would have to be exported.
 
 A procedural macro could sort attributes, build names, and give more precise errors, but needs a second crate and slows every dependent's build.
 Joining identifiers in a declarative macro needs an unstable language feature or another dependency.

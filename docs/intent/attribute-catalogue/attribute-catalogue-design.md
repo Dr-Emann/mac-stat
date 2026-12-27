@@ -281,6 +281,11 @@ The value type decides, so an accessor needs no case for any particular attribut
 A trait implemented by every value type names its stored type and its returned type, and converts one to the other given the slot's position and the entry's variable-length data.
 It is the only code that follows an `AttributeReference`.
 
+The same trait gives the largest size of the data a reference leads to, which decides how large a buffer must be.
+For `CStr` it is `PATH_MAX`, the system's limit for a path, which is longer than its limit for a name.
+For `[u8]` it is the size of an access control list with the system's limit of 128 entries.
+For a type that is in the slot itself it is zero.
+
 The slot of a string can also be decoded as a `[u8]`, because both value types have the same stored type.
 That gives every byte the reference describes, including the terminating NUL, without looking at any of them.
 It is what a string's bytes accessor returns, as `Option<&[u8]>`.
@@ -360,7 +365,7 @@ The seal is a real restriction, not only the hiding of the traits' items, which 
 ### Table macro
 
 The table is a macro, private to the library, that passes all its rows to another macro given by name, along with tokens that macro needs.
-The library uses it to define the attribute markers, the accessors, the setters, and the attribute lists.
+The library uses it to define the attribute markers, the structs that describe each section's slots, the accessors, the setters, and the attribute lists.
 
 A row marks whether its attribute can be set, read in bulk, and requested for a volume.
 The marks can be listed in any order, because an attribute that lost one through its position would still compile, and would silently be missing a setter or a permitted use.
@@ -368,12 +373,8 @@ The marks can be listed in any order, because an attribute that lost one through
 ### Attribute lists
 
 For each section the catalogue has a list of its attributes in kernel order, usable in constant evaluation.
-An entry gives the attribute's name, bit, slot size, whether the slot holds a value or a reference, the largest size of the data a reference leads to, whether the attribute can be set, and whether volume selections may request it.
-Positions and sizes within a buffer, the size of the buffer itself, and which attributes a selection may request are computed from these lists.
-
-The largest size depends only on the value type.
-For `CStr` it is `PATH_MAX`, the system's limit for a path, which is longer than its limit for a name.
-For `[u8]` it is the size of an access control list with the system's limit of 128 entries.
+An entry gives the attribute's name, bit, slot size, whether the slot holds a value or a reference, whether the attribute can be set, and whether volume selections may request it.
+Which attributes a selection may request, and the layout of a buffer of attributes to set, are computed from these lists.
 
 ## Attributes left out
 

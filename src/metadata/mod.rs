@@ -6,6 +6,7 @@
 pub(crate) mod check;
 pub(crate) mod layout;
 pub(crate) mod selection;
+pub(crate) mod slots;
 pub(crate) mod views;
 
 #[cfg(test)]
@@ -14,7 +15,7 @@ mod tests;
 
 use std::fmt::{self, Debug};
 
-use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unalign};
+use zerocopy::{FromBytes, Immutable, KnownLayout, Unalign, Unaligned};
 
 use crate::catalogue::constants::ATTR_CMN_ERROR;
 use crate::catalogue::rows::Slot;
@@ -23,9 +24,10 @@ use crate::catalogue::types::AttributeSet;
 use crate::catalogue::value::Value;
 use crate::catalogue::value_type;
 use crate::types::ObjectType;
-use crate::{Attribute, Section, common};
-use layout::{offset, section_size, selected};
+use crate::{Attribute, common};
+use layout::{ErrorField, selected};
 use selection::{DescribesObjects, DescribesVolumes, Selection, Selects};
+use slots::Holds;
 use views::{Directory, Extended, File, Slots, View, Volume};
 
 /// One entry, as the kernel writes it.
@@ -34,7 +36,8 @@ use views::{Directory, Extended, File, Slots, View, Volume};
 struct Buffer<S: Selection> {
     length: Unalign<u32>,
     returned: Unalign<AttributeSet>,
-    common: S::Common,
+    error: ErrorField<S>,
+    common: slots::common::Slots<S>,
     /// The slots of the other sections, then variable-length data.
     variable: [u8],
 }
@@ -112,7 +115,8 @@ impl<'a, S: Selection> Metadata<'a, S> {
         if self.attribute::<common::object_type, ObjectType>()? != ObjectType::VDIR {
             return None;
         }
-        let (slots, _) = S::Directory::ref_from_prefix(&self.buffer.variable).ok()?;
+        let (slots, _) =
+            slots::directory::Slots::<S>::ref_from_prefix(&self.buffer.variable).ok()?;
         Some(Directory(Slots::new(
             self.buffer.returned.get().directory,
             slots,
@@ -124,7 +128,7 @@ impl<'a, S: Selection> Metadata<'a, S> {
         if self.attribute::<common::object_type, ObjectType>()? == ObjectType::VDIR {
             return None;
         }
-        let (slots, _) = S::File::ref_from_prefix(&self.buffer.variable).ok()?;
+        let (slots, _) = slots::file::Slots::<S>::ref_from_prefix(&self.buffer.variable).ok()?;
         Some(File(Slots::new(self.buffer.returned.get().file, slots)))
     }
 
@@ -132,23 +136,26 @@ impl<'a, S: Selection> Metadata<'a, S> {
     fn find_extended(self) -> Extended<'a, S> {
         let start = self
             .slots_end
-            .saturating_sub(const { section_size::<S>(Section::Extended) });
-        Extended(self.view(Section::Extended, start))
+            .saturating_sub(size_of::<slots::extended::Slots<S>>());
+        Extended(self.view(self.buffer.returned.get().extended, start))
     }
 
     #[inline]
     fn find_volume(self) -> Volume<'a, S> {
-        Volume(self.view(Section::Volume, 0))
+        Volume(self.view(self.buffer.returned.get().volume, 0))
     }
 
+    /// Returns the last section of the entry, whose slots begin at `start`.
     #[inline]
-    fn view(self, section: Section, start: usize) -> View<'a, S> {
+    fn view<T>(self, returned: u32, start: usize) -> View<'a, T>
+    where
+        T: FromBytes + KnownLayout + Immutable + Unaligned,
+    {
         let bytes = self.buffer.variable.get(start..).unwrap_or_default();
-        View::new(
-            self.buffer.returned.get().section(section),
-            bytes,
-            self.slots_end.saturating_sub(start),
-        )
+        match T::ref_from_prefix(bytes) {
+            Ok((slots, data)) => View::new(Some(Slots::new(returned, slots)), data),
+            Err(_) => View::new(None, &[]),
+        }
     }
 
     /// Decodes the slot of `A` as a `V`.
@@ -157,18 +164,24 @@ impl<'a, S: Selection> Metadata<'a, S> {
     fn attribute<A, V>(self) -> Option<V::Output<'a>>
     where
         A: Attribute,
+        slots::common::Slots<S>: Holds<A>,
         V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
     {
         let Self { buffer, slots_end } = self;
         if buffer.returned.get().common & A::BIT == 0 {
             return None;
         }
-        let at = const { offset::<S, A>() };
-        let (stored, _) = FromBytes::read_from_prefix(buffer.common.as_bytes().get(at..)?).ok()?;
-        let slot = at.cast_signed() - size_of::<S::Common>().cast_signed();
+        let slots = &buffer.common;
+        let stored = slots.stored()?;
+        let slot = const { slot_from_end::<A, slots::common::Slots<S>>() };
         let data = variable_data::<A>(&buffer.variable, slots_end)?;
         V::decode(stored, slot - slots_end.cast_signed(), data)
     }
+}
+
+/// Returns the position of the slot of `A` relative to the end of its section.
+const fn slot_from_end<A: Attribute, T: Holds<A>>() -> isize {
+    T::OFFSET.cast_signed() - size_of::<T>().cast_signed()
 }
 
 /// Returns the part of `bytes` that an attribute's reference may point into, which is empty for an
@@ -187,8 +200,7 @@ pub(crate) fn error_code<S: DescribesObjects>(metadata: Metadata<'_, S>) -> Opti
     if metadata.buffer.returned.get().common & ATTR_CMN_ERROR == 0 {
         return None;
     }
-    let (code, _) = u32::read_from_prefix(metadata.buffer.common.as_bytes()).ok()?;
-    Some(code)
+    metadata.buffer.error.as_ref().first().map(Unalign::get)
 }
 
 // @spec META-DEBUG-001, META-DEBUG-002, META-DEBUG-004
