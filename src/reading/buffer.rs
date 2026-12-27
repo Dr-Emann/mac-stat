@@ -7,7 +7,6 @@ use std::slice;
 
 use super::system::{metadata_or_error, read_one};
 use crate::Metadata;
-use crate::metadata::check::ReadKind;
 use crate::metadata::layout::Largest;
 use crate::metadata::selection::Selection;
 use crate::target::{Links, Target, with_path};
@@ -202,5 +201,5 @@ fn read_target<'b, S: Selection>(
             size_of::<Largest<S>>(),
         )
     };
-    metadata_or_error(read_one::<S>(target, memory)?, ReadKind::Single)
+    metadata_or_error(read_one::<S>(target, memory)?)
 }

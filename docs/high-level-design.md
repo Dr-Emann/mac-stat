@@ -265,8 +265,6 @@ The library checks the kernel's report and the entry length before exposing a vi
 It does not compare the layout with where the kernel happened to put variable-length data, because the position of that data is not documented and could change.
 An unexpected layout of sufficient length would therefore go unnoticed at runtime, so tests compare the layout with the running kernel.
 
-Two cases where a slot may be missing are handled separately: paths are excluded from bulk reads, and when a single read requests Finder information and the kernel omits it, everything after it is treated as unavailable.
-
 ### The buffer is uninitialized until the kernel fills it
 
 Read buffers are `MaybeUninit` as a whole.

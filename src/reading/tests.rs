@@ -6,7 +6,6 @@ use std::io::{self, ErrorKind};
 use super::bulk::batch;
 use super::system::{checked_length, metadata_or_error};
 use crate::bulk::EntryError;
-use crate::metadata::check::ReadKind;
 use crate::{Attribute, common, selection};
 
 selection! { struct Name { common { name } } }
@@ -109,8 +108,8 @@ fn a_single_result_that_does_not_fit_or_is_malformed_is_an_error() {
     );
 
     let mut bytes = entry("a", 0);
-    assert!(metadata_or_error::<Name>(&mut bytes, ReadKind::Single).is_ok());
+    assert!(metadata_or_error::<Name>(&mut bytes).is_ok());
     bytes.pop();
-    let error = metadata_or_error::<Name>(&mut bytes, ReadKind::Single).unwrap_err();
+    let error = metadata_or_error::<Name>(&mut bytes).unwrap_err();
     assert_eq!(error.kind(), ErrorKind::InvalidData);
 }

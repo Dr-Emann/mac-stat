@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::{env, io};
 
 use crate::catalogue::types::AttributeSet;
-use crate::metadata::check::{Mismatch, ReadKind, check};
+use crate::metadata::check::{Mismatch, check};
 use crate::metadata::layout::requested;
 use crate::{BulkReadable, Metadata, Selection};
 
@@ -19,12 +19,11 @@ const OPTIONS: u32 = PACK_INVAL_ATTRS | ATTR_CMN_EXTENDED;
 /// The bytes of one entry, which tests can alter before checking them.
 pub(super) struct Entry {
     pub(super) bytes: Vec<u8>,
-    pub(super) read: ReadKind,
 }
 
 impl Entry {
     pub(super) fn check<S: Selection>(&mut self) -> Result<Metadata<'_, S>, Mismatch> {
-        check(&mut self.bytes, self.read)
+        check(&mut self.bytes)
     }
 
     pub(super) fn word(&self, at: usize) -> u32 {
@@ -71,10 +70,7 @@ pub(super) fn single<S: Selection>(path: &Path) -> Entry {
     assert_eq!(status, 0, "{path:?}: {}", io::Error::last_os_error());
     let length = u32::from_ne_bytes(bytes[..4].try_into().unwrap()) as usize;
     bytes.truncate(length);
-    Entry {
-        bytes,
-        read: ReadKind::Single,
-    }
+    Entry { bytes }
 }
 
 pub(super) fn bulk<S: BulkReadable>(directory: &Path) -> Vec<Entry> {
@@ -102,7 +98,6 @@ pub(super) fn bulk<S: BulkReadable>(directory: &Path) -> Vec<Entry> {
             let (entry, after) = rest.split_at(length);
             entries.push(Entry {
                 bytes: entry.to_vec(),
-                read: ReadKind::Bulk,
             });
             rest = after;
         }

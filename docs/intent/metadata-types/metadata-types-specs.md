@@ -36,8 +36,8 @@ Its "bytes accessor" is the additional accessor that META-GET-011 requires, and 
 
 - [x] **META-CHECK-001**: If an entry's bytes differ in number from the entry's length field, or end before the last common slot, then building a `Metadata` from them shall yield the mismatch error.
 - [x] **META-CHECK-002**: If the kernel's reported set for an object selection lacks the object type but includes any directory, file, or extended bit, then building a `Metadata` shall yield the mismatch error even when `finder_info` is missing.
-- [x] **META-CHECK-003**: When a single read requests `finder_info` and the reported set omits it, the present set shall contain exactly the reported bits preceding `finder_info` in kernel packing order, including any reported header bits.
-- [x] **META-CHECK-004**: For every bulk read and every single read outside META-CHECK-003, the present set shall equal the reported set.
+- [x] **META-CHECK-003**: When a selection includes `finder_info` and an entry's reported set omits it, the present set shall contain exactly the reported bits preceding `finder_info` in kernel packing order, including any reported header bits, whether the entry came from a single read or a bulk read.
+- [x] **META-CHECK-004**: For every entry outside META-CHECK-003, the present set shall equal the reported set.
 - [x] **META-CHECK-005**: If an entry whose object type was returned, or an entry of a volume selection, ends before the last slot of the requested layout even after the exclusions in META-CHECK-003, then building a `Metadata` from it shall yield the mismatch error.
 - [x] **META-CHECK-006**: The library shall not reject an entry because of where its variable-length data lies.
 - [x] **META-CHECK-009**: The metadata types component shall contain no `unsafe` code except in its tests.

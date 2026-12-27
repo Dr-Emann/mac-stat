@@ -89,12 +89,18 @@ macro_rules! catalogue {
             /// Corresponds to `ATTR_CMN_FNDRINFO`.
             /// Numbers within it are always big-endian.
             ///
+            /// If the system does not return it, for example because the disk is damaged, it is [`None`],
+            /// and so is every other attribute of the entry except `name`, `device_id`,
+            /// `file_system_id`, `object_type`, `object_tag`, `created_time`, `modified_time`,
+            /// `changed_time`, `accessed_time`, and `backed_up_time`.
+            /// For an object that has none, the system normally returns zeros.
+            ///
             /// Can be set.
             /// It includes whether the object is hidden, as [`flags`](crate::common::flags) does, so
             /// setting one changes the other.
             /// If both are set together and disagree, this one decides.
             /// Cannot be read for a volume.
-            // @spec CAT-SET-004
+            // @spec CAT-SET-004, CAT-VALUE-007
             finder_info: ATTR_CMN_FNDRINFO => {[u8; 32]} [settable bulk];
             /// The user ID of the object's owner.
             ///

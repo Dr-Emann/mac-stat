@@ -9,7 +9,7 @@ use crate::catalogue::constants::{
     FSOPT_REPORT_FULLSIZE,
 };
 use crate::catalogue::types::AttributeSet;
-use crate::metadata::check::{ReadKind, check};
+use crate::metadata::check::check;
 use crate::metadata::layout::{requested, requested_in_bulk};
 use crate::metadata::selection::Selection;
 use crate::target::{Links, Target};
@@ -53,11 +53,8 @@ pub(super) fn checked_length(reported: u32, capacity: usize) -> io::Result<usize
 
 /// Checks the bytes of an entry, as [`check`] does, with an error callers can handle.
 // @spec READ-ERR-004
-pub(super) fn metadata_or_error<S: Selection>(
-    bytes: &mut [u8],
-    read: ReadKind,
-) -> io::Result<Metadata<'_, S>> {
-    Ok(check(bytes, read)?)
+pub(super) fn metadata_or_error<S: Selection>(bytes: &mut [u8]) -> io::Result<Metadata<'_, S>> {
+    Ok(check(bytes)?)
 }
 
 /// Issues the full request for `S` and returns the part of `memory` the system wrote.
