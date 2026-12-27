@@ -107,54 +107,146 @@ impl<'a, T> View<'a, T> {
     }
 }
 
-macro_rules! views {
-    ($($(#[$meta:meta])* $name:ident<$a:lifetime, $S:ident>($contents:ident<$slots:ty>);)*) => {
-        $(
-            $(#[$meta])*
-            ///
-            /// An accessor returns [`None`] if the value is missing or cannot be decoded.
-            // @spec META-GET-006
-            pub struct $name<$a, $S: Selection>(pub(super) $contents<$a, $slots>);
+/// The attributes of a directory that other objects do not have.
+///
+/// An accessor returns [`None`] if the value is missing or cannot be decoded.
+// @spec META-GET-006
+pub struct Directory<'a, S: Selection>(pub(super) SectionView<'a, directory::Slots<S>>);
 
-            impl<S: Selection> Clone for $name<'_, S> {
-                fn clone(&self) -> Self {
-                    *self
-                }
-            }
-
-            impl<S: Selection> Copy for $name<'_, S> {}
-
-            impl<'a, S: Selection> $name<'a, S> {
-                #[inline]
-                pub(super) fn attribute<A, V>(self) -> Option<V::Output<'a>>
-                where
-                    A: Attribute,
-                    $slots: Holds<A>,
-                    V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
-                {
-                    self.0.attribute::<A, V>()
-                }
-            }
-
-            // @spec META-DEBUG-003
-            impl<S: Selection> Debug for $name<'_, S> {
-                fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                    let mut output = f.debug_struct(stringify!($name));
-                    self.debug_attributes(&mut output);
-                    output.finish()
-                }
-            }
-        )*
-    };
+impl<S: Selection> Clone for Directory<'_, S> {
+    fn clone(&self) -> Self {
+        *self
+    }
 }
 
-views! {
-    /// The attributes of a directory that other objects do not have.
-    Directory<'a, S>(SectionView<directory::Slots<S>>);
-    /// The attributes of anything other than a directory.
-    File<'a, S>(SectionView<file::Slots<S>>);
-    /// The extended attributes of an object.
-    Extended<'a, S>(View<extended::Slots<S>>);
-    /// The attributes of a mounted volume.
-    Volume<'a, S>(View<volume::Slots<S>>);
+impl<S: Selection> Copy for Directory<'_, S> {}
+
+impl<'a, S: Selection> Directory<'a, S> {
+    #[inline]
+    pub(super) fn attribute<A, V>(self) -> Option<V::Output<'a>>
+    where
+        A: Attribute,
+        directory::Slots<S>: Holds<A>,
+        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+    {
+        let Self(section) = self;
+        section.attribute::<A, V>()
+    }
+}
+
+// @spec META-DEBUG-003
+impl<S: Selection> Debug for Directory<'_, S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut output = f.debug_struct("Directory");
+        self.debug_attributes(&mut output);
+        output.finish()
+    }
+}
+
+/// The attributes of anything other than a directory.
+///
+/// An accessor returns [`None`] if the value is missing or cannot be decoded.
+// @spec META-GET-006
+pub struct File<'a, S: Selection>(pub(super) SectionView<'a, file::Slots<S>>);
+
+impl<S: Selection> Clone for File<'_, S> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<S: Selection> Copy for File<'_, S> {}
+
+impl<'a, S: Selection> File<'a, S> {
+    #[inline]
+    pub(super) fn attribute<A, V>(self) -> Option<V::Output<'a>>
+    where
+        A: Attribute,
+        file::Slots<S>: Holds<A>,
+        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+    {
+        let Self(section) = self;
+        section.attribute::<A, V>()
+    }
+}
+
+// @spec META-DEBUG-003
+impl<S: Selection> Debug for File<'_, S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut output = f.debug_struct("File");
+        self.debug_attributes(&mut output);
+        output.finish()
+    }
+}
+
+/// The extended attributes of an object.
+///
+/// An accessor returns [`None`] if the value is missing or cannot be decoded.
+// @spec META-GET-006
+pub struct Extended<'a, S: Selection>(pub(super) View<'a, extended::Slots<S>>);
+
+impl<S: Selection> Clone for Extended<'_, S> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<S: Selection> Copy for Extended<'_, S> {}
+
+impl<'a, S: Selection> Extended<'a, S> {
+    #[inline]
+    pub(super) fn attribute<A, V>(self) -> Option<V::Output<'a>>
+    where
+        A: Attribute,
+        extended::Slots<S>: Holds<A>,
+        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+    {
+        let Self(view) = self;
+        view.attribute::<A, V>()
+    }
+}
+
+// @spec META-DEBUG-003
+impl<S: Selection> Debug for Extended<'_, S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut output = f.debug_struct("Extended");
+        self.debug_attributes(&mut output);
+        output.finish()
+    }
+}
+
+/// The attributes of a mounted volume.
+///
+/// An accessor returns [`None`] if the value is missing or cannot be decoded.
+// @spec META-GET-006
+pub struct Volume<'a, S: Selection>(pub(super) View<'a, volume::Slots<S>>);
+
+impl<S: Selection> Clone for Volume<'_, S> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<S: Selection> Copy for Volume<'_, S> {}
+
+impl<'a, S: Selection> Volume<'a, S> {
+    #[inline]
+    pub(super) fn attribute<A, V>(self) -> Option<V::Output<'a>>
+    where
+        A: Attribute,
+        volume::Slots<S>: Holds<A>,
+        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+    {
+        let Self(view) = self;
+        view.attribute::<A, V>()
+    }
+}
+
+// @spec META-DEBUG-003
+impl<S: Selection> Debug for Volume<'_, S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut output = f.debug_struct("Volume");
+        self.debug_attributes(&mut output);
+        output.finish()
+    }
 }
