@@ -24,7 +24,7 @@ Its "bytes accessor" is the additional accessor that META-GET-011 requires, and 
 - [x] **META-DECL-008**: If a selection is used for a bulk read and does not include `common::name`, then compilation shall fail with a message that names `name`.
 - [x] **META-DECL-009**: When a `selection!` declaration lists a deprecated attribute, compilation shall produce exactly one deprecation warning for that attribute at the declaration.
 - [x] **META-DECL-010**: `selection!` shall work in a crate that depends on this library and on none of its dependencies.
-- [x] **META-DECL-011**: `Selects<A>` shall be public and implemented for exactly the attributes a selection includes, and `DescribesObjects` and `DescribesVolumes` shall be public and implemented for object selections and volume selections respectively, so that a function generic over a selection with these bounds can call every accessor of `A` on `Metadata<'_, S>` or on the view for `A`'s section.
+- [x] **META-DECL-011**: `selection!` shall implement the public trait `Selects<A>` for exactly the listed attributes and the public trait `DescribesObjects` or `DescribesVolumes` matching the selection kind, so that generic code can call common accessors with `S: Selects<A>` alone and obtain other section views with the matching kind bound.
 
 ## Layout
 
@@ -64,7 +64,7 @@ Its "bytes accessor" is the additional accessor that META-GET-011 requires, and 
 - [x] **META-GET-007**: Where META-GET-002 applies to an entry returned without its object type, the entry's last slot shall be its last common slot.
 - [x] **META-GET-008**: The library shall make available to its reading component the error code the kernel returned for an entry of an object selection.
 - [x] **META-GET-009**: The public signature of each accessor shall name the type it returns without referring to a trait's associated type.
-- [x] **META-GET-003**: If code calls an accessor of an attribute the selection of its `Metadata` or view does not include, then compilation shall fail with a message that names the selection and the attribute.
+- [x] **META-GET-003**: If code calls an accessor for an attribute absent from the selection's attribute list, then building that code shall fail with a diagnostic naming the selection and attribute even if the caller implemented `Selects` for it.
 - [x] **META-GET-004**: A string or byte slice returned by an accessor shall remain usable after the `Metadata` or view it was read through is dropped, for as long as the buffer is borrowed.
 - [x] **META-GET-005**: Each accessor shall carry the documentation and any deprecation of its attribute's row in the catalogue.
 - [x] **META-GET-010**: When compiled with optimizations, the accessor of an attribute in the common, directory, or file section whose slot holds the value itself shall have no conditional branch except the test of the attribute's bit in the returned set, and shall call no function.

@@ -1,22 +1,16 @@
-error[E0080]: evaluation panicked: a selection that describes volumes cannot be used for bulk reads
- --> $RUST/core/src/panic.rs
-  |
-  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
-  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Bad as mac_stat::metadata::check::SelectionChecked>::OK_IN_BULK` failed here
-  |
- ::: src/metadata/check.rs
-  |
-  |                 panic!("a selection that describes volumes cannot be used for bulk reads")
-  |                 -------------------------------------------------------------------------- in this macro invocation
-
-note: erroneous constant encountered
- --> src/metadata/layout.rs
-  |
-  |     let () = <S as SelectionChecked>::OK_IN_BULK;
-  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-note: the above error was encountered while instantiating `fn mac_stat::metadata::layout::requested_in_bulk::<Bad>`
- --> src/reading/system.rs
-  |
-  |     let mut request = request(requested_in_bulk::<S>());
-  |                               ^^^^^^^^^^^^^^^^^^^^^^^^
+error[E0271]: type mismatch resolving `<Bad as Selection>::Kind == Objects`
+  --> tests/ui/reading/bulk_read_of_volume.rs:10:37
+   |
+10 | impl mac_stat::DescribesObjects for Bad {}
+   |                                     ^^^ type mismatch resolving `<Bad as Selection>::Kind == Objects`
+   |
+note: expected this to be `mac_stat::__private::Objects`
+  --> tests/ui/reading/bulk_read_of_volume.rs:7:17
+   |
+ 7 |     type Kind = mac_stat::__private::Volumes;
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `DescribesObjects`
+  --> src/metadata/selection.rs
+   |
+   | pub trait DescribesObjects: Selection<Kind = Objects> {}
+   |                                       ^^^^^^^^^^^^^^ required by this bound in `DescribesObjects`
