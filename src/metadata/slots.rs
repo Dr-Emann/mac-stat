@@ -54,7 +54,7 @@ const fn slot_bit<A: Attribute, P: Presence>() -> u32 {
 
 /// Returns the largest size of the data of `A`, in whole slots.
 const fn longest_data<A: Attribute>() -> usize {
-    <A::Value as Value>::LARGEST_DATA.next_multiple_of(4)
+    A::LARGEST_DATA.next_multiple_of(4)
 }
 
 /// The slots of the section that `A` belongs to.
@@ -123,7 +123,7 @@ macro_rules! define_slots {
     ({} $($section:ident {
         $(
             $(#[$meta:meta])*
-            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*];
+            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*] $(data: $bound:ident)?;
         )*
     })*) => {
         /// A list of attributes as nested pairs ending in `()`.

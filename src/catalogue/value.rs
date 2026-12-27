@@ -4,7 +4,6 @@ use std::hash::Hash;
 
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
-use super::constants::{LARGEST_ACCESS_CONTROL_LIST, LONGEST_PATH};
 use super::rows::Slot;
 
 /// What an attribute holds, which decides both its slot in the entry and what its
@@ -15,9 +14,6 @@ pub trait Value {
     type Stored: FromBytes + KnownLayout + Immutable + Copy + Debug + Eq + Hash;
     /// Whether the slot holds the value or a reference to it.
     const SLOT: Slot;
-    /// The largest size of the data a reference leads to, in bytes, or zero if there is none.
-    // @spec CAT-TABLE-012
-    const LARGEST_DATA: usize;
     /// The type inside `Some` when decoding succeeds.
     type Output<'a>;
 
@@ -40,7 +36,6 @@ macro_rules! sized_values {
             type Stored = $value;
             type Output<'a> = $value;
             const SLOT: $crate::catalogue::rows::Slot = $crate::catalogue::rows::Slot::Value;
-            const LARGEST_DATA: usize = 0;
 
             #[inline]
             fn decode(stored: $value, _: isize, _: &[u8]) -> Option<$value> {
@@ -68,8 +63,6 @@ impl Value for [u8] {
     type Stored = AttributeReference;
     type Output<'a> = &'a [u8];
     const SLOT: Slot = Slot::Reference;
-    // An access control list is the only value of this type.
-    const LARGEST_DATA: usize = LARGEST_ACCESS_CONTROL_LIST;
 
     #[inline]
     fn decode(stored: AttributeReference, slot: isize, variable: &[u8]) -> Option<&[u8]> {
@@ -86,8 +79,6 @@ impl Value for CStr {
     type Stored = AttributeReference;
     type Output<'a> = &'a CStr;
     const SLOT: Slot = Slot::Reference;
-    // Longer than the limit for a name.
-    const LARGEST_DATA: usize = LONGEST_PATH;
 
     #[inline]
     fn decode(stored: AttributeReference, slot: isize, variable: &[u8]) -> Option<&CStr> {

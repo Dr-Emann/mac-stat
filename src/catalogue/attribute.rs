@@ -40,6 +40,9 @@ pub trait Attribute: sealed::Sealed {
     /// The bit that requests the attribute within its section.
     #[doc(hidden)]
     const BIT: u32;
+    /// The bound in bytes for the attribute's variable-length data.
+    #[doc(hidden)]
+    const LARGEST_DATA: usize = 0;
     /// What the attribute holds.
     #[doc(hidden)]
     type Value: Value + ?Sized;

@@ -176,7 +176,7 @@ macro_rules! define_setters {
     ({} common {
         $(
             $(#[$meta:meta])*
-            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*];
+            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*] $(data: $bound:ident)?;
         )*
     } $($other:ident $rows:tt)*) => {
         #[allow(deprecated)]
