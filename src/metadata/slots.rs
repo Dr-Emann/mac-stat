@@ -4,6 +4,7 @@
 #![allow(unnameable_types)]
 
 use std::mem::offset_of;
+use std::panic::{RefUnwindSafe, UnwindSafe};
 
 use zerocopy::{FromBytes, Immutable, KnownLayout, Unalign, Unaligned};
 
@@ -13,6 +14,16 @@ use crate::catalogue::table;
 use crate::catalogue::types::AttributeSet;
 use crate::catalogue::value::Value;
 
+/// What a field needs for views to be shared between threads whatever their selection.
+// @spec META-GET-015
+#[allow(
+    unreachable_pub,
+    reason = "Rust 1.93 overlooks the bound on SelectionKind::Error"
+)]
+pub trait Shareable: Send + Sync + UnwindSafe + RefUnwindSafe {}
+
+impl<T: Send + Sync + UnwindSafe + RefUnwindSafe> Shareable for T {}
+
 /// Whether a field occupies space.
 #[allow(
     unreachable_pub,
@@ -20,22 +31,23 @@ use crate::catalogue::value::Value;
 )]
 pub trait Presence {
     /// The type of the attribute's field: one element for a slot, zero otherwise.
-    type Field<T: FromBytes + KnownLayout + Immutable>: AsRef<[Unalign<T>]>
+    type Field<T: FromBytes + KnownLayout + Immutable + Shareable>: AsRef<[Unalign<T>]>
         + FromBytes
         + KnownLayout
         + Immutable
-        + Unaligned;
+        + Unaligned
+        + Shareable;
 }
 
 pub enum Present {}
 pub enum Absent {}
 
 impl Presence for Present {
-    type Field<T: FromBytes + KnownLayout + Immutable> = [Unalign<T>; 1];
+    type Field<T: FromBytes + KnownLayout + Immutable + Shareable> = [Unalign<T>; 1];
 }
 
 impl Presence for Absent {
-    type Field<T: FromBytes + KnownLayout + Immutable> = [Unalign<T>; 0];
+    type Field<T: FromBytes + KnownLayout + Immutable + Shareable> = [Unalign<T>; 0];
 }
 
 type AttributesWithSlots<S> =
@@ -43,7 +55,10 @@ type AttributesWithSlots<S> =
 type Stored<A> = <<A as Attribute>::Value as Value>::Stored;
 type Field<P, T> = <P as Presence>::Field<T>;
 
-const fn slot_bit<A: Attribute, P: Presence>() -> u32 {
+const fn slot_bit<A: Attribute, P: Presence>() -> u32
+where
+    Stored<A>: Shareable,
+{
     assert!(size_of::<Stored<A>>() != 0);
     if size_of::<Field<P, Stored<A>>>() == 0 {
         0

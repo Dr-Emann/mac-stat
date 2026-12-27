@@ -5,12 +5,13 @@ use std::fmt::Debug;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
+use std::panic::{RefUnwindSafe, UnwindSafe};
 use std::path::Path;
 
 use super::kernel::{bulk, directory, single};
 use crate::types::ObjectType;
-use crate::views::File;
-use crate::{DescribesObjects, Metadata, Selects, file, selection};
+use crate::views::{Directory, Extended, File, Volume};
+use crate::{DescribesObjects, Metadata, Selection, Selects, file, selection};
 
 selection! {
     struct Entry {
@@ -214,6 +215,20 @@ fn metadata_and_views_are_copies_that_borrow_the_buffer() {
         length(single::<Listed>(&path).check::<Listed>().unwrap()),
         Some(5)
     );
+}
+
+// @spec META-GET-015
+#[test]
+fn metadata_and_views_of_any_selection_can_be_shared_between_threads() {
+    fn requires<T: Send + Sync + UnwindSafe + RefUnwindSafe>() {}
+    fn for_any_selection<'a, S: Selection + 'a>() {
+        requires::<Metadata<'a, S>>();
+        requires::<Directory<'a, S>>();
+        requires::<File<'a, S>>();
+        requires::<Extended<'a, S>>();
+        requires::<Volume<'a, S>>();
+    }
+    for_any_selection::<NameOnly>();
 }
 
 selection! {
