@@ -18,12 +18,6 @@ use zerocopy::IntoBytes;
 // @spec CAT-TYPE-003
 const fn require_bytes<A: Attribute<Value: IntoBytes>>() {}
 
-macro_rules! value_type {
-    ({$value:ty}) => {
-        $value
-    };
-}
-
 macro_rules! mark {
     (settable $name:ident) => {
         const _: () = $crate::catalogue::require_bytes::<$name>();
@@ -33,12 +27,6 @@ macro_rules! mark {
     };
     (volumes $name:ident) => {
         impl $crate::AllowedForVolumes for $name {}
-    };
-}
-
-macro_rules! marks {
-    ($name:ident [$($mark:ident)*]) => {
-        $(mark!($mark $name);)*
     };
 }
 
@@ -76,14 +64,13 @@ macro_rules! section {
     };
 }
 use section;
-pub(crate) use value_type;
 
 // @spec CAT-TABLE-012, CAT-MARK-001, CAT-MARK-002, CAT-MARK-007, CAT-DEPR-001, CAT-DEPR-003
 macro_rules! define_markers {
     ({} $($section:ident {
         $(
             $(#[$meta:meta])*
-            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*] $(data: $bound:ident)?;
+            $name:ident $(/ $bytes:ident)?: $constant:ident => {$value:ty} [$($mark:ident)*] $(data: $bound:ident)?;
         )*
     })*) => {
         $(
@@ -104,9 +91,9 @@ macro_rules! define_markers {
                             const SECTION: $crate::Section = section!($section);
                             const BIT: u32 = $crate::catalogue::constants::$constant;
                             $(const LARGEST_DATA: usize = $crate::catalogue::constants::$bound;)?
-                            type Value = value_type!($value);
+                            type Value = $value;
                         }
-                        marks!($name [$($mark)*]);
+                        $(mark!($mark $name);)*
                     };
                 )*
             }

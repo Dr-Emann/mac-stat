@@ -102,13 +102,13 @@ macro_rules! same_alone_and_together {
 
 macro_rules! value {
     ($entry:ident common $name:ident) => {
-        format!("{:?}", $entry.$name())
+        $entry.$name()
     };
     ($entry:ident extended $name:ident) => {
-        format!("{:?}", $entry.extended().$name())
+        $entry.extended().$name()
     };
     ($entry:ident $section:ident $name:ident) => {
-        format!("{:?}", $entry.$section().map(|view| view.$name()))
+        $entry.$section().map(|view| view.$name())
     };
 }
 

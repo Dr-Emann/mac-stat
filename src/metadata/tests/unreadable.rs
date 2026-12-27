@@ -14,7 +14,7 @@ use std::process::{Command, Stdio};
 use std::{env, io, iter, ptr};
 
 use super::kernel::{bulk, single};
-use crate::selection;
+use crate::{BulkReadable, DescribesObjects, Metadata, Selects, common, file, selection};
 
 selection! {
     struct Plain {
@@ -154,27 +154,38 @@ const MISSING: Later = Later {
     data_length: None,
 };
 
-macro_rules! later {
-    ($entry:expr) => {
-        Later {
-            owner_id: $entry.owner_id(),
-            group_id: $entry.group_id(),
-            file_id: $entry.file_id(),
-            data_length: $entry.file().unwrap().data_length(),
-        }
-    };
+fn later<S>(entry: Metadata<'_, S>) -> Later
+where
+    S: DescribesObjects
+        + Selects<common::owner_id>
+        + Selects<common::group_id>
+        + Selects<common::file_id>
+        + Selects<file::data_length>,
+{
+    Later {
+        owner_id: entry.owner_id(),
+        group_id: entry.group_id(),
+        file_id: entry.file_id(),
+        data_length: entry.file().unwrap().data_length(),
+    }
 }
 
-macro_rules! read_in_bulk {
-    ($selection:ty, $volume:expr, $name:expr) => {{
-        let name: &CStr = $name;
-        let mut entries = bulk::<$selection>(&$volume.mount_point);
-        let entry = entries.iter_mut().find_map(|entry| {
-            let entry = entry.check::<$selection>().unwrap();
-            (entry.name() == Some(name)).then(|| (entry.finder_info(), later!(entry)))
-        });
-        entry.unwrap()
-    }};
+fn read_in_bulk<S>(volume: &Volume, name: &CStr) -> (Option<[u8; 32]>, Later)
+where
+    S: BulkReadable
+        + Selects<common::finder_info>
+        + Selects<common::owner_id>
+        + Selects<common::group_id>
+        + Selects<common::file_id>
+        + Selects<file::data_length>,
+{
+    for mut entry in bulk::<S>(&volume.mount_point) {
+        let entry = entry.check::<S>().unwrap();
+        if entry.name() == Some(name) {
+            return (entry.finder_info(), later(entry));
+        }
+    }
+    panic!("missing directory entry {name:?}")
 }
 
 // @spec META-CHECK-003, META-CHECK-004
@@ -204,18 +215,18 @@ fn unreadable_finder_information_never_gives_wrong_values() {
     let mut entry = single::<Plain>(&intact);
     let entry = entry.check::<Plain>().unwrap();
     assert_eq!(entry.finder_info(), Some([0; 32]));
-    assert_eq!(later!(entry), correct(&intact));
-    let read = read_in_bulk!(ReadSingly, volume, c"INTACT");
+    assert_eq!(later(entry), correct(&intact));
+    let read = read_in_bulk::<ReadSingly>(&volume, c"INTACT");
     assert_eq!(read, (Some([0; 32]), correct(&intact)));
 
     let mut entry = single::<Plain>(&damaged);
     let entry = entry.check::<Plain>().unwrap();
     assert_eq!(entry.name(), Some(c"DAMAGED"));
-    assert_eq!((entry.finder_info(), later!(entry)), (None, MISSING));
-    let read = read_in_bulk!(ReadSingly, volume, c"DAMAGED");
+    assert_eq!((entry.finder_info(), later(entry)), (None, MISSING));
+    let read = read_in_bulk::<ReadSingly>(&volume, c"DAMAGED");
     assert_eq!(read, (None, MISSING));
 
     // Whether the filesystem has its own bulk reads depends on the version of macOS.
-    let (_, later) = read_in_bulk!(Plain, volume, c"DAMAGED");
+    let (_, later) = read_in_bulk::<Plain>(&volume, c"DAMAGED");
     assert!([MISSING, correct(&damaged)].contains(&later), "{later:?}");
 }

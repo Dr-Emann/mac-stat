@@ -22,7 +22,6 @@ use crate::catalogue::rows::SlotContents;
 use crate::catalogue::table;
 use crate::catalogue::types::AttributeSet;
 use crate::catalogue::value::Value;
-use crate::catalogue::value_type;
 use crate::types::ObjectType;
 use crate::{Attribute, common};
 use layout::{ErrorField, selected};
@@ -299,7 +298,7 @@ macro_rules! define_accessors {
     ({} $($section:ident {
         $(
             $(#[$meta:meta])*
-            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*] $(data: $bound:ident)?;
+            $name:ident $(/ $bytes:ident)?: $constant:ident => {$($value:tt)+} $marks:tt $(data: $bound:ident)?;
         )*
     })*) => {
         $(
@@ -308,15 +307,15 @@ macro_rules! define_accessors {
                 $(
                     $(#[$meta])*
                     #[inline]
-                    pub fn $name(self) -> Option<output_type!('a $value)>
+                    pub fn $name(self) -> Option<output_type!('a {$($value)+})>
                     where
                         S: Selects<crate::$section::$name>,
                     {
                         const { require_selected::<S, crate::$section::$name>() };
-                        self.attribute::<crate::$section::$name, value_type!($value)>()
+                        self.attribute::<crate::$section::$name, $($value)+>()
                     }
 
-                    bytes_accessor!({$(#[$meta])*} 'a S $section $name $(/ $bytes)? $value);
+                    bytes_accessor!({$(#[$meta])*} 'a S $section $name $(/ $bytes)? {$($value)+});
                 )*
 
                 fn debug_attributes(self, output: &mut fmt::DebugStruct<'_, '_>) {
@@ -324,7 +323,7 @@ macro_rules! define_accessors {
                         if const { selected::<S>().$section & <crate::$section::$name>::BIT != 0 } {
                             output.field(
                                 stringify!($name),
-                                &self.attribute::<crate::$section::$name, value_type!($value)>(),
+                                &self.attribute::<crate::$section::$name, $($value)+>(),
                             );
                         }
                     )*
