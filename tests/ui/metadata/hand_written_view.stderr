@@ -1,0 +1,17 @@
+error[E0271]: type mismatch resolving `<Object as Selection>::Kind == Volumes`
+ --> tests/ui/metadata/hand_written_view.rs:7:27
+  |
+7 | impl DescribesVolumes for Object {}
+  |                           ^^^^^^ type mismatch resolving `<Object as Selection>::Kind == Volumes`
+  |
+note: expected this to be `mac_stat::__private::Volumes`
+ --> tests/ui/metadata/hand_written_view.rs:6:1
+  |
+6 | selection! { struct Object {} }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `DescribesVolumes`
+ --> src/metadata/selection.rs
+  |
+  | pub trait DescribesVolumes: Selection<Kind = Volumes> {}
+  |                                       ^^^^^^^^^^^^^^ required by this bound in `DescribesVolumes`
+  = note: this error originates in the macro `$crate::selection` which comes from the expansion of the macro `selection` (in Nightly builds, run with -Z macro-backtrace for more info)

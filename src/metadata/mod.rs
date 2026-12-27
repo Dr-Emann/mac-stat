@@ -254,6 +254,14 @@ macro_rules! returned {
     };
 }
 
+// A hand-written Selects implementation can claim an attribute absent from the list.
+const fn require_selected<S: Selection, A: Attribute>() {
+    assert!(
+        selected::<S>().section(A::SECTION) & A::BIT != 0,
+        "the selection does not include this attribute",
+    );
+}
+
 /// Expands to the accessor for the bytes of a string, or to nothing for any other value.
 // @spec CAT-TABLE-015, META-GET-005, META-GET-011, META-GET-013, META-GET-014
 macro_rules! bytes_accessor {
@@ -273,6 +281,7 @@ macro_rules! bytes_accessor {
         where
             $S: Selects<crate::$section::$name>,
         {
+            const { require_selected::<$S, crate::$section::$name>() };
             self.attribute::<crate::$section::$name, [u8]>()
         }
     };
@@ -300,6 +309,7 @@ macro_rules! define_accessors {
                     where
                         S: Selects<crate::$section::$name>,
                     {
+                        const { require_selected::<S, crate::$section::$name>() };
                         self.attribute::<crate::$section::$name, value_type!($value)>()
                     }
 

@@ -116,14 +116,16 @@ Every system call that reads needs the first, even if the caller never looks at 
 The compiler evaluates the constant when it builds code that reads with the selection, so `cargo build` reports the error and `cargo check` does not.
 
 Choosing the attributes to request for a bulk read also evaluates a second constant, which holds only if the selection describes objects and its list includes `name`.
-The bounds on bulk reads already require the traits that say so, but a hand-written selection can implement those falsely.
+The bounds on bulk reads already require an object selection and `Selects<common::name>`, but a hand-written implementation of `Selects` can claim a name the attribute list omits.
 A list that includes a path cannot be used for a bulk read, where the kernel can leave out the path's slot, because the bounds check the list itself.
 
 The caller cannot override the blanket implementations, so the guarantee holds for a hand-written `Selection` as much as for the macro's, and it needs no `unsafe` code, which keeps the library usable from a crate that forbids unsafe code.
 
-The other generated traits need no such check.
-`Selects`, `DescribesObjects`, and `DescribesVolumes` carry no size, and every read through them is guarded by the returned set and bounds-checked against the buffer.
-A false implementation therefore gives `None` for an attribute that was not requested, and cannot read outside the entry.
+The bounds on a public accessor let generic callers express which attributes they need.
+When the compiler builds the accessor it also checks the selection's attribute list in a constant, so a hand-written `Selects` implementation cannot expose an implicit slot.
+Internal reads of the object type use the slot directly.
+Omitting a `Selects` implementation on a hand-written selection prevents calling that accessor, but `Debug` still follows the attribute list.
+`DescribesObjects` and `DescribesVolumes` require the matching selection kind, so a caller cannot use a hand-written implementation to obtain a view of the wrong kind.
 Only `Attribute` adds a requirement on its contents, and the catalogue seals it so that callers cannot implement it at all (`attribute-catalogue` § Attribute markers).
 
 ## Layout
@@ -203,7 +205,7 @@ Common attributes are methods of `Metadata`; the rest are methods of the view fo
 
 An accessor:
 
-- compiles only if the selection includes the attribute, and otherwise the message is "`Entry` does not select the attribute `flags`";
+- compiles only if the selection includes the attribute, with a diagnostic naming both on failure;
 - returns `None` if the attribute's bit is not in the returned set;
 - otherwise reads the slot at a constant offset and converts it as the catalogue defines.
 
@@ -367,10 +369,11 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 | Where a reference may point | Only after the last slot | Anywhere in the entry after the common slots | The wider range would let a corrupt reference return the contents of a slot. Keeping the position costs one word in `Metadata` and a comparison per string access. |
 | `name` in bulk reads | The selection must include it | Always request it for objects | A selection used only for single reads would pay for a string it does not want. |
 | Soundness of a hand-written selection | The trait takes only a list of attributes and a kind, and the library checks at compile time that they belong together | An `unsafe` trait; a sealed trait; types of the right sizes given by the macro and checked by the library | A declarative macro has no privilege a hand-written implementation lacks, so sealing the trait would stop the macro as well. An `unsafe` trait would need an `unsafe impl` in the macro, which would break a caller crate that forbids unsafe code. Sizes that an implementation does not give cannot be wrong. |
-| Implementing `DescribesObjects` and `DescribesVolumes` | By the macro, for the selection it declares | By the library, for every selection of the matching kind | The error for using the wrong kind of selection would report a type mismatch instead of saying what the selection does not describe. A false implementation written by hand can only make accessors return `None`. |
+| Implementing `DescribesObjects` and `DescribesVolumes` | By the macro, for the selection it declares | By the library, for every selection of the matching kind | The error for using the wrong kind of selection would report a type mismatch instead of saying what the selection does not describe. The associated kind bound rejects conflicting hand-written implementations. |
 | Statement of the selected attributes | A list of types, from which the masks are computed | A mask beside the list, with a check that they agree; a mask alone, checked against the catalogue before a bulk read | One statement cannot disagree with itself, and a list of sealed types cannot name a bit the catalogue lacks. A mask alone could not give the error that names the attribute when a selection is used for a bulk read it does not allow. |
 | Attributes of a hand-written selection | Checked in a constant that every read evaluates | Checking in the macro only; removing forbidden bits from the request; an error when reading | The macro's check does not run for a hand-written implementation. Removing bits would hide the mistake, and an error at run time would go against the tenet preferring compile-time rejection. |
 | Tests that check bytes of their own | Inside the library's source | In `tests`, reaching the check through a hidden public item, a Cargo feature, or an `unsafe` function | A hidden item or a feature would let any crate build a `Metadata` from bytes the kernel never wrote. Marking the check `unsafe` would claim a risk of undefined behaviour that it does not have. |
+| Accessor eligibility | Check the attribute list at compile time | Trust `Selects` alone | A caller can implement the trait for an implicit attribute absent from the list. |
 | Object type in `Debug` and accessors | Only if selected | Always, since it is always requested | A selection shows and offers what its author listed. `file()` and `directory()` answer the common question without it. |
 | Views of an entry with no extended slots | The view holds no slots, and each accessor tests for that | `extended()` returns an `Option`; a view of slots that are all zero | An `Option` would be a case for every caller to handle, although bulk reads already report such an entry as an error. A reference to zeroed slots would point outside the entry. Only `Extended` and `Volume` pay for the test. |
 | Reading a string without searching it | A second accessor, such as `name_bytes` | A generic method, as in `entry.bytes::<common::name>()`; a string type that converts to a `CStr` on request | Documentation and editors list the accessor beside the one for the `CStr`, and needs no bounds to reject other attributes. A string type would give every caller who wants a `CStr` a second failure to handle. |

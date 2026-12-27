@@ -96,13 +96,13 @@ pub trait Selects<A>: Selection {}
 #[diagnostic::on_unimplemented(
     message = "`{Self}` does not describe files and directories, so it has no `file`, `directory`, or `extended` section"
 )]
-pub trait DescribesObjects: Selection {}
+pub trait DescribesObjects: Selection<Kind = Objects> {}
 
 /// A selection that describes volumes.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` does not describe volumes, so it has no `volume` section"
 )]
-pub trait DescribesVolumes: Selection {}
+pub trait DescribesVolumes: Selection<Kind = Volumes> {}
 
 /// A list of attributes that can all be read in bulk.
 pub trait AllAllowedInBulk: AttributeList {}
