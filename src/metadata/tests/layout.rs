@@ -76,6 +76,19 @@ fn the_request_matches_the_slots_and_control_bits() {
     check_slots::<Repeated>();
 }
 
+// @spec META-DECL-002, META-DECL-011, META-LAYOUT-002
+#[test]
+fn an_empty_volume_section_selects_volumes_in_either_order() {
+    selection! { struct First { volume {} common { device_id } } }
+    selection! { struct Last { common { device_id } volume {} } }
+
+    fn request<S: crate::DescribesVolumes>() -> AttributeSet {
+        requested::<S>()
+    }
+    assert_eq!(request::<First>(), request::<Last>());
+    assert_eq!(request::<First>().volume, ATTR_VOL_INFO);
+}
+
 // @spec META-LAYOUT-005
 #[test]
 fn entry_size_uses_the_selected_attributes_variable_length_data_bounds() {

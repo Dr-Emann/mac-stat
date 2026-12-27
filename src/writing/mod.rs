@@ -10,7 +10,7 @@ use std::path::Path;
 use zerocopy::{FromBytes, Immutable, IntoBytes};
 
 use crate::catalogue::rows::{Access, rows};
-use crate::catalogue::{if_settable, table, value_type};
+use crate::catalogue::{if_settable, table};
 use crate::target::{Links, Target, with_path};
 use crate::{Attribute, Section};
 
@@ -176,15 +176,15 @@ macro_rules! define_setters {
     ({} common {
         $(
             $(#[$meta:meta])*
-            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*] $(data: $bound:ident)?;
+            $name:ident $(/ $bytes:ident)?: $constant:ident => {$value:ty} $marks:tt $(data: $bound:ident)?;
         )*
     } $($other:ident $rows:tt)*) => {
         #[allow(deprecated)]
         impl Changes {
-            $(if_settable!([$($mark)*] {
+            $(if_settable!($marks {
                 $(#[$meta])*
                 #[inline]
-                pub fn $name(self, value: value_type!($value)) -> Self {
+                pub fn $name(self, value: $value) -> Self {
                     self.with::<crate::common::$name>(value)
                 }
             } {});)*
@@ -194,7 +194,7 @@ macro_rules! define_setters {
         impl Debug for Changes {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 let mut output = f.debug_struct("Changes");
-                $(if_settable!([$($mark)*] {
+                $(if_settable!($marks {
                     if let Some(value) = self.get::<crate::common::$name>() {
                         output.field(stringify!($name), &value);
                     }

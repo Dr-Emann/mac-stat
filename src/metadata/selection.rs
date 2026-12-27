@@ -176,6 +176,7 @@ macro_rules! selection {
     };
 
     (@describes $name:ident [$($attribute:path,)*] volume $($rest:ident)*) => {
+        $crate::selection!(@selection $name Volumes [$($attribute,)*]);
         impl $crate::DescribesVolumes for $name {}
 
         #[allow(deprecated)]
@@ -185,12 +186,18 @@ macro_rules! selection {
         $crate::selection!(@describes $name $attributes $($rest)*);
     };
     (@describes $name:ident $attributes:tt) => {
+        $crate::selection!(@selection $name Objects $attributes);
         impl $crate::DescribesObjects for $name {}
     };
 
-    (@kind volume $($rest:ident)*) => { $crate::__private::Volumes };
-    (@kind $section:ident $($rest:ident)*) => { $crate::selection!(@kind $($rest)*) };
-    (@kind) => { $crate::__private::Objects };
+    (@selection $name:ident $kind:ident [$($attribute:path,)*]) => {
+        impl $crate::Selection for $name {
+            const NAME: &'static str = ::core::stringify!($name);
+            type Kind = $crate::__private::$kind;
+            // This is the only use that should warn about a deprecated attribute.
+            type Attributes = $crate::selection!(@attributes $($attribute,)*);
+        }
+    };
 
     (
         $(#[$meta:meta])*
@@ -201,24 +208,15 @@ macro_rules! selection {
         $(#[$meta])*
         $vis enum $name {}
 
-        // The list of attributes is the one place that names each without allowing deprecation, so
-        // a deprecated attribute gives one warning.
         const _: () = {
-            impl $crate::Selection for $name {
-                const NAME: &'static str = ::core::stringify!($name);
-                type Kind = $crate::selection!(@kind $($section)*);
-                type Attributes =
-                    $crate::selection!(@attributes $($($crate::$section::$attribute,)*)*);
-            }
+            $crate::selection!(
+                @describes $name [$($($crate::$section::$attribute,)*)*] $($section)*
+            );
 
             $($(
                 #[allow(deprecated)]
                 impl $crate::Selects<$crate::$section::$attribute> for $name {}
             )*)*
-
-            $crate::selection!(
-                @describes $name [$($($crate::$section::$attribute,)*)*] $($section)*
-            );
         };
     };
 }
