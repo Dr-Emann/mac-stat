@@ -6,6 +6,10 @@ error[E0080]: evaluation panicked: a selection for bulk reads must include `name
   |
  ::: src/metadata/check.rs
   |
+  |   impl<S: Selection> SelectionChecked for S {
+...
+  |       const OK_IN_BULK: () = {
+...
   | /         assert!(
   | |             selected::<S>().common & common::name::BIT != 0,
   | |             "a selection for bulk reads must include `name`",

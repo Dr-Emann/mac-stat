@@ -6,6 +6,8 @@ error[E0080]: evaluation panicked: the selection requests an attribute that this
   |
  ::: src/metadata/check.rs
   |
+  |   impl<S: Selection> SelectionChecked for S {
+  |       const OK: () = {
   | /         assert!(
   | |             can_request(selected::<S>(), S::Kind::KIND),
   | |             "the selection requests an attribute that this kind of selection cannot have",
