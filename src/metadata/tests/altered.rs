@@ -76,6 +76,34 @@ fn an_unreadable_entry_has_only_its_name_and_error() {
     assert!(entry.check::<Listed>().is_err());
 }
 
+// @spec META-CHECK-002, META-CHECK-003
+#[test]
+fn missing_finder_information_cannot_hide_an_inconsistent_returned_set() {
+    let mut entry = file("inconsistent");
+    remove(
+        &mut entry,
+        RETURNED_COMMON,
+        common::object_type::BIT | common::finder_info::BIT,
+    );
+    assert_ne!(entry.word(RETURNED_FILE) & crate::file::data_length::BIT, 0);
+    assert!(entry.check::<Listed>().is_err());
+}
+
+// @spec META-CHECK-003, META-CHECK-005, META-GET-002
+#[test]
+fn missing_finder_information_does_not_shorten_the_requested_layout() {
+    let mut entry = file("finder_bounds");
+    remove(&mut entry, RETURNED_COMMON, common::finder_info::BIT);
+    entry.set_word(NAME, (SLOTS_END - 1 - NAME) as u32);
+    entry.set_word(NAME + 4, 1);
+    entry.bytes[SLOTS_END - 1] = 0;
+    assert_eq!(entry.check::<Listed>().unwrap().name_bytes(), None);
+
+    entry.bytes.truncate(SLOTS_END - 4);
+    entry.set_word(LENGTH, entry.bytes.len() as u32);
+    assert!(entry.check::<Listed>().is_err());
+}
+
 // @spec META-CHECK-003, META-CHECK-004
 #[test]
 fn missing_finder_information_hides_later_values_only_in_single_reads() {

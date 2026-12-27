@@ -180,15 +180,16 @@ Tests that check bytes of their own are therefore part of the library's source.
 Building it establishes everything the accessors rely on:
 
 1. The number of bytes equals the entry's own length field, and the bytes reach at least the end of the common section.
-2. If the object type of an object was not returned, no directory, file, or extended attribute was returned either.
-   This is the state of a bulk entry the kernel could not read.
+2. For an object selection, the kernel's returned set must include the object type if it reports any directory, file, or extended attribute.
+   The library checks this before filtering the set.
 3. If Finder information was requested in a single read but not returned, the attributes after it are removed from the returned set.
    The kernel then skips its slot, so their positions are unknown; in a bulk read it keeps the slot.
-4. The entry is long enough to hold every slot the layout has for its object type.
+4. For volumes and objects with a returned type, the entry reaches the end of the slots in the requested layout, even when attributes after Finder information were removed from the returned set.
+   For a returned object type, only `VDIR` selects the directory layout, and every other value selects the file layout.
 
 `Metadata` keeps the position where the slots end, so that accessors can tell slots from variable-length data.
-The position comes from the layout, not from the buffer.
-When the object type is unknown, no attribute after the common section was returned, and the position is the end of the common section.
+The requested layout also determines the earliest byte a reference may point to, even when Finder information is missing.
+For an object selection with no returned object type, the slots end at the end of the common section.
 
 A buffer that fails a check is reported to the reading component as a mismatch.
 

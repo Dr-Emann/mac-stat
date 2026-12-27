@@ -96,9 +96,14 @@ pub(crate) fn check<S: Selection>(
     if usize::try_from(header.length.get()) != Ok(length) {
         return Err(Mismatch);
     }
-    header
-        .returned
-        .set(locatable::<S>(header.returned.get(), read));
+    let returned = header.returned.get();
+    if S::Kind::KIND == Kind::Objects
+        && returned.common & common::object_type::BIT == 0
+        && returned.directory | returned.file | returned.extended != 0
+    {
+        return Err(Mismatch);
+    }
+    header.returned.set(locatable::<S>(returned, read));
 
     let Ok(buffer) = Buffer::<S>::ref_from_bytes(bytes) else {
         return Err(Mismatch);
@@ -107,7 +112,7 @@ pub(crate) fn check<S: Selection>(
     let slots_end = slots_end(Metadata {
         buffer,
         slots_end: 0,
-    })?;
+    });
     if buffer.variable.len() < slots_end {
         return Err(Mismatch);
     }
@@ -140,29 +145,18 @@ fn locatable<S: Selection>(returned: AttributeSet, read: ReadKind) -> AttributeS
 }
 
 /// Returns the position of the end of the last slot, relative to the end of the common section.
-fn slots_end<S: Selection>(metadata: Metadata<'_, S>) -> Result<usize, Mismatch> {
+fn slots_end<S: Selection>(metadata: Metadata<'_, S>) -> usize {
     match S::Kind::KIND {
-        Kind::Volumes => return Ok(size_of::<volume::Slots<S>>()),
+        Kind::Volumes => return size_of::<volume::Slots<S>>(),
         Kind::Objects => {}
     }
     let Some(object_type) = metadata.attribute::<common::object_type, ObjectType>() else {
-        let AttributeSet {
-            common: _,
-            volume: _,
-            directory,
-            file,
-            extended,
-        } = metadata.buffer.returned.get();
-        return if directory | file | extended == 0 {
-            Ok(0)
-        } else {
-            Err(Mismatch)
-        };
+        return 0;
     };
     let first = if object_type == ObjectType::VDIR {
         size_of::<directory::Slots<S>>()
     } else {
         size_of::<file::Slots<S>>()
     };
-    Ok(first + size_of::<extended::Slots<S>>())
+    first + size_of::<extended::Slots<S>>()
 }
