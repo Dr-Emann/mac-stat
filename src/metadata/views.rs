@@ -2,7 +2,7 @@ use std::fmt::{self, Debug};
 
 use super::selection::Selection;
 use super::slot_from_end;
-use super::slots::{Holds, directory, extended, file, volume};
+use super::slots::{Holds, Stored, directory, extended, file, volume};
 use crate::catalogue::rows::{Row, SlotContents, rows};
 use crate::catalogue::value::Value;
 use crate::{Attribute, Section};
@@ -52,7 +52,7 @@ impl<'a, T> SectionView<'a, T> {
     where
         A: Attribute,
         T: Holds<A>,
-        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+        V: Value<Stored = Stored<A>> + ?Sized,
     {
         self.attribute_in::<A, V>(&[])
     }
@@ -63,7 +63,7 @@ impl<'a, T> SectionView<'a, T> {
     where
         A: Attribute,
         T: Holds<A>,
-        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+        V: Value<Stored = Stored<A>> + ?Sized,
     {
         let Self { present, slots } = self;
         if present & A::BIT == 0 {
@@ -100,7 +100,7 @@ impl<'a, T> View<'a, T> {
     where
         A: Attribute,
         T: Holds<A>,
-        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+        V: Value<Stored = Stored<A>> + ?Sized,
     {
         let Self { section, data } = self;
         section?.attribute_in::<A, V>(data)
@@ -127,7 +127,7 @@ impl<'a, S: Selection> Directory<'a, S> {
     where
         A: Attribute,
         directory::Slots<S>: Holds<A>,
-        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+        V: Value<Stored = Stored<A>> + ?Sized,
     {
         let Self(section) = self;
         section.attribute::<A, V>()
@@ -163,7 +163,7 @@ impl<'a, S: Selection> File<'a, S> {
     where
         A: Attribute,
         file::Slots<S>: Holds<A>,
-        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+        V: Value<Stored = Stored<A>> + ?Sized,
     {
         let Self(section) = self;
         section.attribute::<A, V>()
@@ -199,7 +199,7 @@ impl<'a, S: Selection> Extended<'a, S> {
     where
         A: Attribute,
         extended::Slots<S>: Holds<A>,
-        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+        V: Value<Stored = Stored<A>> + ?Sized,
     {
         let Self(view) = self;
         view.attribute::<A, V>()
@@ -235,7 +235,7 @@ impl<'a, S: Selection> Volume<'a, S> {
     where
         A: Attribute,
         volume::Slots<S>: Holds<A>,
-        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+        V: Value<Stored = Stored<A>> + ?Sized,
     {
         let Self(view) = self;
         view.attribute::<A, V>()

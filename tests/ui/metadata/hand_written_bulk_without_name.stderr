@@ -11,7 +11,7 @@ error[E0080]: evaluation panicked: a selection for bulk reads must include `name
   |       const OK_IN_BULK: () = {
 ...
   | /         assert!(
-  | |             selected::<S>().common & common::name::BIT != 0,
+  | |             selected::<S>().contains::<common::name>(),
   | |             "a selection for bulk reads must include `name`",
   | |         );
   | |_________- in this macro invocation

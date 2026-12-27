@@ -46,28 +46,9 @@ macro_rules! if_settable {
 }
 pub(crate) use if_settable;
 
-macro_rules! section {
-    (common) => {
-        $crate::Section::Common
-    };
-    (directory) => {
-        $crate::Section::Directory
-    };
-    (file) => {
-        $crate::Section::File
-    };
-    (extended) => {
-        $crate::Section::Extended
-    };
-    (volume) => {
-        $crate::Section::Volume
-    };
-}
-use section;
-
 // @spec CAT-TABLE-012, CAT-MARK-001, CAT-MARK-002, CAT-MARK-007, CAT-DEPR-001, CAT-DEPR-003
 macro_rules! define_markers {
-    ({} $($section:ident {
+    ({} $($section:ident $variant:ident {
         $(
             $(#[$meta:meta])*
             $name:ident $(/ $bytes:ident)?: $constant:ident => {$value:ty} [$($mark:ident)*] $(data: $bound:ident)?;
@@ -88,7 +69,7 @@ macro_rules! define_markers {
 
                         impl $crate::Attribute for $name {
                             const NAME: &'static str = stringify!($name);
-                            const SECTION: $crate::Section = section!($section);
+                            const SECTION: $crate::Section = $crate::Section::$variant;
                             const BIT: u32 = $crate::catalogue::constants::$constant;
                             $(const LARGEST_DATA: usize = $crate::catalogue::constants::$bound;)?
                             type Value = $value;

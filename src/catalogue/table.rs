@@ -1,7 +1,7 @@
 /// Passes every attribute, in the order the kernel packs them, to another macro.
 ///
 /// `catalogue!(callback! { tokens })` expands to `callback!` with `{ tokens }` followed by one
-/// group of rows per section.
+/// group of rows per section, headed by the module name and the `Section` variant.
 /// Each row is `name: CONSTANT => {value type} [marks];`, where the marks are `settable`, `bulk`
 /// (allowed in bulk reads), and `volumes` (allowed for volumes), in any order.
 /// A row for an attribute stored by reference includes `data: BOUND` after its marks.
@@ -15,7 +15,7 @@
 // @spec CAT-TABLE-010, CAT-TABLE-014, CAT-DEPR-002
 macro_rules! catalogue {
     ($($callback:ident)::+ ! { $($tokens:tt)* }) => { $($callback)::+! { { $($tokens)* }
-        common {
+        common Common {
             /// The object's name, without its path.
             ///
             /// Corresponds to `ATTR_CMN_NAME`.
@@ -227,7 +227,7 @@ macro_rules! catalogue {
             // @spec CAT-SET-006
             data_protection_class: ATTR_CMN_DATA_PROTECT_FLAGS => {u32} [settable bulk];
         }
-        directory {
+        directory Directory {
             /// The number of hard links to the directory.
             ///
             /// Corresponds to `ATTR_DIR_LINKCOUNT`.
@@ -254,7 +254,7 @@ macro_rules! catalogue {
             /// Corresponds to `ATTR_DIR_DATALENGTH`.
             data_length: ATTR_DIR_DATALENGTH => {i64} [bulk];
         }
-        file {
+        file File {
             /// The number of hard links to the file.
             ///
             /// Corresponds to `ATTR_FILE_LINKCOUNT`, and to `st_nlink` in the result of `stat`.
@@ -286,7 +286,7 @@ macro_rules! catalogue {
             /// Does not include the file's resource fork.
             data_allocated_size: ATTR_FILE_DATAALLOCSIZE => {i64} [bulk];
         }
-        extended {
+        extended Extended {
             /// The object's path relative to the root of its volume.
             ///
             /// Corresponds to `ATTR_CMNEXT_RELPATH`.
@@ -354,7 +354,7 @@ macro_rules! catalogue {
             /// Corresponds to `ATTR_CMNEXT_CLONE_REFCNT`.
             clone_reference_count: ATTR_CMNEXT_CLONE_REFCNT => {u32} [bulk];
         }
-        volume {
+        volume Volume {
             /// The number the system assigned to the volume's type of filesystem.
             ///
             /// Corresponds to `ATTR_VOL_FSTYPE`, and to `f_type` in the result of `statfs`.

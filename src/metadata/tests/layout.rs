@@ -13,10 +13,10 @@ use crate::metadata::slots::{self, Holds};
 use crate::{Attribute, Selection, common, extended, file, selection, volume};
 
 macro_rules! define_attributes_with_slots {
-    ({} $($section:ident {
+    ({} $($section:ident $variant:ident {
         $(
             $(#[$meta:meta])*
-            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*] $(data: $bound:ident)?;
+            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt $marks:tt $(data: $bound:ident)?;
         )*
     })*) => {
         fn attributes_with_slots<S: Selection>() -> AttributeSet {
