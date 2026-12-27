@@ -2,7 +2,7 @@
 
 Design: `writing-design.md`.
 
-A "settable attribute" is one the catalogue's lists give as one that can be set (CAT-TABLE-011).
+Shared terms follow the HLD's [Concepts](../../high-level-design.md#concepts).
 "Applying" a `Changes` is a call to any of its `apply` methods.
 
 ## Collecting changes

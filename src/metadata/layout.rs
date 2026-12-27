@@ -51,11 +51,11 @@ pub(crate) const fn selected<S: Selection>() -> AttributeSet {
 pub(crate) const fn requested<S: Selection>() -> AttributeSet {
     let () = <S as SelectionChecked>::OK;
     let mut masks = AttributeSet {
-        common: common::Slots::<S>::REQUESTED | ATTR_CMN_RETURNED_ATTRS,
-        volume: volume::Slots::<S>::REQUESTED,
-        directory: directory::Slots::<S>::REQUESTED,
-        file: file::Slots::<S>::REQUESTED,
-        extended: extended::Slots::<S>::REQUESTED,
+        common: common::Slots::<S>::SLOT_MASK | ATTR_CMN_RETURNED_ATTRS,
+        volume: volume::Slots::<S>::SLOT_MASK,
+        directory: directory::Slots::<S>::SLOT_MASK,
+        file: file::Slots::<S>::SLOT_MASK,
+        extended: extended::Slots::<S>::SLOT_MASK,
     };
     match S::Kind::KIND {
         Kind::Objects => masks.common |= ATTR_CMN_ERROR,

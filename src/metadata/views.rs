@@ -7,7 +7,7 @@ use crate::catalogue::rows::{Row, Slot, rows};
 use crate::catalogue::value::Value;
 use crate::{Attribute, Section};
 
-// `Slots` gives accessors no variable-length data for a reference to lead to.
+// `SectionView` does not carry variable-length data for an attribute reference to point into.
 // @spec META-VIEW-007
 const _: () = {
     assert!(holds_only_values(rows(Section::Directory)));
@@ -26,24 +26,24 @@ const fn holds_only_values(rows: &[Row]) -> bool {
     true
 }
 
-/// The slots of a section, and which of them hold a value.
-pub(super) struct Slots<'a, T> {
-    returned: u32,
+/// A section's slots and present mask.
+pub(super) struct SectionView<'a, T> {
+    present: u32,
     slots: &'a T,
 }
 
-impl<T> Clone for Slots<'_, T> {
+impl<T> Clone for SectionView<'_, T> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<T> Copy for Slots<'_, T> {}
+impl<T> Copy for SectionView<'_, T> {}
 
-impl<'a, T> Slots<'a, T> {
+impl<'a, T> SectionView<'a, T> {
     #[inline]
-    pub(super) fn new(returned: u32, slots: &'a T) -> Self {
-        Self { returned, slots }
+    pub(super) fn new(present: u32, slots: &'a T) -> Self {
+        Self { present, slots }
     }
 
     // @spec META-GET-001, META-GET-010
@@ -65,8 +65,8 @@ impl<'a, T> Slots<'a, T> {
         T: Holds<A>,
         V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
     {
-        let Self { returned, slots } = self;
-        if returned & A::BIT == 0 {
+        let Self { present, slots } = self;
+        if present & A::BIT == 0 {
             return None;
         }
         V::decode(slots.stored()?, const { slot_from_end::<A, T>() }, data)
@@ -76,7 +76,7 @@ impl<'a, T> Slots<'a, T> {
 /// The last section of an entry, and the variable-length data after it.
 pub(super) struct View<'a, T> {
     /// [`None`] only for an entry the kernel could not read.
-    slots: Option<Slots<'a, T>>,
+    section: Option<SectionView<'a, T>>,
     data: &'a [u8],
 }
 
@@ -90,8 +90,8 @@ impl<T> Copy for View<'_, T> {}
 
 impl<'a, T> View<'a, T> {
     #[inline]
-    pub(super) fn new(slots: Option<Slots<'a, T>>, data: &'a [u8]) -> Self {
-        Self { slots, data }
+    pub(super) fn new(section: Option<SectionView<'a, T>>, data: &'a [u8]) -> Self {
+        Self { section, data }
     }
 
     // @spec META-GET-001, META-GET-002, META-GET-004, META-GET-012
@@ -102,8 +102,8 @@ impl<'a, T> View<'a, T> {
         T: Holds<A>,
         V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
     {
-        let Self { slots, data } = self;
-        slots?.attribute_in::<A, V>(data)
+        let Self { section, data } = self;
+        section?.attribute_in::<A, V>(data)
     }
 }
 
@@ -112,7 +112,7 @@ macro_rules! views {
         $(
             $(#[$meta])*
             ///
-            /// An accessor returns [`None`] if the system did not supply the attribute.
+            /// An accessor returns [`None`] if the value is missing or cannot be decoded.
             // @spec META-GET-006
             pub struct $name<$a, $S: Selection>(pub(super) $contents<$a, $slots>);
 
@@ -150,9 +150,9 @@ macro_rules! views {
 
 views! {
     /// The attributes of a directory that other objects do not have.
-    Directory<'a, S>(Slots<directory::Slots<S>>);
+    Directory<'a, S>(SectionView<directory::Slots<S>>);
     /// The attributes of anything other than a directory.
-    File<'a, S>(Slots<file::Slots<S>>);
+    File<'a, S>(SectionView<file::Slots<S>>);
     /// The extended attributes of an object.
     Extended<'a, S>(View<extended::Slots<S>>);
     /// The attributes of a mounted volume.

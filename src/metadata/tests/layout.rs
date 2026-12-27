@@ -6,8 +6,8 @@ use super::kernel::{directory, single};
 use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS, ATTR_VOL_INFO};
 use crate::catalogue::table;
 use crate::catalogue::types::AttributeSet;
-use crate::metadata::layout::{Largest, requested};
-use crate::metadata::selection::{AttributeList, Objects, SelectionKind};
+use crate::metadata::layout::{Largest, requested, selected};
+use crate::metadata::selection::{Kind, Objects, SelectionKind};
 use crate::metadata::slots::{self, Holds};
 use crate::{Attribute, Selection, common, file, selection};
 
@@ -34,12 +34,18 @@ macro_rules! define_attributes_with_slots {
 table::catalogue!(define_attributes_with_slots! {});
 
 fn check_slots<S: Selection>() {
-    let expected = <S::Kind as SelectionKind>::Requested::<S::Attributes>::SET;
-    let mut set = requested::<S>();
-    set.common &= !(ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_ERROR);
-    set.volume &= !ATTR_VOL_INFO;
-    assert_eq!(set, expected);
+    let mut expected = selected::<S>();
+    if S::Kind::KIND == Kind::Objects {
+        expected.common |= common::object_type::BIT;
+    }
     assert_eq!(attributes_with_slots::<S>(), expected);
+
+    expected.common |= ATTR_CMN_RETURNED_ATTRS;
+    match S::Kind::KIND {
+        Kind::Objects => expected.common |= ATTR_CMN_ERROR,
+        Kind::Volumes => expected.volume |= ATTR_VOL_INFO,
+    }
+    assert_eq!(requested::<S>(), expected);
 }
 
 selection! { struct Nothing {} }
@@ -62,7 +68,7 @@ selection! {
 
 // @spec META-LAYOUT-001, META-LAYOUT-002, META-LAYOUT-007, META-SOUND-006
 #[test]
-fn exactly_the_requested_attributes_have_slots() {
+fn the_request_matches_the_slots_and_control_bits() {
     check_slots::<Nothing>();
     check_slots::<Mixed>();
     check_slots::<Disk>();

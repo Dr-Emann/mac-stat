@@ -7,7 +7,7 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 use super::constants::{LARGEST_ACCESS_CONTROL_LIST, LONGEST_PATH};
 use super::rows::Slot;
 
-/// What an attribute holds, which decides both its slot in the kernel's buffer and what its
+/// What an attribute holds, which decides both its slot in the entry and what its
 /// accessor returns.
 // @spec CAT-TYPE-001, CAT-TYPE-002
 pub trait Value {
@@ -18,7 +18,7 @@ pub trait Value {
     /// The largest size of the data a reference leads to, in bytes, or zero if there is none.
     // @spec CAT-TABLE-012
     const LARGEST_DATA: usize;
-    /// The type an accessor returns.
+    /// The type inside `Some` when decoding succeeds.
     type Output<'a>;
 
     /// Converts the contents of a slot to the value it describes.

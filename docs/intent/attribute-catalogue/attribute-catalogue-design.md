@@ -67,7 +67,7 @@ Unless the notes say otherwise, an attribute is read-only, available in bulk rea
 | `added_time` | `ATTR_CMN_ADDEDTIME` | `Timespec` | Settable; not for volumes |
 | `data_protection_class` | `ATTR_CMN_DATA_PROTECT_FLAGS` | `u32` | Settable; not for volumes |
 
-`ATTR_CMN_RETURNED_ATTRS` and `ATTR_CMN_ERROR` are part of the buffer's header rather than attributes a caller can select, so they are not in the table.
+`ATTR_CMN_RETURNED_ATTRS` and `ATTR_CMN_ERROR` are part of the entry's header rather than attributes a caller can select, so they are not in the table.
 
 ### Directory
 
@@ -142,7 +142,7 @@ This section's kernel order differs from its bit order: `space_used` follows `sp
 | `file_system_subtype` | `ATTR_VOL_FSSUBTYPE` | `u32` | |
 | `owner` | `ATTR_VOL_OWNER` | `u32` | |
 
-macOS requires the `ATTR_VOL_INFO` bit in every volume request, but the bit has no slot in the buffer and no value to read.
+macOS requires the `ATTR_VOL_INFO` bit in every volume request, but the bit has no slot in the entry and no value to read.
 The catalogue therefore defines it as an internal constant rather than a row in the table, so callers never see it.
 
 ## A kernel bug excludes `name` from volume selections
@@ -278,10 +278,11 @@ The value type decides, so an accessor needs no case for any particular attribut
 | `CStr` | `AttributeReference` | `Option<&CStr>`, borrowed from the buffer |
 | `[u8]` | `AttributeReference` | `Option<&[u8]>`, borrowed from the buffer |
 
-A trait implemented by every value type names its stored type and its returned type, and converts one to the other given the slot's position and the entry's variable-length data.
+Each value type names its stored type and the type inside `Some` when decoding succeeds.
+Its `Value` implementation decodes the stored value given the slot's position and the entry's variable-length data.
 It is the only code that follows an `AttributeReference`.
 
-The same trait gives the largest size of the data a reference leads to, which decides how large a buffer must be.
+The same trait gives the largest size of the data a reference leads to, which contributes to the maximum entry size.
 For `CStr` it is `PATH_MAX`, the system's limit for a path, which is longer than its limit for a name.
 For `[u8]` it is the size of an access control list with the system's limit of 128 entries.
 For a type that is in the slot itself it is zero.
@@ -311,7 +312,8 @@ supported.supports_natively::<extended::clone_id>();
 ```
 
 The answer is what the filesystem reports, which is not always what it does: `/dev` reports no extended attributes but returns `link_id`.
-For any one object, the returned set is authoritative.
+The returned set records what the kernel reports for one entry.
+The metadata component checks which of those values it can locate and decode.
 
 ### Requirements on stored types
 
@@ -356,7 +358,9 @@ Markers are empty enums, which are never constructed and, unlike unit structs, d
 Generated code reaches an attribute by path, using the name the caller wrote.
 
 Where an attribute can be requested is given by two marker traits: allowed in bulk, and allowed for volumes.
-Selecting an attribute where it is not allowed therefore fails to compile, with a message naming the attribute.
+`selection!` rejects a disallowed volume attribute at the declaration.
+Bulk eligibility is checked when the selection is used for a bulk read.
+Both diagnostics name the attribute.
 
 The attribute trait and its two marker traits are sealed: only the library implements them, for the markers in this table.
 A caller cannot define a new attribute, nor claim that an attribute is allowed in bulk reads or for volumes when the catalogue does not, so the bits and slot sizes the layout trusts always come from the catalogue.
@@ -365,16 +369,16 @@ The seal is a real restriction, not only the hiding of the traits' items, which 
 ### Table macro
 
 The table is a macro, private to the library, that passes all its rows to another macro given by name, along with tokens that macro needs.
-The library uses it to define the attribute markers, the structs that describe each section's slots, the accessors, the setters, and the attribute lists.
+The library uses it to define the attribute markers, the structs that describe each section's slots, the accessors, the setters, and the catalogue rows.
 
 A row marks whether its attribute can be set, read in bulk, and requested for a volume.
 The marks can be listed in any order, because an attribute that lost one through its position would still compile, and would silently be missing a setter or a permitted use.
 
-### Attribute lists
+### Catalogue rows
 
-For each section the catalogue has a list of its attributes in kernel order, usable in constant evaluation.
-An entry gives the attribute's name, bit, slot size, whether the slot holds a value or a reference, whether the attribute can be set, and whether volume selections may request it.
-Which attributes a selection may request, and the layout of a buffer of attributes to set, are computed from these lists.
+Each section's catalogue rows are available in kernel order during constant evaluation.
+A row gives the attribute's name, bit, slot size, whether the slot holds a value or a reference, whether the attribute can be set, and whether volume selections may request it.
+Which attributes a selection may request, and the layout of a buffer of attributes to set, are computed from these rows.
 
 ## Attributes left out
 
@@ -475,4 +479,4 @@ The compiler enforces that every string's row names a bytes accessor (CAT-TABLE-
 
 ## References
 
-- `high-level-design` § System Design, § Buffer fields are private to the library, § The macro is declarative and builds no new names, § Volumes have their own selections, § Unsupported attributes keep their slot, § `libc` stays internal, § The top level lists what callers start from
+- `high-level-design` § Concepts, § System Design, § Entry fields are private to the library, § The macro is declarative and builds no new names, § Volumes have their own selections, § Unsupported attributes keep their slot, § `libc` stays internal, § The top level lists what callers start from

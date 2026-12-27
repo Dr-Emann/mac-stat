@@ -7,14 +7,14 @@ prefix: META
 
 ## Context and Design Philosophy
 
-This component turns a list of attribute names into typed access to a buffer the kernel wrote.
-It owns the `selection!` macro, the layout computed from a selection, the check that a buffer has that layout, the accessors, and `Debug` output.
+This component turns a list of attribute names into typed access to an entry the kernel wrote.
+It owns the `selection!` macro, the layout computed from a selection, the check that an entry has that layout, the accessors, and `Debug` output.
 
 It makes no system calls.
 The reading component does that, and uses this one to choose what to request and to check what comes back.
 
 A wrong offset would silently return another attribute's value, so offsets are never written by hand.
-The compiler lays out structs generated from the catalogue, and every buffer is checked to be long enough for them before any accessor can use it.
+The compiler lays out structs generated from the catalogue, and each entry is checked to be long enough for them before any accessor can use it.
 The component performs no unsafe operations: it has no `unsafe` blocks, so a mistake in its own code cannot read outside the entry.
 Only its tests have any, to call the kernel directly.
 Nothing it generates in a caller's crate is `unsafe` either, so a crate that forbids unsafe code can declare selections and read with them; how it stays sound without trusting the caller is covered under *Soundness of a selection*.
@@ -101,7 +101,7 @@ The code `selection!` generates has no special access, so a caller can also impl
 A wrong implementation must not cause undefined behaviour, return a value from the wrong place, or make a request the library must never make, such as the volume request for `name` that faults the kernel (`attribute-catalogue` § A kernel bug excludes `name` from volume selections).
 
 An implementation gives only the selection's name, its attributes, and whether it describes objects or volumes.
-The library works out everything else, including the masks, the layout, and the size of a buffer, so an implementation cannot get those wrong.
+The library works out everything else, including the masks, the layout, and the largest entry size, so an implementation cannot get those wrong.
 
 The attributes are given as a list of types.
 The trait for such a list is sealed, and the library implements it only for lists of the catalogue's attributes, so a list cannot name anything else.
@@ -145,19 +145,19 @@ Each list supplies the attributes of each section as a list of the same form.
 For example, adding `file::data_length` to the front adds it to the file list and leaves the other four lists alone.
 Membership in a section's list decides whether its field has length 1, so neither order nor repetition affects the layout.
 
-### The buffer
+### Entry layout
 
-A buffer is described by one generic type, private to the library:
+One private generic type describes the bytes of an entry.
 
 | Field | Size | Content |
 |-------|------|---------|
 | length | 4 | The entry's total length |
-| returned set | 20 | One mask each for common, volume, directory, file, and extended attributes |
+| reported set | 20 | One mask each for common, volume, directory, file, and extended attributes |
 | error | 4, or 0 for volumes | The error code, for selections that describe objects |
 | common | Known at compile time | The slots of the common section |
 | tail | The rest | The remaining sections, then variable-length data |
 
-Every field can be read at any address, so the buffer does not have to be aligned.
+Every field can be read at any address, so an entry can start at any byte in the buffer.
 
 Selections that describe objects always request the object type and error code, but callers can read the object type only if they selected it.
 
@@ -165,14 +165,14 @@ The request sent to the kernel is built from the same structs: it has the bit of
 The library then adds the bits that have no field in a section: `ATTR_CMN_RETURNED_ATTRS`, the error code for selections that describe objects, and `ATTR_VOL_INFO` for selections that describe volumes.
 
 The first section in the tail is the volume section, or the directory or file section according to the object type.
-The extended section follows it, so its position is one of two constants.
+For objects the extended section follows the directory or file section, so its position is one of two constants.
 
-A buffer for reading one object is sized for the largest possible entry.
+A buffer for a single read is sized for the largest possible entry.
 Its type has the header, the slots of every section, with the directory and file sections sharing the same space, and then room for the longest value of every requested string and byte slice.
 The common, extended, and volume sections each have a struct describing that room, with each length rounded up to a multiple of 4.
 Directory and file slots hold only fixed-size values (§ Section views).
 
-## Checking a buffer
+## Checking an entry
 
 `Metadata` is built only by the library, from the bytes of one entry and whether they came from a single or a bulk read.
 No public item builds one from bytes a caller supplies, not even an item hidden from the documentation, so a `Metadata` always holds what the kernel wrote.
@@ -180,18 +180,21 @@ Tests that check bytes of their own are therefore part of the library's source.
 Building it establishes everything the accessors rely on:
 
 1. The number of bytes equals the entry's own length field, and the bytes reach at least the end of the common section.
-2. For an object selection, the kernel's returned set must include the object type if it reports any directory, file, or extended attribute.
-   The library checks this before filtering the set.
-3. If Finder information was requested in a single read but not returned, the attributes after it are removed from the returned set.
-   The kernel then skips its slot, so their positions are unknown; in a bulk read it keeps the slot.
-4. For volumes and objects with a returned type, the entry reaches the end of the slots in the requested layout, even when attributes after Finder information were removed from the returned set.
-   For a returned object type, only `VDIR` selects the directory layout, and every other value selects the file layout.
+2. For an object selection, the kernel's report must include the object type if it reports any directory, file, or extended attribute.
+   The library checks the unmodified report before deriving the present set.
+3. The library keeps the kernel's report in a local `returned` value, derives the present set from it, and stores the present set in place of the report in the entry header.
+   The present set equals the report unless a single read requested Finder information and the report omits it.
+   In that case the kernel skips the Finder information slot, so later attributes are not at their positions in the requested layout.
+   The present set therefore retains only reported bits before that slot, including reported header bits; later attributes are absent from it.
+   Bulk reads keep the slot.
+4. For volumes and objects with an object type in the report, the entry must reach the end of the slots in the requested layout, even when the present set excludes attributes after Finder information.
+   When the object type is in the report, only `VDIR` selects the directory layout, and every other value selects the file layout.
 
 `Metadata` keeps the position where the slots end, so that accessors can tell slots from variable-length data.
 The requested layout also determines the earliest byte a reference may point to, even when Finder information is missing.
-For an object selection with no returned object type, the slots end at the end of the common section.
+For an object selection with no object type in the report, the slots end at the end of the common section.
 
-A buffer that fails a check is reported to the reading component as a mismatch.
+An entry that fails a check is reported to the reading component as a mismatch.
 
 The checks cannot tell that the kernel arranged the slots differently within an entry of sufficient length.
 Tests compare the layout with the running kernel instead.
@@ -207,7 +210,7 @@ Common attributes are methods of `Metadata`; the rest are methods of the view fo
 An accessor:
 
 - compiles only if the selection includes the attribute, with a diagnostic naming both on failure;
-- returns `None` if the attribute's bit is not in the returned set;
+- returns `None` if the attribute's bit is not in the present set;
 - otherwise reads the slot at a constant offset and converts it as the catalogue defines.
 
 Both accessors of a string follow these rules, and selecting the attribute provides both.
@@ -264,11 +267,8 @@ Calling one with the wrong kind of selection fails to compile with a message say
 
 The method of a section can be called even if the selection has no attributes in it, so `file()` and `directory()` also answer what kind of object an entry is.
 
-Every view holds its section's returned mask.
-Locating a section happens once, when the view is created.
-
-It also holds a reference to its section's slots.
-Creating a view compares the length of the entry with the size of those slots, so its accessors need not.
+Each section view is created by finding its section's slots and pairing them with the present mask in a `SectionView`.
+Creating a section view compares the entry length with the size of those slots, so its accessors need not.
 
 For `Directory` and `File` the comparison cannot fail, because the entry of a `Metadata` is already known to hold every slot; if it did, the method would return `None`.
 These views hold nothing beyond their slots, so no attribute in either section can have a variable-length value.
@@ -300,7 +300,7 @@ Entry {
 }
 ```
 
-An attribute that was not returned shows as `None`.
+A selected attribute that is not present or cannot be decoded shows as `None`.
 A string appears once, as the result of the accessor named after it.
 A section appears only if the selection has an attribute in it.
 Each view has the same output on its own.
@@ -361,11 +361,12 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 | Form of the generated type | Empty enum | Unit struct; a struct with the attributes as fields | It cannot be constructed, so it cannot be mistaken for the metadata. Fields would suggest values that are not there. |
 | Volume restrictions | Checked where it is declared | Checked where the selection is read | No read could make the selection both useful and safe, so the error belongs there. |
 | Bulk restrictions | Checked at the bulk read | A keyword marking selections for bulk use | The same selection may be valid for single reads. |
-| Offsets | The compiler's, for generic structs the library generates from the catalogue | `const` functions that add up slot sizes from the catalogue's lists; structs generated in the caller's crate | The compiled code is the same. Adding up sizes repeats the compiler's work and reads every value from untyped bytes. Structs in the caller's crate would need the whole catalogue exported to it. |
+| Offsets | The compiler's, for generic structs the library generates from the catalogue | `const` functions that add up slot sizes from the catalogue rows; structs generated in the caller's crate | The compiled code is the same. Adding up sizes repeats the compiler's work and reads every value from untyped bytes. Structs in the caller's crate would need the whole catalogue exported to it. |
 | Deciding which fields are zero-sized | Traits in the library, applied to the list of attributes | The macro passes a count or a type for every attribute; an array whose length is a constant of the selection | Passing one item per attribute would export the catalogue's names to callers, and a hand-written selection could pass wrong ones. Stable Rust cannot use a generic parameter's constant as an array length. The cost is that the library implements a trait for each attribute that lists every attribute in its section, which a macro writes, and that code using a selection takes longer to compile, by a fraction of a second for a selection of many attributes. |
 | Type of a field | `[T; 1]` if the attribute is requested and `[T; 0]` if not | `T` and `()` | Both arrays convert to a slice, so the same code reads either. `T` and `()` would need a trait for that. |
-| Source of the request | The fields with length 1 | The selected attributes' bits, with those always requested added separately | The request and the layout cannot disagree. |
-| Attributes after a skipped slot | Removed from the returned set once | A flag checked by each accessor; an error for the whole entry | Accessors already check the returned set, so there is no further cost, and the attributes before the slot stay readable. |
+| Source of the request | The fields with length 1 plus header and control bits | The selected attributes' bits, with those always requested added separately | The request and the layout cannot disagree. |
+| Attributes after a skipped slot | Excluded from the present set once | A flag checked by each accessor; an error for the whole entry | Accessors already check the present set, so there is no further cost, and the attributes before the slot stay readable. |
+| Pairing a section's slots and presence mask | A private `SectionView` | Separate fields in each section view | Accessors need both the slots and the section's present mask; pairing them keeps that data together without making slot location another attribute state. |
 | Checking where the slots end | Only that the entry is long enough | Comparing with the first reference, which points there on current macOS | The placement of variable-length data is not documented, so a macOS release could change it and make valid entries fail. |
 | Where a reference may point | Only after the last slot | Anywhere in the entry after the common slots | The wider range would let a corrupt reference return the contents of a slot. Keeping the position costs one word in `Metadata` and a comparison per string access. |
 | `name` in bulk reads | The selection must include it | Always request it for objects | A selection used only for single reads would pay for a string it does not want. |
@@ -387,11 +388,11 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
   Pinned by `an_attribute_has_the_same_value_whatever_else_is_selected` in `src/metadata/tests/objects.rs`.
 - The room for variable-length data in the largest possible entry comes from the largest size of each value type (`attribute-catalogue` § What an accessor returns, CAT-TABLE-012).
   Pinned by `a_path_of_the_greatest_length_fits` and `a_long_access_control_list_fits` in `tests/reading/single.rs`.
-- The directory and file views hold no variable-length data, because no attribute the catalogue lists in those sections has a reference in its slot (`attribute-catalogue` § Attribute lists, CAT-TABLE-011).
+- The directory and file views hold no variable-length data, because no attribute the catalogue lists in those sections has a reference in its slot (`attribute-catalogue` § Catalogue rows, CAT-TABLE-011).
   Pinned by a compile-time assertion in `src/metadata/views.rs`.
-- Which attributes a selection may request follows the availability the catalogue's lists give (`attribute-catalogue` § Attribute lists, § A kernel bug excludes `name` from volume selections, CAT-TABLE-011, CAT-TABLE-013, CAT-SAFE-001).
+- Which attributes a selection may request follows the availability the catalogue rows give (`attribute-catalogue` § Catalogue rows, § A kernel bug excludes `name` from volume selections, CAT-TABLE-011, CAT-TABLE-013, CAT-SAFE-001).
   Pinned by the compile-failure tests in `tests/ui/metadata`.
-- The set of attributes selected, requested, and returned is held in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).
+- The selected, requested, and present masks use the catalogue's type for the kernel's `attribute_set_t`; validation reads the kernel's report in that type (`attribute-catalogue` § Structures).
   Pinned by `values_match_stat` in `src/metadata/tests/objects.rs`.
 - Accessors and `Debug` are generated from the table, with each row's documentation and deprecation (`attribute-catalogue` § Table macro, § Facts recorded for each attribute, CAT-TABLE-006, CAT-TABLE-010, CAT-TABLE-014, CAT-DEPR-002).
   Pinned by `debug_shows_what_is_selected` in `src/metadata/tests/objects.rs`, for order; documentation and deprecation are unpinned.
@@ -410,4 +411,4 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 
 ## References
 
-- `high-level-design` § System Design, § Metadata is a view of the kernel buffer, § The macro is declarative and builds no new names, § Buffer fields are private to the library, § Accessors follow the sections, § Volumes have their own selections, § Object type decides which section is present, § The layout rests on documented rules, § `libc` stays internal, § The top level lists what callers start from
+- `high-level-design` § Concepts, § System Design, § Metadata is a view of the kernel buffer, § The macro is declarative and builds no new names, § Entry fields are private to the library, § Accessors follow the sections, § Volumes have their own selections, § Object type decides which section is present, § The layout rests on documented rules, § `libc` stays internal, § The top level lists what callers start from

@@ -1,5 +1,4 @@
-//! The slots of each section, as structs whose fields are empty for attributes that are not
-//! requested.
+//! The slots of each section, with zero-sized fields for attributes without slots.
 
 // These appear in the hidden items of public traits, and other crates must not implement them.
 #![allow(unnameable_types)]
@@ -14,13 +13,13 @@ use crate::catalogue::table;
 use crate::catalogue::types::AttributeSet;
 use crate::catalogue::value::Value;
 
-/// Whether an attribute is requested.
+/// Whether a field occupies space.
 #[allow(
     unreachable_pub,
     reason = "Rust 1.93 overlooks the bound on SelectionKind::Error"
 )]
 pub trait Presence {
-    /// The type of the attribute's field: an array of one `T` if it is requested, and of none if not.
+    /// The type of the attribute's field: one element for a slot, zero otherwise.
     type Field<T: FromBytes + KnownLayout + Immutable>: AsRef<[Unalign<T>]>
         + FromBytes
         + KnownLayout
@@ -39,12 +38,12 @@ impl Presence for Absent {
     type Field<T: FromBytes + KnownLayout + Immutable> = [Unalign<T>; 0];
 }
 
-type Requested<S> =
-    <<S as Selection>::Kind as SelectionKind>::Requested<<S as Selection>::Attributes>;
+type AttributesWithSlots<S> =
+    <<S as Selection>::Kind as SelectionKind>::AttributesWithSlots<<S as Selection>::Attributes>;
 type Stored<A> = <<A as Attribute>::Value as Value>::Stored;
 type Field<P, T> = <P as Presence>::Field<T>;
 
-const fn requested_bit<A: Attribute, P: Presence>() -> u32 {
+const fn slot_bit<A: Attribute, P: Presence>() -> u32 {
     assert!(size_of::<Stored<A>>() != 0);
     if size_of::<Field<P, Stored<A>>>() == 0 {
         0
@@ -63,7 +62,7 @@ pub(crate) trait Holds<A: Attribute> {
     /// The position of the attribute's slot within the section.
     const OFFSET: usize;
 
-    /// Returns the contents of the attribute's slot, or [`None`] if the attribute is not requested.
+    /// Returns the contents of the attribute's slot, or [`None`] if it has no slot.
     fn stored(&self) -> Option<Stored<A>>;
 }
 
@@ -152,7 +151,7 @@ macro_rules! define_slots {
                 use super::*;
                 use crate::$section as attributes;
 
-                /// Which of the section's attributes are requested.
+                /// Which of the section's attributes occur in the list.
                 #[allow(unreachable_pub, reason = "Rust 1.93 overlooks the bound on AttributeList")]
                 pub trait Has {
                     $(type $name: Presence;)*
@@ -164,7 +163,7 @@ macro_rules! define_slots {
 
                 implement_has!([] $($name)*);
 
-                type SectionList<S> = <Requested<S> as AttributeList>::$section;
+                type SectionList<S> = <AttributesWithSlots<S> as AttributeList>::$section;
 
                 /// The section's slots, in the order the kernel packs them.
                 #[derive(FromBytes, KnownLayout, Immutable, Unaligned)]
@@ -175,8 +174,8 @@ macro_rules! define_slots {
 
                 impl<S: Selection> Slots<S> {
                     /// The bits of the attributes that have a slot.
-                    pub(crate) const REQUESTED: u32 = 0 $(
-                        | requested_bit::<attributes::$name, <SectionList<S> as Has>::$name>()
+                    pub(crate) const SLOT_MASK: u32 = 0 $(
+                        | slot_bit::<attributes::$name, <SectionList<S> as Has>::$name>()
                     )*;
                 }
 

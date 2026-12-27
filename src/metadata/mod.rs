@@ -1,4 +1,4 @@
-//! Typed access to the buffers the kernel returns.
+//! Typed access to entries the kernel writes.
 
 // @spec META-CHECK-009
 #![deny(unsafe_code)]
@@ -28,14 +28,14 @@ use crate::{Attribute, common};
 use layout::{ErrorField, selected};
 use selection::{DescribesObjects, DescribesVolumes, Selection, Selects};
 use slots::Holds;
-use views::{Directory, Extended, File, Slots, View, Volume};
+use views::{Directory, Extended, File, SectionView, View, Volume};
 
-/// One entry, as the kernel writes it.
+/// One entry whose header holds the present set instead of the kernel's report.
 #[derive(FromBytes, KnownLayout, Immutable)]
 #[repr(C)]
-struct Buffer<S: Selection> {
+struct Entry<S: Selection> {
     length: Unalign<u32>,
-    returned: Unalign<AttributeSet>,
+    present_attributes: Unalign<AttributeSet>,
     error: ErrorField<S>,
     common: slots::common::Slots<S>,
     /// The slots of the other sections, then variable-length data.
@@ -46,12 +46,12 @@ struct Buffer<S: Selection> {
 ///
 /// `S` is a type declared with [`selection!`](crate::selection!), and there is an accessor for each
 /// attribute it includes.
-/// An accessor returns [`None`] if the system did not supply the attribute.
+/// An accessor returns [`None`] if the value is missing or cannot be decoded.
 ///
-/// This borrows the buffer the system wrote, and copying it is cheap.
+/// This borrows one entry in the read buffer, and copying it is cheap.
 // @spec META-GET-006
 pub struct Metadata<'a, S: Selection> {
-    buffer: &'a Buffer<S>,
+    entry: &'a Entry<S>,
     /// Relative to the end of the common section.
     slots_end: usize,
 }
@@ -116,9 +116,9 @@ impl<'a, S: Selection> Metadata<'a, S> {
             return None;
         }
         let (slots, _) =
-            slots::directory::Slots::<S>::ref_from_prefix(&self.buffer.variable).ok()?;
-        Some(Directory(Slots::new(
-            self.buffer.returned.get().directory,
+            slots::directory::Slots::<S>::ref_from_prefix(&self.entry.variable).ok()?;
+        Some(Directory(SectionView::new(
+            self.entry.present_attributes.get().directory,
             slots,
         )))
     }
@@ -128,8 +128,11 @@ impl<'a, S: Selection> Metadata<'a, S> {
         if self.attribute::<common::object_type, ObjectType>()? == ObjectType::VDIR {
             return None;
         }
-        let (slots, _) = slots::file::Slots::<S>::ref_from_prefix(&self.buffer.variable).ok()?;
-        Some(File(Slots::new(self.buffer.returned.get().file, slots)))
+        let (slots, _) = slots::file::Slots::<S>::ref_from_prefix(&self.entry.variable).ok()?;
+        Some(File(SectionView::new(
+            self.entry.present_attributes.get().file,
+            slots,
+        )))
     }
 
     #[inline]
@@ -137,23 +140,23 @@ impl<'a, S: Selection> Metadata<'a, S> {
         let start = self
             .slots_end
             .saturating_sub(size_of::<slots::extended::Slots<S>>());
-        Extended(self.view(self.buffer.returned.get().extended, start))
+        Extended(self.view(self.entry.present_attributes.get().extended, start))
     }
 
     #[inline]
     fn find_volume(self) -> Volume<'a, S> {
-        Volume(self.view(self.buffer.returned.get().volume, 0))
+        Volume(self.view(self.entry.present_attributes.get().volume, 0))
     }
 
     /// Returns the last section of the entry, whose slots begin at `start`.
     #[inline]
-    fn view<T>(self, returned: u32, start: usize) -> View<'a, T>
+    fn view<T>(self, present: u32, start: usize) -> View<'a, T>
     where
         T: FromBytes + KnownLayout + Immutable + Unaligned,
     {
-        let bytes = self.buffer.variable.get(start..).unwrap_or_default();
+        let bytes = self.entry.variable.get(start..).unwrap_or_default();
         match T::ref_from_prefix(bytes) {
-            Ok((slots, data)) => View::new(Some(Slots::new(returned, slots)), data),
+            Ok((slots, data)) => View::new(Some(SectionView::new(present, slots)), data),
             Err(_) => View::new(None, &[]),
         }
     }
@@ -167,14 +170,14 @@ impl<'a, S: Selection> Metadata<'a, S> {
         slots::common::Slots<S>: Holds<A>,
         V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
     {
-        let Self { buffer, slots_end } = self;
-        if buffer.returned.get().common & A::BIT == 0 {
+        let Self { entry, slots_end } = self;
+        if entry.present_attributes.get().common & A::BIT == 0 {
             return None;
         }
-        let slots = &buffer.common;
+        let slots = &entry.common;
         let stored = slots.stored()?;
         let slot = const { slot_from_end::<A, slots::common::Slots<S>>() };
-        let data = variable_data::<A>(&buffer.variable, slots_end)?;
+        let data = variable_data::<A>(&entry.variable, slots_end)?;
         V::decode(stored, slot - slots_end.cast_signed(), data)
     }
 }
@@ -197,10 +200,10 @@ fn variable_data<A: Attribute>(bytes: &[u8], slots_end: usize) -> Option<&[u8]> 
 /// Returns the error the system met in reading an entry in bulk.
 // @spec META-GET-008
 pub(crate) fn error_code<S: DescribesObjects>(metadata: Metadata<'_, S>) -> Option<u32> {
-    if metadata.buffer.returned.get().common & ATTR_CMN_ERROR == 0 {
+    if metadata.entry.present_attributes.get().common & ATTR_CMN_ERROR == 0 {
         return None;
     }
-    metadata.buffer.error.as_ref().first().map(Unalign::get)
+    metadata.entry.error.as_ref().first().map(Unalign::get)
 }
 
 // @spec META-DEBUG-001, META-DEBUG-002, META-DEBUG-004
@@ -242,7 +245,7 @@ macro_rules! view {
 /// Expands to the type an accessor returns for a value type, so that documentation shows the type
 /// itself rather than an expression for it.
 // @spec META-GET-009
-macro_rules! returned {
+macro_rules! output_type {
     ($a:lifetime {::core::ffi::CStr}) => {
         &$a::core::ffi::CStr
     };
@@ -305,7 +308,7 @@ macro_rules! define_accessors {
                 $(
                     $(#[$meta])*
                     #[inline]
-                    pub fn $name(self) -> Option<returned!('a $value)>
+                    pub fn $name(self) -> Option<output_type!('a $value)>
                     where
                         S: Selects<crate::$section::$name>,
                     {

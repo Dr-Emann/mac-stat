@@ -39,7 +39,7 @@ pub mod types {
     };
 }
 
-/// The sections of an entry, as returned by the methods of [`Metadata`].
+/// The section views returned by the methods of [`Metadata`].
 // @spec META-VIEW-006
 pub mod views {
     pub use crate::metadata::views::{Directory, Extended, File, Volume};
