@@ -9,6 +9,11 @@ impl AttributeList for Local {
         common: 0x100,
         ..AttributeSet::EMPTY
     };
+    type common = ();
+    type directory = ();
+    type file = ();
+    type extended = ();
+    type volume = ();
 }
 
 fn main() {}

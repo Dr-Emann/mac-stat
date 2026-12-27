@@ -10,6 +10,7 @@ use std::os::fd::{AsFd, BorrowedFd};
 use super::system::{metadata_or_error, read_many};
 use crate::metadata::check::ReadKind;
 use crate::metadata::error_code;
+use crate::metadata::layout::Largest;
 use crate::{BulkReadable, Metadata};
 
 const DEFAULT_CAPACITY: usize = 32 * 1024;
@@ -72,7 +73,7 @@ impl<S: BulkReadable> BulkBuffer<S> {
     /// enough for one.
     // @spec READ-BULK-007
     pub fn with_capacity(capacity: usize) -> Self {
-        let largest_entry = size_of::<S::Largest>().next_multiple_of(ENTRY_ALIGNMENT);
+        let largest_entry = size_of::<Largest<S>>().next_multiple_of(ENTRY_ALIGNMENT);
         Self {
             memory: Box::new_uninit_slice(capacity.max(largest_entry)),
             selection: PhantomData,

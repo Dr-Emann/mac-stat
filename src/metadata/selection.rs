@@ -1,6 +1,5 @@
-use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
-
-use crate::catalogue::types::AttributeSet;
+pub use super::slots::AttributeList;
+use super::slots::{Absent, Presence, Present};
 use crate::{AllowedForVolumes, AllowedInBulk, Attribute, common};
 
 /// What a selection describes.
@@ -13,7 +12,7 @@ pub enum Kind {
 }
 
 /// A type declared with [`selection!`](crate::selection!), which implements this trait for it.
-// @spec META-SOUND-005, META-SOUND-006
+// @spec META-SOUND-006
 #[diagnostic::on_unimplemented(message = "`{Self}` was not declared with `selection!`")]
 pub trait Selection {
     /// The type's name.
@@ -21,48 +20,55 @@ pub trait Selection {
     const NAME: &'static str;
     /// What the type describes.
     #[doc(hidden)]
-    const KIND: Kind;
-    /// Bytes of the size of the common section.
-    #[doc(hidden)]
-    type Common: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
-    /// Bytes of the size of the directory section.
-    #[doc(hidden)]
-    type Directory: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
-    /// Bytes of the size of the file section.
-    #[doc(hidden)]
-    type File: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
-    /// Bytes of the size of the largest possible entry.
-    #[doc(hidden)]
-    type Largest: FromBytes + IntoBytes + KnownLayout + Immutable + Unaligned;
+    type Kind: SelectionKind;
     /// The attributes in the selection.
     #[doc(hidden)]
     type Attributes: AttributeList;
 }
 
-mod sealed {
-    /// Prevents any crate but this one from implementing [`AttributeList`](super::AttributeList).
+/// A type that says what a selection describes.
+// @spec META-SOUND-009
+pub trait SelectionKind: sealed::Sealed {
+    /// What the selection describes.
+    const KIND: Kind;
+    /// The attributes with slots, including those implicit in this kind.
+    type Requested<L: AttributeList>: AttributeList;
+    /// Whether an error code comes before the common attributes.
+    type Error: Presence;
+}
+
+/// The kind of a selection that describes files, directories, and everything else with a path.
+pub enum Objects {}
+
+/// The kind of a selection that describes mounted volumes.
+pub enum Volumes {}
+
+impl sealed::Sealed for Objects {}
+
+impl SelectionKind for Objects {
+    const KIND: Kind = Kind::Objects;
+    type Requested<L: AttributeList> = (common::object_type, L);
+    type Error = Present;
+}
+
+impl sealed::Sealed for Volumes {}
+
+impl SelectionKind for Volumes {
+    const KIND: Kind = Kind::Volumes;
+    type Requested<L: AttributeList> = L;
+    type Error = Absent;
+}
+
+pub(super) mod sealed {
+    /// Prevents any crate but this one from implementing [`AttributeList`](super::AttributeList) and
+    /// [`SelectionKind`](super::SelectionKind).
     #[allow(unnameable_types)]
     pub trait Sealed {}
 }
 
-/// A list of attributes, as nested pairs ending in `()`.
-// @spec META-SOUND-007
-pub trait AttributeList: sealed::Sealed {
-    /// The attributes in the list.
-    const SET: AttributeSet;
-}
-
 impl sealed::Sealed for () {}
 
-impl AttributeList for () {
-    const SET: AttributeSet = AttributeSet::EMPTY;
-}
-
 impl<A: Attribute, Rest: AttributeList> sealed::Sealed for (A, Rest) {}
-
-impl<A: Attribute, Rest: AttributeList> AttributeList for (A, Rest) {
-    const SET: AttributeSet = Rest::SET.with::<A>();
-}
 
 /// Implemented by a type declared with [`selection!`](crate::selection!) for each attribute it
 /// includes.
@@ -103,7 +109,10 @@ pub trait AllAllowedInBulk: AttributeList {}
 
 impl AllAllowedInBulk for () {}
 
-impl<A: AllowedInBulk, Rest: AllAllowedInBulk> AllAllowedInBulk for (A, Rest) {}
+impl<A: AllowedInBulk, Rest: AllAllowedInBulk> AllAllowedInBulk for (A, Rest) where
+    (A, Rest): AttributeList
+{
+}
 
 /// A selection that can be used for bulk reads.
 ///
@@ -159,7 +168,7 @@ pub const fn require_volumes<A: AllowedForVolumes>() {}
 /// }
 /// ```
 // @spec META-DECL-001, META-DECL-003, META-DECL-004, META-DECL-005, META-DECL-009, META-DECL-010
-// @spec META-LAYOUT-006
+// @spec META-SOUND-003
 #[macro_export]
 macro_rules! selection {
     (@attributes) => { () };
@@ -180,9 +189,9 @@ macro_rules! selection {
         impl $crate::DescribesObjects for $name {}
     };
 
-    (@kind volume $($rest:ident)*) => { $crate::__private::Kind::Volumes };
+    (@kind volume $($rest:ident)*) => { $crate::__private::Volumes };
     (@kind $section:ident $($rest:ident)*) => { $crate::selection!(@kind $($rest)*) };
-    (@kind) => { $crate::__private::Kind::Objects };
+    (@kind) => { $crate::__private::Objects };
 
     (
         $(#[$meta:meta])*
@@ -198,29 +207,7 @@ macro_rules! selection {
         const _: () = {
             impl $crate::Selection for $name {
                 const NAME: &'static str = ::core::stringify!($name);
-                const KIND: $crate::__private::Kind = $crate::selection!(@kind $($section)*);
-                type Common = [
-                    u8;
-                    $crate::__private::common_size(
-                        $crate::__private::selected::<$name>(),
-                        <$name as $crate::Selection>::KIND,
-                    )
-                ];
-                type Directory = [
-                    u8;
-                    $crate::__private::directory_size($crate::__private::selected::<$name>())
-                ];
-                type File = [
-                    u8;
-                    $crate::__private::file_size($crate::__private::selected::<$name>())
-                ];
-                type Largest = [
-                    u8;
-                    $crate::__private::largest_entry(
-                        $crate::__private::selected::<$name>(),
-                        <$name as $crate::Selection>::KIND,
-                    )
-                ];
+                type Kind = $crate::selection!(@kind $($section)*);
                 type Attributes =
                     $crate::selection!(@attributes $($($crate::$section::$attribute,)*)*);
             }

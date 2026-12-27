@@ -197,7 +197,7 @@ Tests check only that impossible lengths are rejected.
   Pinned by `an_unreadable_entry_does_not_affect_the_others` in `src/reading/tests.rs`.
 - The options and other constants passed to the system calls come from the catalogue (`attribute-catalogue` § Constants from `libc`).
   Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`.
-- The size of the largest possible entry decides the size of a buffer (`metadata-types` § Layout, META-LAYOUT-005, META-LAYOUT-006).
+- The size of the largest possible entry decides the size of a buffer (`metadata-types` § Layout, META-LAYOUT-005).
   Pinned by `a_path_of_the_greatest_length_fits` and `a_long_access_control_list_fits` in `tests/reading/single.rs`.
 - How the calls report size, errors, and the end of a directory (Apple, `getattrlist(2)` § Description, § Return Values, § Errors; `getattrlistbulk(2)` § Description, § Return Values).
   Pinned by `failures_are_reported` in `tests/reading/single.rs` and `directories_are_read_completely_with_one_buffer` in `tests/reading/bulk.rs`.

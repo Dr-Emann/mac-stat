@@ -1,11 +1,8 @@
 use std::fmt::{self, Debug};
-use std::marker::PhantomData;
 
-use zerocopy::{FromBytes, Immutable, IntoBytes};
-
-use super::layout::offset;
 use super::selection::Selection;
-use super::variable_data;
+use super::slot_from_end;
+use super::slots::{Holds, directory, extended, file, volume};
 use crate::catalogue::rows::{Row, Slot, rows};
 use crate::catalogue::value::Value;
 use crate::{Attribute, Section};
@@ -29,29 +26,24 @@ const fn holds_only_values(rows: &[Row]) -> bool {
     true
 }
 
-/// The slots of a section, whose size is that of `T`.
-pub(super) struct Slots<'a, S, T> {
+/// The slots of a section, and which of them hold a value.
+pub(super) struct Slots<'a, T> {
     returned: u32,
     slots: &'a T,
-    selection: PhantomData<fn() -> S>,
 }
 
-impl<S, T> Clone for Slots<'_, S, T> {
+impl<T> Clone for Slots<'_, T> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<S, T> Copy for Slots<'_, S, T> {}
+impl<T> Copy for Slots<'_, T> {}
 
-impl<'a, S: Selection, T: IntoBytes + Immutable> Slots<'a, S, T> {
+impl<'a, T> Slots<'a, T> {
     #[inline]
     pub(super) fn new(returned: u32, slots: &'a T) -> Self {
-        Self {
-            returned,
-            slots,
-            selection: PhantomData,
-        }
+        Self { returned, slots }
     }
 
     // @spec META-GET-001, META-GET-010
@@ -59,47 +51,47 @@ impl<'a, S: Selection, T: IntoBytes + Immutable> Slots<'a, S, T> {
     fn attribute<A, V>(self) -> Option<V::Output<'a>>
     where
         A: Attribute,
+        T: Holds<A>,
         V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
     {
-        let Self {
-            returned,
-            slots,
-            selection: _,
-        } = self;
+        self.attribute_in::<A, V>(&[])
+    }
+
+    /// Decodes the slot of `A` as a `V`, whose data is in the bytes that follow the section.
+    #[inline]
+    fn attribute_in<A, V>(self, data: &'a [u8]) -> Option<V::Output<'a>>
+    where
+        A: Attribute,
+        T: Holds<A>,
+        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+    {
+        let Self { returned, slots } = self;
         if returned & A::BIT == 0 {
             return None;
         }
-        let at = const { offset::<S, A>() };
-        let (stored, _) = FromBytes::read_from_prefix(slots.as_bytes().get(at..)?).ok()?;
-        V::decode(stored, 0, &[])
+        V::decode(slots.stored()?, const { slot_from_end::<A, T>() }, data)
     }
 }
 
-/// A section other than the common one, and everything after it.
-pub(super) struct View<'a, S> {
-    returned: u32,
-    bytes: &'a [u8],
-    slots_end: usize,
-    selection: PhantomData<fn() -> S>,
+/// The last section of an entry, and the variable-length data after it.
+pub(super) struct View<'a, T> {
+    /// [`None`] only for an entry the kernel could not read.
+    slots: Option<Slots<'a, T>>,
+    data: &'a [u8],
 }
 
-impl<S> Clone for View<'_, S> {
+impl<T> Clone for View<'_, T> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<S> Copy for View<'_, S> {}
+impl<T> Copy for View<'_, T> {}
 
-impl<'a, S: Selection> View<'a, S> {
+impl<'a, T> View<'a, T> {
     #[inline]
-    pub(super) fn new(returned: u32, bytes: &'a [u8], slots_end: usize) -> Self {
-        Self {
-            returned,
-            bytes,
-            slots_end,
-            selection: PhantomData,
-        }
+    pub(super) fn new(slots: Option<Slots<'a, T>>, data: &'a [u8]) -> Self {
+        Self { slots, data }
     }
 
     // @spec META-GET-001, META-GET-002, META-GET-004, META-GET-012
@@ -107,32 +99,22 @@ impl<'a, S: Selection> View<'a, S> {
     fn attribute<A, V>(self) -> Option<V::Output<'a>>
     where
         A: Attribute,
+        T: Holds<A>,
         V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
     {
-        let Self {
-            returned,
-            bytes,
-            slots_end,
-            selection: _,
-        } = self;
-        if returned & A::BIT == 0 {
-            return None;
-        }
-        let at = const { offset::<S, A>() };
-        let (stored, _) = FromBytes::read_from_prefix(bytes.get(at..)?).ok()?;
-        let slot = at.cast_signed() - slots_end.cast_signed();
-        V::decode(stored, slot, variable_data::<A>(bytes, slots_end)?)
+        let Self { slots, data } = self;
+        slots?.attribute_in::<A, V>(data)
     }
 }
 
 macro_rules! views {
-    ($($(#[$meta:meta])* $name:ident<$a:lifetime, $S:ident>($contents:ty);)*) => {
+    ($($(#[$meta:meta])* $name:ident<$a:lifetime, $S:ident>($contents:ident<$slots:ty>);)*) => {
         $(
             $(#[$meta])*
             ///
             /// An accessor returns [`None`] if the system did not supply the attribute.
             // @spec META-GET-006
-            pub struct $name<$a, $S: Selection>(pub(super) $contents);
+            pub struct $name<$a, $S: Selection>(pub(super) $contents<$a, $slots>);
 
             impl<S: Selection> Clone for $name<'_, S> {
                 fn clone(&self) -> Self {
@@ -147,6 +129,7 @@ macro_rules! views {
                 pub(super) fn attribute<A, V>(self) -> Option<V::Output<'a>>
                 where
                     A: Attribute,
+                    $slots: Holds<A>,
                     V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
                 {
                     self.0.attribute::<A, V>()
@@ -167,11 +150,11 @@ macro_rules! views {
 
 views! {
     /// The attributes of a directory that other objects do not have.
-    Directory<'a, S>(Slots<'a, S, S::Directory>);
+    Directory<'a, S>(Slots<directory::Slots<S>>);
     /// The attributes of anything other than a directory.
-    File<'a, S>(Slots<'a, S, S::File>);
+    File<'a, S>(Slots<file::Slots<S>>);
     /// The extended attributes of an object.
-    Extended<'a, S>(View<'a, S>);
+    Extended<'a, S>(View<extended::Slots<S>>);
     /// The attributes of a mounted volume.
-    Volume<'a, S>(View<'a, S>);
+    Volume<'a, S>(View<volume::Slots<S>>);
 }

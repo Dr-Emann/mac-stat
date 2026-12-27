@@ -3,16 +3,14 @@ use std::{fmt, io};
 
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unalign};
 
-use super::layout::{
-    can_request, common_bits_before, common_size, directory_size, file_size, largest_entry,
-    section_size, selected,
-};
-use super::selection::{Kind, Selection};
+use super::layout::{can_request, common_bits_before, selected};
+use super::selection::{Kind, Selection, SelectionKind};
+use super::slots::{directory, extended, file, volume};
 use super::{Buffer, Metadata};
 use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS};
 use crate::catalogue::types::AttributeSet;
 use crate::types::ObjectType;
-use crate::{Attribute, Section, common};
+use crate::{Attribute, common};
 
 /// The kind of call an entry came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,10 +50,9 @@ struct Header {
 ///
 /// The blanket implementation cannot be overridden by another crate, so the check holds for a
 /// hand-written `Selection` as much as for the one `selection!` writes, and needs no `unsafe`.
-// @spec META-SOUND-001, META-SOUND-004, META-SOUND-008, CAT-SAFE-001
+// @spec META-SOUND-004, META-SOUND-008, CAT-SAFE-001
 pub(super) trait SelectionChecked {
-    /// Evaluates only if the selection requests attributes its kind can have, and its
-    /// types have the sizes to match them.
+    /// Evaluates only if the selection requests attributes its kind can have.
     const OK: ();
     /// Evaluates only if the selection has what every bulk read needs.
     const OK_IN_BULK: ();
@@ -64,29 +61,13 @@ pub(super) trait SelectionChecked {
 impl<S: Selection> SelectionChecked for S {
     const OK: () = {
         assert!(
-            can_request(selected::<S>(), S::KIND),
+            can_request(selected::<S>(), S::Kind::KIND),
             "the selection requests an attribute that this kind of selection cannot have",
-        );
-        assert!(
-            size_of::<S::Common>() == common_size(selected::<S>(), S::KIND),
-            "the selection's common-section type has the wrong size for its attributes",
-        );
-        assert!(
-            size_of::<S::Directory>() == directory_size(selected::<S>()),
-            "the selection's directory-section type has the wrong size for its attributes",
-        );
-        assert!(
-            size_of::<S::File>() == file_size(selected::<S>()),
-            "the selection's file-section type has the wrong size for its attributes",
-        );
-        assert!(
-            size_of::<S::Largest>() == largest_entry(selected::<S>(), S::KIND),
-            "the selection's largest-entry type has the wrong size for its attributes",
         );
     };
 
     const OK_IN_BULK: () = {
-        match S::KIND {
+        match S::Kind::KIND {
             Kind::Objects => {}
             Kind::Volumes => {
                 panic!("a selection that describes volumes cannot be used for bulk reads")
@@ -160,8 +141,8 @@ fn locatable<S: Selection>(returned: AttributeSet, read: ReadKind) -> AttributeS
 
 /// Returns the position of the end of the last slot, relative to the end of the common section.
 fn slots_end<S: Selection>(metadata: Metadata<'_, S>) -> Result<usize, Mismatch> {
-    match S::KIND {
-        Kind::Volumes => return Ok(const { section_size::<S>(Section::Volume) }),
+    match S::Kind::KIND {
+        Kind::Volumes => return Ok(size_of::<volume::Slots<S>>()),
         Kind::Objects => {}
     }
     let Some(object_type) = metadata.attribute::<common::object_type, ObjectType>() else {
@@ -179,9 +160,9 @@ fn slots_end<S: Selection>(metadata: Metadata<'_, S>) -> Result<usize, Mismatch>
         };
     };
     let first = if object_type == ObjectType::VDIR {
-        size_of::<S::Directory>()
+        size_of::<directory::Slots<S>>()
     } else {
-        size_of::<S::File>()
+        size_of::<file::Slots<S>>()
     };
-    Ok(first + const { section_size::<S>(Section::Extended) })
+    Ok(first + size_of::<extended::Slots<S>>())
 }
