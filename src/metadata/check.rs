@@ -9,8 +9,8 @@ use super::slots::{directory, extended, file, volume};
 use super::{Entry, Metadata};
 use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS};
 use crate::catalogue::types::AttributeSet;
+use crate::common;
 use crate::types::ObjectType;
-use crate::{Attribute, common};
 
 /// The error for an entry that does not have the layout its type expects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,7 +65,7 @@ impl<S: Selection> SelectionChecked for S {
             }
         }
         assert!(
-            selected::<S>().common & common::name::BIT != 0,
+            selected::<S>().contains::<common::name>(),
             "a selection for bulk reads must include `name`",
         );
     };
@@ -86,7 +86,7 @@ pub(crate) fn check<S: Selection>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, M
     }
     let returned = header.returned.get();
     if S::Kind::KIND == Kind::Objects
-        && returned.common & common::object_type::BIT == 0
+        && !returned.contains::<common::object_type>()
         && returned.directory | returned.file | returned.extended != 0
     {
         return Err(Mismatch);
@@ -96,11 +96,7 @@ pub(crate) fn check<S: Selection>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, M
     let Ok(entry) = Entry::<S>::ref_from_bytes(bytes) else {
         return Err(Mismatch);
     };
-    // Reading the object type does not depend on where the slots end.
-    let slots_end = slots_end(Metadata {
-        entry,
-        slots_end: 0,
-    });
+    let slots_end = entry.slots_end();
     if entry.variable.len() < slots_end {
         return Err(Mismatch);
     }
@@ -113,10 +109,9 @@ pub(crate) fn check<S: Selection>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, M
 /// be at the positions the request specifies.
 // @spec META-CHECK-003, META-CHECK-004
 fn present<S: Selection>(returned: AttributeSet) -> AttributeSet {
-    let finder_info = common::finder_info::BIT;
-    let slot_may_be_missing =
-        selected::<S>().common & finder_info != 0 && returned.common & finder_info == 0;
-    if !slot_may_be_missing {
+    if !selected::<S>().contains::<common::finder_info>()
+        || returned.contains::<common::finder_info>()
+    {
         return returned;
     }
     let kept = const {
@@ -128,19 +123,21 @@ fn present<S: Selection>(returned: AttributeSet) -> AttributeSet {
     }
 }
 
-/// Returns the position of the end of the last slot, relative to the end of the common section.
-fn slots_end<S: Selection>(metadata: Metadata<'_, S>) -> usize {
-    match S::Kind::KIND {
-        Kind::Volumes => return size_of::<volume::Slots<S>>(),
-        Kind::Objects => {}
+impl<S: Selection> Entry<S> {
+    /// Returns the position of the end of the last slot, relative to the end of the common section.
+    fn slots_end(&self) -> usize {
+        match S::Kind::KIND {
+            Kind::Volumes => return size_of::<volume::Slots<S>>(),
+            Kind::Objects => {}
+        }
+        let Some(object_type) = self.object_type() else {
+            return 0;
+        };
+        let first = if object_type == ObjectType::VDIR {
+            size_of::<directory::Slots<S>>()
+        } else {
+            size_of::<file::Slots<S>>()
+        };
+        first + size_of::<extended::Slots<S>>()
     }
-    let Some(object_type) = metadata.attribute::<common::object_type, ObjectType>() else {
-        return 0;
-    };
-    let first = if object_type == ObjectType::VDIR {
-        size_of::<directory::Slots<S>>()
-    } else {
-        size_of::<file::Slots<S>>()
-    };
-    first + size_of::<extended::Slots<S>>()
 }

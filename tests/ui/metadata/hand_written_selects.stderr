@@ -16,7 +16,7 @@ note: inside `mac_stat::metadata::require_selected::<Empty, object_type>`
  ::: src/metadata/mod.rs
   |
   | /     assert!(
-  | |         selected::<S>().section(A::SECTION) & A::BIT != 0,
+  | |         selected::<S>().contains::<A>(),
   | |         "the selection does not include this attribute",
   | |     );
   | |_____- in this macro invocation
@@ -56,7 +56,7 @@ note: inside `mac_stat::metadata::require_selected::<Empty, mac_stat::common::na
  ::: src/metadata/mod.rs
   |
   | /     assert!(
-  | |         selected::<S>().section(A::SECTION) & A::BIT != 0,
+  | |         selected::<S>().contains::<A>(),
   | |         "the selection does not include this attribute",
   | |     );
   | |_____- in this macro invocation

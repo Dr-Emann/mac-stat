@@ -20,7 +20,7 @@ help: `Entry` implements trait `Selects<A>`
 note: required by a bound in `mac_stat::Metadata::<'a, S>::name`
  --> src/metadata/mod.rs
   |
-  |             impl<'a, S: Selection> view!($section 'a S) {
+  |             impl<'a, S: Selection> $view<'a, S> {
 ...
   |                         S: Selects<crate::$section::$name>,
   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Metadata::<'a, S>::name`
@@ -58,7 +58,7 @@ note: required by a bound in `mac_stat::Metadata::<'a, S>::name_bytes`
   |             $S: Selects<crate::$section::$name>,
   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Metadata::<'a, S>::name_bytes`
 ...
-  |             impl<'a, S: Selection> view!($section 'a S) {
+  |             impl<'a, S: Selection> $view<'a, S> {
 ...
   | table::catalogue!(define_accessors! {});
   | --------------------------------------- in this macro invocation

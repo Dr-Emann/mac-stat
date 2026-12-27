@@ -234,17 +234,7 @@ impl<'a, S: BulkReadable + 'a> Iterator for Batch<'a, S> {
                 error: io::ErrorKind::InvalidData.into(),
             }));
         };
-        let entry = match metadata_or_error::<S>(bytes) {
-            Ok(entry) => entry,
-            Err(error) => return Some(Err(EntryError { name: None, error })),
-        };
-        match error_code(entry) {
-            None | Some(0) => Some(Ok(entry)),
-            Some(code) => Some(Err(EntryError {
-                name: entry.name().map(CStr::to_owned),
-                error: io::Error::from_raw_os_error(code.cast_signed()),
-            })),
-        }
+        Some(decode_entry(bytes))
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -254,6 +244,17 @@ impl<'a, S: BulkReadable + 'a> Iterator for Batch<'a, S> {
 }
 
 impl<'a, S: BulkReadable + 'a> FusedIterator for Batch<'a, S> {}
+
+fn decode_entry<S: BulkReadable>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, EntryError> {
+    let entry = metadata_or_error::<S>(bytes).map_err(|error| EntryError { name: None, error })?;
+    match error_code(entry) {
+        None | Some(0) => Ok(entry),
+        Some(code) => Err(EntryError {
+            name: entry.name().map(CStr::to_owned),
+            error: io::Error::from_raw_os_error(code.cast_signed()),
+        }),
+    }
+}
 
 impl<S: BulkReadable> Debug for Batch<'_, S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

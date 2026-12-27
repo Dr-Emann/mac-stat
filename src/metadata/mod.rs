@@ -26,7 +26,7 @@ use crate::types::ObjectType;
 use crate::{Attribute, common};
 use layout::{ErrorField, selected};
 use selection::{DescribesObjects, DescribesVolumes, Selection, Selects};
-use slots::Holds;
+use slots::{Holds, Stored};
 use views::{Directory, Extended, File, SectionView, View, Volume};
 
 /// One entry whose header holds the present set instead of the kernel's report.
@@ -39,6 +39,24 @@ struct Entry<S: Selection> {
     common: slots::common::Slots<S>,
     /// The slots of the other sections, then variable-length data.
     variable: [u8],
+}
+
+impl<S: Selection> Entry<S> {
+    #[inline]
+    fn common_slot<A: Attribute>(&self) -> Option<Stored<A>>
+    where
+        slots::common::Slots<S>: Holds<A>,
+    {
+        if !self.present_attributes.get().contains::<A>() {
+            return None;
+        }
+        self.common.stored()
+    }
+
+    #[inline]
+    fn object_type(&self) -> Option<ObjectType> {
+        self.common_slot::<common::object_type>()
+    }
 }
 
 /// The attributes of a file, directory, or volume, as returned by the system.
@@ -111,7 +129,7 @@ impl<'a, S: Selection> Metadata<'a, S> {
 
     #[inline]
     fn find_directory(self) -> Option<Directory<'a, S>> {
-        if self.attribute::<common::object_type, ObjectType>()? != ObjectType::VDIR {
+        if self.entry.object_type()? != ObjectType::VDIR {
             return None;
         }
         let (slots, _) =
@@ -124,7 +142,7 @@ impl<'a, S: Selection> Metadata<'a, S> {
 
     #[inline]
     fn find_file(self) -> Option<File<'a, S>> {
-        if self.attribute::<common::object_type, ObjectType>()? == ObjectType::VDIR {
+        if self.entry.object_type()? == ObjectType::VDIR {
             return None;
         }
         let (slots, _) = slots::file::Slots::<S>::ref_from_prefix(&self.entry.variable).ok()?;
@@ -167,14 +185,10 @@ impl<'a, S: Selection> Metadata<'a, S> {
     where
         A: Attribute,
         slots::common::Slots<S>: Holds<A>,
-        V: Value<Stored = <A::Value as Value>::Stored> + ?Sized,
+        V: Value<Stored = Stored<A>> + ?Sized,
     {
         let Self { entry, slots_end } = self;
-        if entry.present_attributes.get().common & A::BIT == 0 {
-            return None;
-        }
-        let slots = &entry.common;
-        let stored = slots.stored()?;
+        let stored = entry.common_slot::<A>()?;
         let slot = const { slot_from_end::<A, slots::common::Slots<S>>() };
         let data = variable_data::<A>(&entry.variable, slots_end)?;
         V::decode(stored, slot - slots_end.cast_signed(), data)
@@ -233,14 +247,6 @@ impl<S: Selection> Debug for Metadata<'_, S> {
     }
 }
 
-macro_rules! view {
-    (common $a:lifetime $S:ident) => { Metadata<$a, $S> };
-    (directory $a:lifetime $S:ident) => { Directory<$a, $S> };
-    (file $a:lifetime $S:ident) => { File<$a, $S> };
-    (extended $a:lifetime $S:ident) => { Extended<$a, $S> };
-    (volume $a:lifetime $S:ident) => { Volume<$a, $S> };
-}
-
 /// Expands to the type an accessor returns for a value type, so that documentation shows the type
 /// itself rather than an expression for it.
 // @spec META-GET-009
@@ -259,7 +265,7 @@ macro_rules! output_type {
 // A hand-written Selects implementation can claim an attribute absent from the list.
 const fn require_selected<S: Selection, A: Attribute>() {
     assert!(
-        selected::<S>().section(A::SECTION) & A::BIT != 0,
+        selected::<S>().contains::<A>(),
         "the selection does not include this attribute",
     );
 }
@@ -293,9 +299,11 @@ macro_rules! bytes_accessor {
     ({$($meta:tt)*} $a:lifetime $S:ident $section:ident $name:ident $value:tt) => {};
 }
 
+use self::Metadata as Common;
+
 // @spec META-GET-003, META-GET-005, META-DEBUG-003
 macro_rules! define_accessors {
-    ({} $($section:ident {
+    ({} $($section:ident $view:ident {
         $(
             $(#[$meta:meta])*
             $name:ident $(/ $bytes:ident)?: $constant:ident => {$($value:tt)+} $marks:tt $(data: $bound:ident)?;
@@ -303,7 +311,7 @@ macro_rules! define_accessors {
     })*) => {
         $(
             #[allow(deprecated)]
-            impl<'a, S: Selection> view!($section 'a S) {
+            impl<'a, S: Selection> $view<'a, S> {
                 $(
                     $(#[$meta])*
                     #[inline]
@@ -320,7 +328,7 @@ macro_rules! define_accessors {
 
                 fn debug_attributes(self, output: &mut fmt::DebugStruct<'_, '_>) {
                     $(
-                        if const { selected::<S>().$section & <crate::$section::$name>::BIT != 0 } {
+                        if const { selected::<S>().contains::<crate::$section::$name>() } {
                             output.field(
                                 stringify!($name),
                                 &self.attribute::<crate::$section::$name, $($value)+>(),

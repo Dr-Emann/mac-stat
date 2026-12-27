@@ -52,7 +52,7 @@ impl Presence for Absent {
 
 type AttributesWithSlots<S> =
     <<S as Selection>::Kind as SelectionKind>::AttributesWithSlots<<S as Selection>::Attributes>;
-type Stored<A> = <<A as Attribute>::Value as Value>::Stored;
+pub(super) type Stored<A> = <<A as Attribute>::Value as Value>::Stored;
 type Field<P, T> = <P as Presence>::Field<T>;
 
 const fn slot_bit<A: Attribute, P: Presence>() -> u32
@@ -135,10 +135,10 @@ macro_rules! define_slots {
             >,)*
         }
     };
-    ({} $($section:ident {
+    ({} $($section:ident $variant:ident {
         $(
             $(#[$meta:meta])*
-            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*] $(data: $bound:ident)?;
+            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt $marks:tt $(data: $bound:ident)?;
         )*
     })*) => {
         /// A list of attributes as nested pairs ending in `()`.

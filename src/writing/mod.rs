@@ -173,12 +173,12 @@ impl Default for Changes {
 
 // @spec WRITE-COLLECT-001, WRITE-COLLECT-004, WRITE-COLLECT-006, WRITE-API-002
 macro_rules! define_setters {
-    ({} common {
+    ({} common Common {
         $(
             $(#[$meta:meta])*
             $name:ident $(/ $bytes:ident)?: $constant:ident => {$value:ty} $marks:tt $(data: $bound:ident)?;
         )*
-    } $($other:ident $rows:tt)*) => {
+    } $($other:ident $variant:ident $rows:tt)*) => {
         #[allow(deprecated)]
         impl Changes {
             $(if_settable!($marks {

@@ -71,7 +71,7 @@ macro_rules! in_volumes {
 }
 
 macro_rules! define_rows {
-    ({} $($section:ident {
+    ({} $($section:ident $variant:ident {
         $(
             $(#[$meta:meta])*
             $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*] $(data: $bound:ident)?;
@@ -82,7 +82,7 @@ macro_rules! define_rows {
         #[allow(deprecated)]
         pub const fn rows(section: Section) -> &'static [Row] {
             match section {
-                $(super::section!($section) => const {
+                $(Section::$variant => const {
                     &[$(row::<crate::$section::$name>(
                         super::if_settable!([$($mark)*] { Access::Settable } { Access::ReadOnly }),
                         in_volumes!($($mark)*),

@@ -1,5 +1,15 @@
 use mac_stat::__private::{InVolumes, Section, rows};
-use mac_stat::Attribute;
+use mac_stat::{Attribute, common, directory, extended, file, volume};
+
+// @spec CAT-MARK-001
+#[test]
+fn markers_report_their_section_even_when_names_repeat() {
+    assert_eq!(common::name::SECTION, Section::Common);
+    assert_eq!(volume::name::SECTION, Section::Volume);
+    assert_eq!(directory::link_count::SECTION, Section::Directory);
+    assert_eq!(file::link_count::SECTION, Section::File);
+    assert_eq!(extended::clone_id::SECTION, Section::Extended);
+}
 
 // @spec CAT-MARK-001, CAT-MARK-002
 #[test]

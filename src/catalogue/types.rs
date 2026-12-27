@@ -247,18 +247,15 @@ impl AttributeSet {
         self
     }
 
-    pub(crate) const fn section(self, section: Section) -> u32 {
-        match section {
+    pub(crate) const fn contains<A: Attribute>(self) -> bool {
+        let mask = match A::SECTION {
             Section::Common => self.common,
             Section::Volume => self.volume,
             Section::Directory => self.directory,
             Section::File => self.file,
             Section::Extended => self.extended,
-        }
-    }
-
-    const fn contains<A: Attribute>(self) -> bool {
-        self.section(A::SECTION) & A::BIT != 0
+        };
+        mask & A::BIT != 0
     }
 }
 
