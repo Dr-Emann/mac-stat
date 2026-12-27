@@ -181,7 +181,8 @@ Only its name and error are meaningful: `file()` and `directory()` return `None`
 
 The library computes where each attribute is from what `getattrlist(2)` promises: attributes are packed in a fixed order, each is aligned to 4 bytes, and with `FSOPT_PACK_INVAL_ATTRS` every requested attribute is present.
 
-At runtime it checks that an entry is long enough for the slots the selection expects, and that every reference leads to bytes after those slots and within the entry.
+The library checks each entry against the kernel's original returned set before excluding attributes it cannot locate.
+It checks the length of the entry before exposing a view and the bounds of each reference when decoding it.
 It does not compare the layout with where the kernel happened to put variable-length data, because the position of that data is not documented and could change.
 An unexpected layout of sufficient length would therefore go unnoticed at runtime, so tests compare the layout with the running kernel.
 

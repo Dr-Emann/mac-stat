@@ -39,10 +39,10 @@ Its "bytes accessor" is the additional accessor that META-GET-011 requires, and 
 ## Checking a buffer
 
 - [x] **META-CHECK-001**: If an entry's bytes differ in number from the entry's length field, or end before the last common slot, then building a `Metadata` from them shall yield the mismatch error.
-- [x] **META-CHECK-002**: If an entry of an object selection was returned without its object type but with a directory, file, or extended attribute, then building a `Metadata` from it shall yield the mismatch error.
+- [x] **META-CHECK-002**: If the kernel's returned set for an object selection lacks the object type but includes any directory, file, or extended bit, then building a `Metadata` shall yield the mismatch error even when `finder_info` is missing.
 - [x] **META-CHECK-003**: When an entry from a single read was requested with `finder_info` and returned without it, every accessor for an attribute that follows `finder_info` in the kernel's order shall return `None`, and accessors for earlier attributes shall be unaffected.
 - [x] **META-CHECK-004**: When an entry from a bulk read was requested with `finder_info` and returned without it, the accessors for other attributes shall be unaffected.
-- [x] **META-CHECK-005**: If an entry whose object type was returned, or an entry of a volume selection, ends before the last slot its layout has, then building a `Metadata` from it shall yield the mismatch error.
+- [x] **META-CHECK-005**: If an entry whose object type was returned, or an entry of a volume selection, ends before the last slot of the requested layout even after the exclusions in META-CHECK-003, then building a `Metadata` from it shall yield the mismatch error.
 - [x] **META-CHECK-006**: The library shall not reject an entry because of where its variable-length data lies.
 - [x] **META-CHECK-009**: The metadata types component shall contain no `unsafe` code except in its tests.
 - [x] **META-CHECK-010**: No public item of the library, including one hidden from the documentation, shall build a `Metadata` or a section view from bytes that the caller supplies.
@@ -60,8 +60,8 @@ Its "bytes accessor" is the additional accessor that META-GET-011 requires, and 
 ## Reading values
 
 - [x] **META-GET-001**: Each accessor except a bytes accessor shall return `None` when its attribute is not in the entry's returned set or is one META-CHECK-003 excludes, and otherwise the value in the attribute's slot, decoded as the catalogue defines (CAT-VALUE-001 to CAT-VALUE-006).
-- [x] **META-GET-002**: If a reference in an entry describes bytes that are not wholly after the entry's last slot and within the entry, then every accessor for its attribute shall return `None`.
-- [x] **META-GET-007**: Where META-GET-002 applies to an entry returned without its object type, the entry's last slot shall be its last common slot.
+- [x] **META-GET-002**: If a reference describes bytes that are not wholly after the last slot of the entry's requested layout (subject to META-GET-007) and within the entry, then every accessor for its attribute shall return `None`.
+- [x] **META-GET-007**: Where META-GET-002 applies to an object selection's entry returned without its object type, the entry's last slot shall be its last common slot.
 - [x] **META-GET-008**: The library shall make available to its reading component the error code the kernel returned for an entry of an object selection.
 - [x] **META-GET-009**: The public signature of each accessor shall name the type it returns without referring to a trait's associated type.
 - [x] **META-GET-003**: If code calls an accessor for an attribute absent from the selection's attribute list, then building that code shall fail with a diagnostic naming the selection and attribute even if the caller implemented `Selects` for it.
