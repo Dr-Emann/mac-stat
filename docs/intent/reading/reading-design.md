@@ -196,7 +196,7 @@ Tests check only that impossible lengths are rejected.
   Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`, `an_unreadable_entry_does_not_affect_the_others` in `src/reading/tests.rs`, and the compile-failure tests in `tests/ui/reading`.
 - The attributes to request arrive in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).
   Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`.
-- The name in an `EntryError` is read with the accessor for `name`, which works for an entry the kernel could not read (`metadata-types` § Accessors, § Checking a buffer, META-GET-001, META-GET-007).
+- The name in an `EntryError` is read with the accessor for `name`, which works for an entry the kernel could not read (`metadata-types` § Accessors, § Checking an entry, META-GET-001, META-GET-007).
   Pinned by `an_unreadable_entry_does_not_affect_the_others` in `src/reading/tests.rs`.
 - The options and other constants passed to the system calls come from the catalogue (`attribute-catalogue` § Constants from `libc`).
   Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`.
@@ -215,4 +215,4 @@ Tests check only that impossible lengths are rejected.
 
 ## References
 
-- `high-level-design` § System Design, § Unsupported attributes keep their slot, § Object type decides which section is present, § The buffer is uninitialized until the kernel fills it, § Extended attributes always use the extended option, § `libc` stays internal, § Reading starts from functions, § The top level lists what callers start from
+- `high-level-design` § Concepts, § System Design, § Unsupported attributes keep their slot, § Object type decides which section is present, § The buffer is uninitialized until the kernel fills it, § Extended attributes always use the extended option, § `libc` stays internal, § Reading starts from functions, § The top level lists what callers start from

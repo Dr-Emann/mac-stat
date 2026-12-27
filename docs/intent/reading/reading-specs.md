@@ -2,8 +2,9 @@
 
 Design: `reading-design.md`.
 
+Shared terms follow the HLD's [Concepts](../../high-level-design.md#concepts).
 A "single read" is a call to `metadata`, `symlink_metadata`, `metadata_at`, `symlink_metadata_at`, or `metadata_fd`, and a "bulk read" is the sequence of batches from one call to `read_directory`.
-A "selection" is a type that implements `Selection`, and the selection of a buffer or a read is the type parameter of the buffer.
+The selection of a buffer or a read is the type parameter of the buffer.
 
 ## Single reads
 
@@ -49,7 +50,7 @@ A "selection" is a type that implements `Selection`, and the selection of a buff
 
 ## Requests
 
-- [x] **READ-REQ-001**: Single reads and bulk reads shall request the attributes of their selection (META-LAYOUT-001, META-LAYOUT-002), as given for a bulk read where they are bulk reads (META-SOUND-008), with `FSOPT_PACK_INVAL_ATTRS` and `FSOPT_ATTR_CMN_EXTENDED`, and single reads also with `FSOPT_REPORT_FULLSIZE`.
+- [x] **READ-REQ-001**: Single reads and bulk reads shall use the full request for the selection (META-LAYOUT-001, META-LAYOUT-002, and for bulk reads META-SOUND-008) with `FSOPT_PACK_INVAL_ATTRS` and `FSOPT_ATTR_CMN_EXTENDED`, and single reads also with `FSOPT_REPORT_FULLSIZE`.
 
 ## Public items
 

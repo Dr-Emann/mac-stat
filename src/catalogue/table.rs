@@ -19,8 +19,8 @@ macro_rules! catalogue {
             ///
             /// Corresponds to `ATTR_CMN_NAME`.
             ///
-            /// Cannot be requested by a volume type, because a bug in macOS faults the kernel when
-            /// a volume request asks for it against an object that is not the volume's root.
+            /// A volume selection cannot include this attribute because a bug in macOS can fault
+            /// the kernel on a volume request made outside the volume's root.
             /// Read a volume's own name through [`volume::name`](crate::volume::name).
             name / name_bytes: ATTR_CMN_NAME => {::core::ffi::CStr} [bulk];
             /// The device number of the device the object's volume is mounted on.

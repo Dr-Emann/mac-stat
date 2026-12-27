@@ -6,7 +6,7 @@ use mac_stat::__private::{AttributeList, Kind, Objects, SelectionKind};
 enum Local {}
 impl SelectionKind for Local {
     const KIND: Kind = Kind::Objects;
-    type Requested<L: AttributeList> = L;
+    type AttributesWithSlots<L: AttributeList> = L;
     type Error = <Objects as SelectionKind>::Error;
 }
 

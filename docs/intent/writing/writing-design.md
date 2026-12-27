@@ -104,7 +104,7 @@ These have no test, so a change that touches them needs a reviewer to check them
 
 - Which attributes have a method, and the methods' names, types, documentation, and deprecation (`attribute-catalogue` § Table macro, § Facts recorded for each attribute, CAT-TABLE-006, CAT-TABLE-010, CAT-DEPR-002).
   Pinned by `every_attribute_is_set_whatever_the_order` in `tests/writing/main.rs` and the compile-failure test in `tests/ui/writing`; documentation and deprecation are unpinned.
-- The order and size of values, and their conversion to bytes (`attribute-catalogue` § Attribute lists, CAT-TABLE-003, CAT-TABLE-011, CAT-TYPE-003).
+- The order and size of values, and their conversion to bytes (`attribute-catalogue` § Catalogue rows, CAT-TABLE-003, CAT-TABLE-011, CAT-TYPE-003).
   Pinned by `every_attribute_is_set_whatever_the_order` in `tests/writing/main.rs`.
 - The options and other constants passed to the system calls come from the catalogue (`attribute-catalogue` § Constants from `libc`).
   Pinned by `every_method_changes_the_right_object` in `tests/writing/main.rs`.
@@ -117,4 +117,4 @@ These have no test, so a change that touches them needs a reviewer to check them
 
 ## References
 
-- `high-level-design` § Setting uses one ordinary type, § zerocopy provides the byte-to-type conversions, § `libc` stays internal
+- `high-level-design` § Concepts, § Setting uses one ordinary type, § zerocopy provides the byte-to-type conversions, § `libc` stays internal

@@ -3,21 +3,21 @@
 Design: `attribute-catalogue-design.md`.
 
 "The table" is the attribute table in the design's § The table.
-"Stored type" is the type occupying an attribute's slot in the kernel's buffer, and "value type" is the type recorded for the attribute in the table.
+Shared terms follow the HLD's [Concepts](../../high-level-design.md#concepts).
 
 ## Table
 
 - [x] **CAT-TABLE-001**: The catalogue shall define exactly the attributes listed in the design's § The table, each in the section, under the name, and with the value type given there.
 - [x] **CAT-TABLE-002**: The catalogue shall give each attribute the bit that `<sys/attr.h>` defines for the constant listed beside it in the design's § The table.
-- [x] **CAT-TABLE-003**: The catalogue shall order the attributes of each section as the kernel orders their slots in a buffer returned for a request that includes `ATTR_CMN_RETURNED_ATTRS` and `FSOPT_PACK_INVAL_ATTRS`.
-- [x] **CAT-TABLE-004**: The stored type of each attribute shall have the size of the slot the kernel gives that attribute in a buffer returned for a request that includes `ATTR_CMN_RETURNED_ATTRS` and `FSOPT_PACK_INVAL_ATTRS`.
+- [x] **CAT-TABLE-003**: The catalogue shall order the attributes of each section as the kernel orders their slots in an entry returned for a request that includes `ATTR_CMN_RETURNED_ATTRS` and `FSOPT_PACK_INVAL_ATTRS`.
+- [x] **CAT-TABLE-004**: The stored type of each attribute shall have the size of the slot the kernel gives that attribute in an entry returned for a request that includes `ATTR_CMN_RETURNED_ATTRS` and `FSOPT_PACK_INVAL_ATTRS`.
 - [x] **CAT-TABLE-005**: The catalogue shall define a constant for `ATTR_VOL_INFO`, the bit macOS requires in every volume request, and shall not include it in the table, because it has no value to read.
 - [x] **CAT-TABLE-006**: When the table macro is invoked with the path of another macro and a group of tokens, it shall invoke that macro once with those tokens and every row of the table in table order.
 - [x] **CAT-TABLE-009**: Each row of the table shall carry documentation that states what the attribute's value means, its unit where it has one, the system constant it corresponds to, and every restriction the design's § The table notes for it.
 - [x] **CAT-TABLE-010**: The table macro shall pass each row's documentation, with the row, to the macro it invokes.
-- [x] **CAT-TABLE-011**: The catalogue shall provide, for each section, a list usable in constant evaluation that gives, for every attribute of the section in table order, its name, its bit, the size of its stored type, whether its slot holds a value or a reference to variable-length data, and whether it can be set, which it can exactly when the design's § The table notes it as "Settable".
+- [x] **CAT-TABLE-011**: The catalogue shall provide, for each section, rows in table order usable in constant evaluation that give each attribute's name, its bit, the size of its stored type, whether its slot holds a value or a reference to variable-length data, and whether it can be set, which it can exactly when the design's § The table notes it as "Settable".
 - [x] **CAT-TABLE-012**: The catalogue shall give, as a constant of each value type, the largest size in bytes of the variable-length data that an attribute of that type can have: `PATH_MAX` (1024) for `CStr`, the size of a `kauth_filesec` with `KAUTH_ACL_MAX_ENTRIES` entries (3116) for `[u8]`, and 0 for any other.
-- [x] **CAT-TABLE-013**: Each entry of the lists in CAT-TABLE-011 shall also give whether volume selections may request the attribute, which they may exactly when it is marked as allowed for them (CAT-MARK-005).
+- [x] **CAT-TABLE-013**: Each row in CAT-TABLE-011 shall also give whether volume selections may request the attribute, which they may exactly when it is marked as allowed for them (CAT-MARK-005).
 - [x] **CAT-TABLE-014**: Each row of the table whose value type is `CStr`, and no other row, shall give the name of the attribute's bytes accessor, which is the attribute's name followed by `_bytes`.
 - [x] **CAT-TABLE-015**: If a row of the table whose value type is `CStr` gives no name for a bytes accessor, then compilation of the library shall fail.
 - [x] **CAT-TABLE-016**: The order in which a row of the table lists its marks shall not affect whether the library treats the attribute as settable, allowed in bulk reads, or allowed for volume selections.

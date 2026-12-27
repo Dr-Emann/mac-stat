@@ -32,7 +32,7 @@ pub trait SelectionKind: sealed::Sealed {
     /// What the selection describes.
     const KIND: Kind;
     /// The attributes with slots, including those implicit in this kind.
-    type Requested<L: AttributeList>: AttributeList;
+    type AttributesWithSlots<L: AttributeList>: AttributeList;
     /// Whether an error code comes before the common attributes.
     type Error: Presence;
 }
@@ -47,7 +47,7 @@ impl sealed::Sealed for Objects {}
 
 impl SelectionKind for Objects {
     const KIND: Kind = Kind::Objects;
-    type Requested<L: AttributeList> = (common::object_type, L);
+    type AttributesWithSlots<L: AttributeList> = (common::object_type, L);
     type Error = Present;
 }
 
@@ -55,7 +55,7 @@ impl sealed::Sealed for Volumes {}
 
 impl SelectionKind for Volumes {
     const KIND: Kind = Kind::Volumes;
-    type Requested<L: AttributeList> = L;
+    type AttributesWithSlots<L: AttributeList> = L;
     type Error = Absent;
 }
 
@@ -137,9 +137,8 @@ pub const fn require_volumes<A: AllowedForVolumes>() {}
 
 /// Declares a selection, a type that names the attributes to read.
 ///
-/// The type is used as the parameter of [`Metadata`](crate::Metadata), which has an accessor for
-/// each attribute in the selection.
-/// It has no values of its own.
+/// The type has no values and is used as the parameter of [`Metadata`](crate::Metadata).
+/// Common attributes have accessors on `Metadata` and the rest on their section views.
 ///
 /// The sections are `common`, `directory`, `file`, `extended`, and `volume`, and the attributes of
 /// each are listed in the module of the same name.

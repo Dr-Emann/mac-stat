@@ -60,7 +60,7 @@ pub(super) fn metadata_or_error<S: Selection>(
     Ok(check(bytes, read)?)
 }
 
-/// Reads the attributes that `S` selects into `memory`, and returns the part the system wrote.
+/// Issues the full request for `S` and returns the part of `memory` the system wrote.
 // @spec READ-ERR-001, READ-MEM-002
 pub(super) fn read_one<'m, S: Selection>(
     target: Target<'_>,

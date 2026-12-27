@@ -6,7 +6,7 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unalign};
 use super::layout::{can_request, common_bits_before, selected};
 use super::selection::{Kind, Selection, SelectionKind};
 use super::slots::{directory, extended, file, volume};
-use super::{Buffer, Metadata};
+use super::{Entry, Metadata};
 use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS};
 use crate::catalogue::types::AttributeSet;
 use crate::types::ObjectType;
@@ -82,7 +82,7 @@ impl<S: Selection> SelectionChecked for S {
 
 /// Checks the bytes of an entry returned for a request for `S`'s attributes.
 ///
-/// Attributes whose position is unknown are removed from the entry's returned set.
+/// Replaces the kernel's report in the header with the present set after validating it.
 // @spec META-CHECK-001, META-CHECK-002, META-CHECK-005, META-CHECK-006, META-CHECK-010, META-SOUND-002
 pub(crate) fn check<S: Selection>(
     bytes: &mut [u8],
@@ -103,28 +103,28 @@ pub(crate) fn check<S: Selection>(
     {
         return Err(Mismatch);
     }
-    header.returned.set(locatable::<S>(returned, read));
+    header.returned.set(present::<S>(returned, read));
 
-    let Ok(buffer) = Buffer::<S>::ref_from_bytes(bytes) else {
+    let Ok(entry) = Entry::<S>::ref_from_bytes(bytes) else {
         return Err(Mismatch);
     };
     // Reading the object type does not depend on where the slots end.
     let slots_end = slots_end(Metadata {
-        buffer,
+        entry,
         slots_end: 0,
     });
-    if buffer.variable.len() < slots_end {
+    if entry.variable.len() < slots_end {
         return Err(Mismatch);
     }
-    Ok(Metadata { buffer, slots_end })
+    Ok(Metadata { entry, slots_end })
 }
 
-/// Returns the returned attributes whose position is known.
+/// Derives the present set from the kernel's report.
 ///
 /// A single read that does not return Finder information leaves out its slot, although the slots of
 /// other attributes are kept.
 // @spec META-CHECK-003, META-CHECK-004
-fn locatable<S: Selection>(returned: AttributeSet, read: ReadKind) -> AttributeSet {
+fn present<S: Selection>(returned: AttributeSet, read: ReadKind) -> AttributeSet {
     let finder_info = common::finder_info::BIT;
     let slot_is_missing =
         selected::<S>().common & finder_info != 0 && returned.common & finder_info == 0;

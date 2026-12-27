@@ -5,9 +5,9 @@ use super::value::Value;
 pub enum Section {
     /// Attributes that apply to every object.
     Common,
-    /// Attributes returned only for directories.
+    /// Attributes that apply only to directories.
     Directory,
-    /// Attributes returned for every object that is not a directory.
+    /// Attributes that apply to objects other than directories.
     File,
     /// Further attributes that apply to every object.
     Extended,
@@ -45,12 +45,12 @@ pub trait Attribute: sealed::Sealed {
     type Value: Value + ?Sized;
 }
 
-/// An attribute that can be read for every entry of a directory at once.
+/// An attribute that can be requested in a bulk read.
 // @spec CAT-MARK-004, CAT-MARK-006
 #[diagnostic::on_unimplemented(message = "the attribute `{Self}` cannot be used in bulk reads")]
 pub trait AllowedInBulk: Attribute {}
 
-/// An attribute that can be read for a volume.
+/// An attribute that can be requested for a volume.
 // @spec CAT-MARK-005, CAT-MARK-006
 #[diagnostic::on_unimplemented(message = "the attribute `{Self}` cannot be read for a volume")]
 pub trait AllowedForVolumes: Attribute {}
