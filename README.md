@@ -37,7 +37,7 @@ Using an attribute that the selection does not include is a compile error.
 
 ## Reading a directory
 
-A `BulkBuffer` reads many entries with each system call:
+`read_directory` fills a `BulkBuffer` with a batch of entries per system call.
 
 ```rust
 use std::fs::File;
@@ -65,7 +65,8 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
-One buffer can read any number of directories, and reading allocates no memory.
+You can reuse one buffer for any number of directories.
+Reads allocate memory only to report errors.
 
 ## Reading a volume
 

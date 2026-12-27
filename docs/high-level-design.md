@@ -30,7 +30,8 @@ They need speed close to hand-written C without writing `unsafe` code or learnin
 ## Goals
 
 - Reading a selected attribute costs no more than equivalent hand-written C.
-- Reading a directory in bulk makes no heap allocation per entry and copies no entry data after the kernel writes it.
+- A successful bulk read borrows entries in place without allocating per entry.
+  Reporting an error can allocate owned error information.
 - Safe code cannot read uninitialized memory, read outside an entry, or get a value the kernel did not report as returned.
 - Safe code cannot cause undefined behaviour through any public item, including those hidden from the documentation.
 - A crate that denies or forbids unsafe code can use the whole library, including the `selection!` macro, because nothing the macro generates is `unsafe`.
@@ -175,7 +176,7 @@ Both values occupy space in the buffer, so requesting them always, rather than o
 The cost is 8 bytes per entry.
 
 In a bulk read, an entry the kernel could not read has no object type returned.
-Only its name and error are meaningful: `file()` and `directory()` return `None`, as does every other attribute.
+The caller receives `Err(EntryError)` with the error and any available name in place of a `Metadata` view.
 
 ### The layout rests on documented rules
 
@@ -229,7 +230,9 @@ Every read is a function at the library's top level that takes what to read and 
 A new user looking through the documentation finds the operations themselves, without first having to guess which type provides them.
 The single reads are named after `std::fs::metadata` and `std::fs::symlink_metadata`, because a function named `read` would suggest that it returns a file's contents.
 
-The buffer's type carries the selection, so its size is known at compile time and the caller does not repeat the selection in each call.
+The buffer's type carries the selection, so the caller does not repeat it in each call.
+The maximum entry size is known at compile time.
+A bulk buffer's capacity is chosen at runtime.
 Methods on the buffers would be as short to call, but would present storage as the way into the library.
 Offering both would give two ways to do everything.
 

@@ -32,7 +32,8 @@ const CAPACITY: usize = {
 /// Attributes to set on files, directories, and other objects.
 ///
 /// There is a method for each attribute that can be set, which adds it with a new value.
-/// Attributes that are not added keep their values.
+/// Only the added attributes are sent to the system, which can change others as a side effect.
+/// For example, changing the hidden flag can also change the Finder information.
 ///
 /// The changes are made by one system call, and can be applied to any number of objects.
 ///
