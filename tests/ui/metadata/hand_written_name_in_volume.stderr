@@ -1,24 +1,32 @@
 error[E0080]: evaluation panicked: the selection requests an attribute that this kind of selection cannot have
+ --> src/metadata/layout.rs
+  |
+  | pub(crate) const fn requested<S: Selection>() -> AttributeSet {
+  |     const { require_valid_selection::<S>() };
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `mac_stat::metadata::layout::requested::<Bad>::{constant#0}` failed inside this call
+  |
+note: inside `mac_stat::metadata::layout::require_valid_selection::<Bad>`
  --> $RUST/core/src/panic.rs
   |
   |           $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
-  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Bad as mac_stat::metadata::check::SelectionChecked>::OK` failed here
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the failure occurred here
   |
- ::: src/metadata/check.rs
+ ::: src/metadata/layout.rs
   |
-  |   impl<S: Selection> SelectionChecked for S {
-  |       const OK: () = {
-  | /         assert!(
-  | |             can_request(selected::<S>(), S::Kind::KIND),
-  | |             "the selection requests an attribute that this kind of selection cannot have",
-  | |         );
-  | |_________- in this macro invocation
+  | /     assert!(
+  | |         common & !allowed_bits(Section::Common, kind) == 0
+  | |             && volume & !allowed_bits(Section::Volume, kind) == 0
+  | |             && directory & !allowed_bits(Section::Directory, kind) == 0
+... |
+  | |         "the selection requests an attribute that this kind of selection cannot have",
+  | |     );
+  | |_____- in this macro invocation
 
 note: erroneous constant encountered
  --> src/metadata/layout.rs
   |
-  |     let () = <S as SelectionChecked>::OK;
-  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |     const { require_valid_selection::<S>() };
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 note: the above error was encountered while instantiating `fn mac_stat::metadata::layout::requested::<Bad>`
  --> src/reading/system.rs
@@ -26,8 +34,38 @@ note: the above error was encountered while instantiating `fn mac_stat::metadata
   |     let mut request = request(requested::<S>());
   |                               ^^^^^^^^^^^^^^^^
 
+error[E0080]: evaluation panicked: the selection requests an attribute that this kind of selection cannot have
+ --> src/metadata/check.rs
+  |
+  | pub(crate) fn check<S: Selection>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, Mismatch> {
+  |     const { require_valid_selection::<S>() };
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `mac_stat::metadata::check::check::<Bad>::{constant#0}` failed inside this call
+  |
+note: inside `mac_stat::metadata::layout::require_valid_selection::<Bad>`
+ --> $RUST/core/src/panic.rs
+  |
+  |           $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the failure occurred here
+  |
+ ::: src/metadata/layout.rs
+  |
+  | /     assert!(
+  | |         common & !allowed_bits(Section::Common, kind) == 0
+  | |             && volume & !allowed_bits(Section::Volume, kind) == 0
+  | |             && directory & !allowed_bits(Section::Directory, kind) == 0
+... |
+  | |         "the selection requests an attribute that this kind of selection cannot have",
+  | |     );
+  | |_____- in this macro invocation
+
 note: erroneous constant encountered
  --> src/metadata/check.rs
   |
-  |     let () = <S as SelectionChecked>::OK;
-  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |     const { require_valid_selection::<S>() };
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: the above error was encountered while instantiating `fn mac_stat::metadata::check::check::<Bad>`
+ --> src/reading/buffer.rs
+  |
+  |     Ok(check(bytes)?)
+  |        ^^^^^^^^^^^^

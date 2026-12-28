@@ -4,8 +4,8 @@ error[E0080]: evaluation panicked: the selection does not include this attribute
   |                         const { require_selected::<S, crate::$section::$name>() };
   |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `mac_stat::Metadata::<'_, Empty>::object_type::{constant#0}` failed inside this call
 ...
-  | table::catalogue!(define_accessors! {});
-  | --------------------------------------- in this macro invocation
+  | table::catalogue!(define_accessors);
+  | ----------------------------------- in this macro invocation
   |
 note: inside `mac_stat::metadata::require_selected::<Empty, object_type>`
  --> $RUST/core/src/panic.rs
@@ -27,8 +27,8 @@ note: erroneous constant encountered
   |                         const { require_selected::<S, crate::$section::$name>() };
   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ...
-  | table::catalogue!(define_accessors! {});
-  | --------------------------------------- in this macro invocation
+  | table::catalogue!(define_accessors);
+  | ----------------------------------- in this macro invocation
   |
   = note: this note originates in the macro `define_accessors` which comes from the expansion of the macro `table::catalogue` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -44,8 +44,8 @@ error[E0080]: evaluation panicked: the selection does not include this attribute
   |             const { require_selected::<$S, crate::$section::$name>() };
   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `mac_stat::Metadata::<'_, Empty>::name_bytes::{constant#0}` failed inside this call
 ...
-  | table::catalogue!(define_accessors! {});
-  | --------------------------------------- in this macro invocation
+  | table::catalogue!(define_accessors);
+  | ----------------------------------- in this macro invocation
   |
 note: inside `mac_stat::metadata::require_selected::<Empty, mac_stat::common::name>`
  --> $RUST/core/src/panic.rs
@@ -67,8 +67,8 @@ note: erroneous constant encountered
   |             const { require_selected::<$S, crate::$section::$name>() };
   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ...
-  | table::catalogue!(define_accessors! {});
-  | --------------------------------------- in this macro invocation
+  | table::catalogue!(define_accessors);
+  | ----------------------------------- in this macro invocation
   |
   = note: this note originates in the macro `bytes_accessor` which comes from the expansion of the macro `table::catalogue` (in Nightly builds, run with -Z macro-backtrace for more info)
 

@@ -46,20 +46,9 @@ impl<'a, T> SectionView<'a, T> {
         Self { present, slots }
     }
 
-    // @spec META-GET-001, META-GET-010
+    // @spec META-GET-001, META-GET-002, META-GET-004, META-GET-010, META-GET-012
     #[inline]
-    fn attribute<A, V>(self) -> Option<V::Output<'a>>
-    where
-        A: Attribute,
-        T: Holds<A>,
-        V: Value<Stored = Stored<A>> + ?Sized,
-    {
-        self.attribute_in::<A, V>(&[])
-    }
-
-    /// Decodes the slot of `A` as a `V`, whose data is in the bytes that follow the section.
-    #[inline]
-    fn attribute_in<A, V>(self, data: &'a [u8]) -> Option<V::Output<'a>>
+    pub(super) fn attribute<A, V>(self, data: &'a [u8]) -> Option<V::Output<'a>>
     where
         A: Attribute,
         T: Holds<A>,
@@ -70,40 +59,6 @@ impl<'a, T> SectionView<'a, T> {
             return None;
         }
         V::decode(slots.stored()?, const { slot_from_end::<A, T>() }, data)
-    }
-}
-
-/// The last section of an entry, and the variable-length data after it.
-pub(super) struct View<'a, T> {
-    /// [`None`] only for an entry the kernel could not read.
-    section: Option<SectionView<'a, T>>,
-    data: &'a [u8],
-}
-
-impl<T> Clone for View<'_, T> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<T> Copy for View<'_, T> {}
-
-impl<'a, T> View<'a, T> {
-    #[inline]
-    pub(super) fn new(section: Option<SectionView<'a, T>>, data: &'a [u8]) -> Self {
-        Self { section, data }
-    }
-
-    // @spec META-GET-001, META-GET-002, META-GET-004, META-GET-012
-    #[inline]
-    fn attribute<A, V>(self) -> Option<V::Output<'a>>
-    where
-        A: Attribute,
-        T: Holds<A>,
-        V: Value<Stored = Stored<A>> + ?Sized,
-    {
-        let Self { section, data } = self;
-        section?.attribute_in::<A, V>(data)
     }
 }
 
@@ -120,19 +75,6 @@ impl<S: Selection> Clone for Directory<'_, S> {
 }
 
 impl<S: Selection> Copy for Directory<'_, S> {}
-
-impl<'a, S: Selection> Directory<'a, S> {
-    #[inline]
-    pub(super) fn attribute<A, V>(self) -> Option<V::Output<'a>>
-    where
-        A: Attribute,
-        directory::Slots<S>: Holds<A>,
-        V: Value<Stored = Stored<A>> + ?Sized,
-    {
-        let Self(section) = self;
-        section.attribute::<A, V>()
-    }
-}
 
 // @spec META-DEBUG-003
 impl<S: Selection> Debug for Directory<'_, S> {
@@ -157,19 +99,6 @@ impl<S: Selection> Clone for File<'_, S> {
 
 impl<S: Selection> Copy for File<'_, S> {}
 
-impl<'a, S: Selection> File<'a, S> {
-    #[inline]
-    pub(super) fn attribute<A, V>(self) -> Option<V::Output<'a>>
-    where
-        A: Attribute,
-        file::Slots<S>: Holds<A>,
-        V: Value<Stored = Stored<A>> + ?Sized,
-    {
-        let Self(section) = self;
-        section.attribute::<A, V>()
-    }
-}
-
 // @spec META-DEBUG-003
 impl<S: Selection> Debug for File<'_, S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -183,7 +112,9 @@ impl<S: Selection> Debug for File<'_, S> {
 ///
 /// An accessor returns [`None`] if the value is missing or cannot be decoded.
 // @spec META-GET-006
-pub struct Extended<'a, S: Selection>(pub(super) View<'a, extended::Slots<S>>);
+pub struct Extended<'a, S: Selection> {
+    pub(super) section: Option<(SectionView<'a, extended::Slots<S>>, &'a [u8])>,
+}
 
 impl<S: Selection> Clone for Extended<'_, S> {
     fn clone(&self) -> Self {
@@ -192,19 +123,6 @@ impl<S: Selection> Clone for Extended<'_, S> {
 }
 
 impl<S: Selection> Copy for Extended<'_, S> {}
-
-impl<'a, S: Selection> Extended<'a, S> {
-    #[inline]
-    pub(super) fn attribute<A, V>(self) -> Option<V::Output<'a>>
-    where
-        A: Attribute,
-        extended::Slots<S>: Holds<A>,
-        V: Value<Stored = Stored<A>> + ?Sized,
-    {
-        let Self(view) = self;
-        view.attribute::<A, V>()
-    }
-}
 
 // @spec META-DEBUG-003
 impl<S: Selection> Debug for Extended<'_, S> {
@@ -219,7 +137,9 @@ impl<S: Selection> Debug for Extended<'_, S> {
 ///
 /// An accessor returns [`None`] if the value is missing or cannot be decoded.
 // @spec META-GET-006
-pub struct Volume<'a, S: Selection>(pub(super) View<'a, volume::Slots<S>>);
+pub struct Volume<'a, S: Selection> {
+    pub(super) section: Option<(SectionView<'a, volume::Slots<S>>, &'a [u8])>,
+}
 
 impl<S: Selection> Clone for Volume<'_, S> {
     fn clone(&self) -> Self {
@@ -228,19 +148,6 @@ impl<S: Selection> Clone for Volume<'_, S> {
 }
 
 impl<S: Selection> Copy for Volume<'_, S> {}
-
-impl<'a, S: Selection> Volume<'a, S> {
-    #[inline]
-    pub(super) fn attribute<A, V>(self) -> Option<V::Output<'a>>
-    where
-        A: Attribute,
-        volume::Slots<S>: Holds<A>,
-        V: Value<Stored = Stored<A>> + ?Sized,
-    {
-        let Self(view) = self;
-        view.attribute::<A, V>()
-    }
-}
 
 // @spec META-DEBUG-003
 impl<S: Selection> Debug for Volume<'_, S> {

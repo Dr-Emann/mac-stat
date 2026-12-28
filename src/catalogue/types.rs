@@ -5,7 +5,6 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 use super::attribute::{Attribute, Section};
 use super::flags::{FormatCapabilities, InterfaceCapabilities};
-use super::value::sized_values;
 
 /// A point in time: the sum of `seconds` and `nanoseconds`, counted from the Unix epoch.
 ///
@@ -300,11 +299,3 @@ impl SupportedAttributes {
         self.native.contains::<A>()
     }
 }
-
-sized_values!(
-    Timespec,
-    FileSystemId,
-    ObjectType,
-    VolumeCapabilities,
-    SupportedAttributes
-);

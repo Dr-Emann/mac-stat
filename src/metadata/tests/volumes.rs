@@ -19,6 +19,17 @@ selection! {
 
 selection! { struct VolumeName { volume { name } } }
 
+// @spec META-CHECK-005
+#[test]
+fn a_volume_entry_must_include_its_last_slot() {
+    selection! { struct Size { volume { size } } }
+    let mut entry = single::<Size>(Path::new("/"));
+    let length = size_of::<crate::metadata::layout::Largest<Size>>() - 1;
+    entry.bytes.truncate(length);
+    entry.set_word(0, length as u32);
+    assert!(entry.check::<Size>().is_err());
+}
+
 fn statfs(path: &str) -> libc::statfs {
     let path = CString::new(path).unwrap();
     let mut stat = MaybeUninit::uninit();

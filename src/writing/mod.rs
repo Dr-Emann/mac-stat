@@ -173,7 +173,7 @@ impl Default for Changes {
 
 // @spec WRITE-COLLECT-001, WRITE-COLLECT-004, WRITE-COLLECT-006, WRITE-API-002
 macro_rules! define_setters {
-    ({} common Common {
+    (common Common {
         $(
             $(#[$meta:meta])*
             $name:ident $(/ $bytes:ident)?: $constant:ident => {$value:ty} $marks:tt $(data: $bound:ident)?;
@@ -205,4 +205,4 @@ macro_rules! define_setters {
     };
 }
 
-table::catalogue!(define_setters! {});
+table::catalogue!(define_setters);

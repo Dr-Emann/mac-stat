@@ -283,6 +283,9 @@ Each value type names its stored type and the type inside `Some` when decoding s
 Its `Value` implementation decodes the stored value given the slot's position and the entry's variable-length data.
 It is the only code that follows an `AttributeReference`.
 
+One implementation of `Value` covers every sized type that meets the requirements for a stored value.
+The stored type and the decoded type are both the value type itself.
+
 The slot of a string can also be decoded as a `[u8]`, because both value types have the same stored type.
 That gives every byte the reference describes, including the terminating NUL, without looking at any of them.
 It is what a string's bytes accessor returns, as `Option<&[u8]>`.
@@ -319,7 +322,7 @@ The metadata component checks which of those values it can locate and decode.
 Every stored type accepts any bit pattern, because the kernel may return values this library does not know.
 `ObjectType` is therefore a wrapped integer rather than an enum.
 
-Every stored type is `Copy`, implements `Debug` and equality, and can be converted from bytes by `zerocopy`.
+Every stored type implements `Copy`, `Debug`, `Eq`, `Hash`, and the `zerocopy` traits `FromBytes`, `KnownLayout`, and `Immutable`.
 Values that callers receive by copy can also be hashed, so IDs can be map keys, and `Timespec` is ordered from earlier to later.
 
 Flag types, `VolumeCapabilities`, `CapabilitySet`, and `SupportedAttributes` implement `Default`, giving a value with no bits set.
@@ -378,7 +381,7 @@ An attribute stored entirely in its slot contributes zero bytes of variable-leng
 
 ### Table macro
 
-The table is a macro, private to the library, that passes all its rows to another macro given by name, along with tokens that macro needs.
+The private `catalogue!` macro takes a single macro name and passes it all the sections and their rows in kernel order in one invocation.
 The library uses it to define the attribute markers, the structs that describe each section's slots, the accessors, the setters, and the catalogue rows.
 
 A row marks whether its attribute can be set, read in bulk, and requested for a volume.
@@ -433,6 +436,8 @@ The compiler enforces that every string's row names a bytes accessor (CAT-TABLE-
 | Decision | Chosen | Alternatives Considered | Rationale |
 |----------|--------|------------------------|-----------|
 | Where facts live | One table macro | Trait implementations written by hand; a build script; a procedural macro | Offsets depend on every row in order, which traits cannot list. A build script or procedural macro adds build cost and a second place to look. |
+| Table callback | A single identifier | A qualified path and extra arguments | Each consumer defines its callback locally and needs only the table. |
+| Decoding sized values | A blanket implementation of `Value` | A list of types with identical generated implementations | The stored type bounds suffice to copy a value and reserve the hidden trait implementation for qualifying types outside the catalogue. |
 | Source of accessor documentation | Doc comments on the row | Written on each marker, accessor, and setter; a link to the man page | One text cannot disagree with itself, and it shows in an editor where the caller is typing. |
 | Deprecated attributes | Rust's `#[deprecated]` on the row | A note in the documentation only; removing the attribute at once | The compiler warns only the callers affected and names the replacement, and existing code keeps compiling. |
 | Source of order | Row position | A number per attribute; sorting by bit | A number can disagree with the row. Bit order is wrong for volumes. |

@@ -30,25 +30,17 @@ pub trait Value {
     ) -> Option<Self::Output<'a>>;
 }
 
-macro_rules! sized_values {
-    ($($value:ty),* $(,)?) => {
-        $(impl $crate::catalogue::value::Value for $value {
-            type Stored = $value;
-            type Output<'a> = $value;
-            const SLOT_CONTENTS: $crate::catalogue::rows::SlotContents =
-                $crate::catalogue::rows::SlotContents::Value;
+// @spec CAT-VALUE-001, CAT-VALUE-008
+impl<T: FromBytes + KnownLayout + Immutable + Copy + Debug + Eq + Hash> Value for T {
+    type Stored = Self;
+    type Output<'a> = Self;
+    const SLOT_CONTENTS: SlotContents = SlotContents::Value;
 
-            #[inline]
-            fn decode(stored: $value, _: isize, _: &[u8]) -> Option<$value> {
-                Some(stored)
-            }
-        })*
-    };
+    #[inline]
+    fn decode(stored: Self, _: isize, _: &[u8]) -> Option<Self> {
+        Some(stored)
+    }
 }
-pub(crate) use sized_values;
-
-// @spec CAT-VALUE-001
-sized_values!(i32, u32, i64, u64, [u8; 16], [u8; 32]);
 
 /// The position of variable-length data, relative to the start of this reference.
 // @spec CAT-TYPE-009

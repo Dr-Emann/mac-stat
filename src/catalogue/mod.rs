@@ -48,7 +48,7 @@ pub(crate) use if_settable;
 
 // @spec CAT-TABLE-012, CAT-MARK-001, CAT-MARK-002, CAT-MARK-007, CAT-DEPR-001, CAT-DEPR-003
 macro_rules! define_markers {
-    ({} $($section:ident $variant:ident {
+    ($($section:ident $variant:ident {
         $(
             $(#[$meta:meta])*
             $name:ident $(/ $bytes:ident)?: $constant:ident => {$value:ty} [$($mark:ident)*] $(data: $bound:ident)?;
@@ -82,4 +82,4 @@ macro_rules! define_markers {
     };
 }
 
-table::catalogue!(define_markers! {});
+table::catalogue!(define_markers);

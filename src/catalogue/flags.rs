@@ -3,7 +3,6 @@ use std::fmt;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 use super::constants;
-use super::value::sized_values;
 
 // @spec CAT-FLAG-001, CAT-FLAG-002, CAT-FLAG-003, CAT-FLAG-004, CAT-FLAG-005, CAT-FLAG-006
 // @spec CAT-TYPE-012
@@ -39,8 +38,6 @@ macro_rules! flags {
                     f.write_str(")")
                 }
             }
-
-            sized_values!($type);
         )*
     };
 }

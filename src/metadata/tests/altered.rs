@@ -19,9 +19,11 @@ const RETURNED_FILE: usize = 16;
 const RETURNED_EXTENDED: usize = 20;
 const ERROR: usize = 24;
 const NAME: usize = 28;
-/// The name, object type, Finder information, owner, and file ID follow the error code, and the
-/// file's length and clone ID come last.
-const SLOTS_END: usize = NAME + 8 + 4 + 32 + 4 + 8 + 8 + 8;
+const OBJECT_TYPE: usize = NAME + 8;
+/// Object type, Finder information, owner, and file ID.
+const COMMON_END: usize = OBJECT_TYPE + 4 + 32 + 4 + 8;
+/// File length and clone ID.
+const SLOTS_END: usize = COMMON_END + 8 + 8;
 const ATTR_CMN_ERROR: u32 = 0x2000_0000;
 
 fn file(name: &str) -> Entry {
@@ -56,7 +58,17 @@ fn entries_of_the_wrong_length_are_rejected() {
     assert!(entry.check::<Listed>().is_err());
 }
 
-// @spec META-CHECK-002, META-GET-008
+// @spec META-VIEW-001, META-VIEW-002
+#[test]
+fn an_unrecognized_object_type_uses_the_file_section() {
+    let mut entry = file("unknown");
+    entry.set_word(OBJECT_TYPE, u32::MAX);
+    let entry = entry.check::<Listed>().unwrap();
+    assert!(entry.directory().is_none());
+    assert_eq!(entry.file().unwrap().data_length(), Some(5));
+}
+
+// @spec META-CHECK-002, META-GET-008, META-VIEW-003
 #[test]
 fn an_unreadable_entry_has_only_its_name_and_error() {
     let mut entry = file("unreadable");
@@ -67,11 +79,17 @@ fn an_unreadable_entry_has_only_its_name_and_error() {
         assert_eq!(error_code(entry), Some(13));
         assert_eq!(entry.file_id(), None);
         assert!(entry.file().is_none() && entry.directory().is_none());
+        assert!(entry.extended().section.is_none());
         assert_eq!(entry.extended().clone_id(), None);
     }
 
     entry.set_word(RETURNED_EXTENDED, 1);
     assert!(entry.check::<Listed>().is_err());
+
+    entry.set_word(RETURNED_EXTENDED, 0);
+    entry.bytes.truncate(COMMON_END);
+    entry.set_word(LENGTH, COMMON_END as u32);
+    assert_eq!(entry.check::<Listed>().unwrap().extended().clone_id(), None);
 }
 
 // @spec META-CHECK-002, META-CHECK-003
