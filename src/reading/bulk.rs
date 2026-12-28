@@ -7,7 +7,8 @@ use std::marker::PhantomData;
 use std::mem::{self, MaybeUninit};
 use std::os::fd::{AsFd, BorrowedFd};
 
-use super::system::{metadata_or_error, read_many};
+use super::system::read_many;
+use crate::metadata::check::check;
 use crate::metadata::error_code;
 use crate::metadata::layout::Largest;
 use crate::{BulkReadable, Metadata};
@@ -246,7 +247,10 @@ impl<'a, S: BulkReadable + 'a> Iterator for Batch<'a, S> {
 impl<'a, S: BulkReadable + 'a> FusedIterator for Batch<'a, S> {}
 
 fn decode_entry<S: BulkReadable>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, EntryError> {
-    let entry = metadata_or_error::<S>(bytes).map_err(|error| EntryError { name: None, error })?;
+    let entry = check::<S>(bytes).map_err(|error| EntryError {
+        name: None,
+        error: error.into(),
+    })?;
     match error_code(entry) {
         None | Some(0) => Ok(entry),
         Some(code) => Err(EntryError {

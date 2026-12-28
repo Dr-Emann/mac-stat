@@ -84,25 +84,20 @@ pub(crate) trait Holds<A: Attribute> {
 /// Prepending an attribute changes only the list for its own section.
 macro_rules! implement_lists {
     ([$($before:ident)*]) => {};
-    ([$($before:ident)*] $section:ident { $($name:ident)* } $($after:ident $rows:tt)*) => {
-        #[allow(deprecated)]
-        const _: () = {
-            macro_rules! other_sections {
-                () => {
-                    $(type $before = Rest::$before;)*
-                    $(type $after = Rest::$after;)*
-                };
-            }
-
-            $(
-                impl<Rest: AttributeList> AttributeList for (crate::$section::$name, Rest) {
-                    const SET: AttributeSet = Rest::SET.with::<crate::$section::$name>();
-                    type $section = (crate::$section::$name, Rest::$section);
-                    other_sections!();
-                }
-            )*
-        };
+    ([$($before:ident)*] $section:ident $names:tt $($after:ident $rows:tt)*) => {
+        implement_lists!(@section $section $names [$($before)* $($after)*]);
         implement_lists!([$($before)* $section] $($after $rows)*);
+    };
+    (@section $section:ident { $($name:ident)* } $others:tt) => {
+        $(implement_lists!(@attribute $section $name $others);)*
+    };
+    (@attribute $section:ident $name:ident [$($other:ident)*]) => {
+        #[allow(deprecated)]
+        impl<Rest: AttributeList> AttributeList for (crate::$section::$name, Rest) {
+            const SET: AttributeSet = Rest::SET.with::<crate::$section::$name>();
+            type $section = (crate::$section::$name, Rest::$section);
+            $(type $other = Rest::$other;)*
+        }
     };
 }
 
@@ -135,7 +130,7 @@ macro_rules! define_slots {
             >,)*
         }
     };
-    ({} $($section:ident $variant:ident {
+    ($($section:ident $variant:ident {
         $(
             $(#[$meta:meta])*
             $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt $marks:tt $(data: $bound:ident)?;
@@ -211,4 +206,4 @@ macro_rules! define_slots {
     };
 }
 
-table::catalogue!(define_slots! {});
+table::catalogue!(define_slots);

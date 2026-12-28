@@ -5,8 +5,9 @@ use std::os::fd::{AsFd, BorrowedFd};
 use std::path::Path;
 use std::slice;
 
-use super::system::{metadata_or_error, read_one};
+use super::system::read_one;
 use crate::Metadata;
+use crate::metadata::check::check;
 use crate::metadata::layout::Largest;
 use crate::metadata::selection::Selection;
 use crate::target::{Links, Target, with_path};
@@ -188,7 +189,7 @@ fn read_path<'b, S: Selection>(
     with_path(directory, path, links, |target| read_target(target, buffer))
 }
 
-// @spec READ-MEM-003
+// @spec READ-MEM-003, READ-ERR-004
 fn read_target<'b, S: Selection>(
     target: Target<'_>,
     buffer: &'b mut MetadataBuffer<S>,
@@ -201,5 +202,6 @@ fn read_target<'b, S: Selection>(
             size_of::<Largest<S>>(),
         )
     };
-    metadata_or_error(read_one::<S>(target, memory)?)
+    let bytes = read_one::<S>(target, memory)?;
+    Ok(check(bytes)?)
 }

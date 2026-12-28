@@ -1,5 +1,7 @@
 use std::collections::HashSet;
 use std::ffi::CStr;
+use std::fmt::Debug;
+use std::hash::Hash;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mac_stat::__private::{AttributeReference, Value};
@@ -9,7 +11,7 @@ use mac_stat::types::{
     VolumeCapabilities,
 };
 use mac_stat::{Attribute, common, directory, extended, file, volume};
-use zerocopy::{FromBytes, Immutable, IntoBytes};
+use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 /// Decodes a reference placed at the start of a tail that is `tail` followed by nothing else.
 fn decode<V: Value<Stored = AttributeReference> + ?Sized>(
@@ -27,11 +29,14 @@ fn decode<V: Value<Stored = AttributeReference> + ?Sized>(
     )
 }
 
-// @spec CAT-VALUE-001
+// @spec CAT-VALUE-001, CAT-VALUE-008
 #[test]
 fn sized_values_are_copied_from_the_slot() {
-    assert_eq!(<u64 as Value>::decode(7, 0, &[]), Some(7));
-    assert_eq!(<[u8; 16] as Value>::decode([9; 16], 0, &[]), Some([9; 16]));
+    fn check<T: FromBytes + KnownLayout + Immutable + Copy + Debug + Eq + Hash>(value: T) {
+        assert_eq!(T::decode(value, isize::MIN, &[1, 2]), Some(value));
+    }
+    check(7_u64);
+    check([9_u8; 16]);
 }
 
 // @spec CAT-VALUE-002, CAT-VALUE-004

@@ -12,7 +12,7 @@ Shared terms follow the HLD's [Concepts](../../high-level-design.md#concepts).
 - [x] **CAT-TABLE-003**: The catalogue shall order the attributes of each section as the kernel orders their slots in an entry returned for a request that includes `ATTR_CMN_RETURNED_ATTRS` and `FSOPT_PACK_INVAL_ATTRS`.
 - [x] **CAT-TABLE-004**: The stored type of each attribute shall have the size of the slot the kernel gives that attribute in an entry returned for a request that includes `ATTR_CMN_RETURNED_ATTRS` and `FSOPT_PACK_INVAL_ATTRS`.
 - [x] **CAT-TABLE-005**: The catalogue shall define a constant for `ATTR_VOL_INFO`, the bit macOS requires in every volume request, and shall not include it in the table, because it has no value to read.
-- [x] **CAT-TABLE-006**: When the table macro is invoked with the path of another macro and a group of tokens, it shall invoke that macro once with those tokens and every row of the table in table order.
+- [x] **CAT-TABLE-006**: When invoked with a single macro identifier, `catalogue!` shall invoke that macro once with the table's section and row tokens unchanged, in order, with no extra arguments.
 - [x] **CAT-TABLE-009**: Each row of the table shall carry documentation that states what the attribute's value means, its unit where it has one, the system constant it corresponds to, and every restriction the design's § The table notes for it.
 - [x] **CAT-TABLE-010**: The table macro shall pass each row's documentation, with the row, to the macro it invokes.
 - [x] **CAT-TABLE-011**: The catalogue shall provide, for each section, rows in table order usable in constant evaluation that give each attribute's name, its bit, the size of its stored type, whether its slot holds a value or a reference to variable-length data, and whether it can be set, which it can exactly when the design's § The table notes it as "Settable".
@@ -45,6 +45,7 @@ Shared terms follow the HLD's [Concepts](../../high-level-design.md#concepts).
 ## Reading a value from its slot
 
 - [x] **CAT-VALUE-001**: When an attribute's value type is sized, decoding its slot shall yield a copy of the value in the slot.
+- [x] **CAT-VALUE-008**: For every sized type `T` implementing `FromBytes`, `KnownLayout`, `Immutable`, `Copy`, `Debug`, `Eq`, and `Hash`, `Value` shall decode a stored `T` as `Some` of that same `T` independently of the slot position and variable-length data.
 - [x] **CAT-VALUE-002**: When a slot that holds a reference is decoded as a `CStr`, decoding shall yield a `&CStr` that borrows the bytes the slot's reference describes.
 - [x] **CAT-VALUE-003**: When a slot that holds a reference is decoded as a `[u8]`, whether the attribute's value type is `[u8]` or `CStr`, decoding shall yield a `&[u8]` that borrows exactly the bytes the slot's reference describes, whatever they contain and even if there are none.
 - [x] **CAT-VALUE-004**: The catalogue shall interpret the offset in a slot's reference as relative to the start of that reference.

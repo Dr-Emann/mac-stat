@@ -109,17 +109,20 @@ Listing an attribute twice is the same as listing it once.
 The kind is one of two types, whose trait is also sealed.
 
 The one mistake left is a list with attributes that the kind does not allow.
-A library-defined blanket implementation gives every `Selection` a constant that holds only if every attribute in the list is one the catalogue allows for the kind: for volumes, the volume attributes and the common attributes allowed for volumes; for objects, any attribute except the volume ones.
+A private constant function checks that every attribute in the list is one the catalogue allows for the kind.
+Volume selections may request volume attributes and the common attributes allowed for volumes.
+Object selections may request any attribute except a volume attribute.
 
-Choosing the attributes to request evaluates that constant, and so does the check that builds a `Metadata`.
-Every system call that reads needs the first, even if the caller never looks at the result, so a selection that breaks the rule fails to compile instead of making a forbidden request.
-The compiler evaluates the constant when it builds code that reads with the selection, so `cargo build` reports the error and `cargo check` does not.
+Choosing the attributes to request and building a `Metadata` each call the function in a `const` block.
+Every read builds a request, so a forbidden selection fails to compile even if the caller ignores the result.
+The compiler evaluates the block when it builds code that reads with the selection, so `cargo build` reports the error and `cargo check` does not.
 
-Choosing the attributes to request for a bulk read also evaluates a second constant, which holds only if the selection describes objects and its list includes `name`.
-The bounds on bulk reads already require an object selection and `Selects<common::name>`, but a hand-written implementation of `Selects` can claim a name the attribute list omits.
+The bounds on bulk reads require an object selection and `Selects<common::name>`.
+A hand-written implementation of `Selects` can claim a name the attribute list omits, so building a bulk request also checks for `name` in that list at compile time.
 A list that includes a path cannot be used for a bulk read, where the kernel can leave out the path's slot, because the bounds check the list itself.
 
-The caller cannot override the blanket implementations, so the guarantee holds for a hand-written `Selection` as much as for the macro's, and it needs no `unsafe` code, which keeps the library usable from a crate that forbids unsafe code.
+The caller cannot override these checks, so the guarantee holds for a hand-written `Selection` as much as for the macro's.
+The checks need no `unsafe` code, which keeps the library usable from a crate that forbids unsafe code.
 
 The bounds on a public accessor let generic callers express which attributes they need.
 When the compiler builds the accessor it also checks the selection's attribute list in a constant, so a hand-written `Selects` implementation cannot expose an implicit slot.
@@ -230,7 +233,8 @@ Strings and byte slices borrow from the buffer, not from the `Metadata` or view 
 
 Every slot is read through its section's struct, so an optimized build needs no length check to read one.
 The accessor of a fixed-size attribute in the common, directory, or file section is then only a test of its bit and a load of its value.
-An accessor on `Extended` or `Volume` also tests whether the view has any slots, because an entry the kernel could not read may have none.
+Accessors on `Extended` and `Volume` share a check for missing slots.
+Only an unreadable object can lack those slots, since a volume entry shorter than its requested layout fails validation.
 
 ### Strings and byte slices
 
@@ -266,8 +270,8 @@ Its documentation says that the terminating NUL is included and that it is not c
 
 | Method on `Metadata` | Returns | `None` when |
 |----------------------|---------|-------------|
-| `directory()` | `Option<Directory<'_, S>>` | The object is not a directory, or its type is unknown |
-| `file()` | `Option<File<'_, S>>` | The object is a directory, or its type is unknown |
+| `directory()` | `Option<Directory<'_, S>>` | The kernel omitted the object type or reported a code other than `VDIR` |
+| `file()` | `Option<File<'_, S>>` | The kernel omitted the object type or reported `VDIR` |
 | `extended()` | `Extended<'_, S>` | — |
 | `volume()` | `Volume<'_, S>` | — |
 
@@ -278,15 +282,17 @@ The method of a section can be called even if the selection has no attributes in
 
 Each section view is created by finding its section's slots and pairing them with the present mask in a `SectionView`.
 Creating a section view compares the entry length with the size of those slots, so its accessors need not.
+The same `SectionView` method checks the present bit and decodes the slot for all four sections.
+It receives the bytes after the last slot for sections with references and an empty slice for the others.
 
 For `Directory` and `File` the comparison cannot fail, because the entry of a `Metadata` is already known to hold every slot; if it did, the method would return `None`.
 These views hold nothing beyond their slots, so no attribute in either section can have a variable-length value.
 The library fails to compile if the catalogue gives one a reference.
 
-`Extended` and `Volume` also hold the bytes after their slots, because both sections have strings.
-Theirs is always the last section, so those bytes are the entry's variable-length data.
+`Extended` and `Volume` each hold an optional pair of the `SectionView` and the variable-length data that follows it.
+Each is the last section in its layout, so subtracting its size from the checked end of the slots gives its start.
 `extended()` gives a view of every object, even one the kernel could not read, whose entry may have no extended slots.
-The view then holds none, and all its accessors return `None`.
+If the slots do not fit before that boundary, the pair is absent and all the view's accessors return `None`.
 
 ### Where the types are
 
@@ -386,7 +392,7 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 | Soundness of a hand-written selection | The trait takes only a list of attributes and a kind, and the library checks at compile time that they belong together | An `unsafe` trait; a sealed trait; types of the right sizes given by the macro and checked by the library | A declarative macro has no privilege a hand-written implementation lacks, so sealing the trait would stop the macro as well. An `unsafe` trait would need an `unsafe impl` in the macro, which would break a caller crate that forbids unsafe code. Sizes that an implementation does not give cannot be wrong. |
 | Implementing `DescribesObjects` and `DescribesVolumes` | By the macro, for the selection it declares | By the library, for every selection of the matching kind | The error for using the wrong kind of selection would report a type mismatch instead of saying what the selection does not describe. The associated kind bound rejects conflicting hand-written implementations. |
 | Statement of the selected attributes | A list of types, from which the masks are computed | A mask beside the list, with a check that they agree; a mask alone, checked against the catalogue before a bulk read | One statement cannot disagree with itself, and a list of sealed types cannot name a bit the catalogue lacks. A mask alone could not give the error that names the attribute when a selection is used for a bulk read it does not allow. |
-| Attributes of a hand-written selection | Checked in a constant that every read evaluates | Checking in the macro only; removing forbidden bits from the request; an error when reading | The macro's check does not run for a hand-written implementation. Removing bits would hide the mistake, and an error at run time would go against the tenet preferring compile-time rejection. |
+| Attributes of a hand-written selection | Private checks in inline `const` blocks | Associated constants on a private trait, checks in the macro alone, or runtime checks | Inline constants enforce the checks at compile time for every selection without a second trait or any reliance on caller implementations. |
 | Tests that check bytes of their own | Inside the library's source | In `tests`, reaching the check through a hidden public item, a Cargo feature, or an `unsafe` function | A hidden item or a feature would let any crate build a `Metadata` from bytes the kernel never wrote. Marking the check `unsafe` would claim a risk of undefined behaviour that it does not have. |
 | Accessor eligibility | Check the attribute list at compile time | Trust `Selects` alone | A caller can implement the trait for an implicit attribute absent from the list. |
 | Object type in `Debug` and accessors | Only if selected | Always, since it is always requested | A selection shows and offers what its author listed. `file()` and `directory()` answer the common question without it. |

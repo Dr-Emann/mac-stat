@@ -2,7 +2,6 @@ use std::mem::ManuallyDrop;
 
 use zerocopy::Unalign;
 
-use super::check::SelectionChecked;
 use super::selection::{AttributeList, Kind, Selection, SelectionKind};
 use super::slots::{Presence, common, directory, extended, file, volume};
 use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS, ATTR_VOL_INFO};
@@ -49,7 +48,7 @@ pub(crate) const fn selected<S: Selection>() -> AttributeSet {
 /// made for it.
 // @spec META-LAYOUT-001, META-LAYOUT-002, META-LAYOUT-007, META-SOUND-002
 pub(crate) const fn requested<S: Selection>() -> AttributeSet {
-    let () = <S as SelectionChecked>::OK;
+    const { require_valid_selection::<S>() };
     let mut masks = AttributeSet {
         common: common::Slots::<S>::SLOT_MASK | ATTR_CMN_RETURNED_ATTRS,
         volume: volume::Slots::<S>::SLOT_MASK,
@@ -69,7 +68,13 @@ pub(crate) const fn requested<S: Selection>() -> AttributeSet {
 /// Fails to compile where [`requested`] does, and if the selection cannot be used for bulk reads.
 // @spec META-SOUND-008
 pub(crate) const fn requested_in_bulk<S: BulkReadable>() -> AttributeSet {
-    let () = <S as SelectionChecked>::OK_IN_BULK;
+    // A hand-written Selects implementation can claim a name missing from the list.
+    const {
+        assert!(
+            selected::<S>().contains::<crate::common::name>(),
+            "a selection for bulk reads must include `name`",
+        );
+    }
     requested::<S>()
 }
 
@@ -98,22 +103,24 @@ const fn allowed_bits(section: Section, kind: Kind) -> u32 {
     bits
 }
 
-/// Returns whether every bit in `selected` is an attribute that a selection of the given kind can
-/// request.
-// @spec META-SOUND-004
-pub(crate) const fn can_request(selected: AttributeSet, kind: Kind) -> bool {
+// @spec META-SOUND-004, CAT-SAFE-001
+pub(super) const fn require_valid_selection<S: Selection>() {
+    let kind = S::Kind::KIND;
     let AttributeSet {
         common,
         volume,
         directory,
         file,
         extended,
-    } = selected;
-    common & !allowed_bits(Section::Common, kind) == 0
-        && volume & !allowed_bits(Section::Volume, kind) == 0
-        && directory & !allowed_bits(Section::Directory, kind) == 0
-        && file & !allowed_bits(Section::File, kind) == 0
-        && extended & !allowed_bits(Section::Extended, kind) == 0
+    } = selected::<S>();
+    assert!(
+        common & !allowed_bits(Section::Common, kind) == 0
+            && volume & !allowed_bits(Section::Volume, kind) == 0
+            && directory & !allowed_bits(Section::Directory, kind) == 0
+            && file & !allowed_bits(Section::File, kind) == 0
+            && extended & !allowed_bits(Section::Extended, kind) == 0,
+        "the selection requests an attribute that this kind of selection cannot have",
+    );
 }
 
 /// Returns the bits of the common attributes the kernel packs before `A`.

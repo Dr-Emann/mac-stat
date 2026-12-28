@@ -4,16 +4,15 @@ use std::os::fd::{AsRawFd, BorrowedFd};
 
 use libc::{attrlist, fgetattrlist, getattrlistat, getattrlistbulk};
 
+use crate::BulkReadable;
 use crate::catalogue::constants::{
     AT_FDCWD, ATTR_BIT_MAP_COUNT, FSOPT_ATTR_CMN_EXTENDED, FSOPT_NOFOLLOW, FSOPT_PACK_INVAL_ATTRS,
     FSOPT_REPORT_FULLSIZE,
 };
 use crate::catalogue::types::AttributeSet;
-use crate::metadata::check::check;
 use crate::metadata::layout::{requested, requested_in_bulk};
 use crate::metadata::selection::Selection;
 use crate::target::{Links, Target};
-use crate::{BulkReadable, Metadata};
 
 const OPTIONS: u32 = FSOPT_PACK_INVAL_ATTRS | FSOPT_ATTR_CMN_EXTENDED;
 const SINGLE_OPTIONS: u32 = OPTIONS | FSOPT_REPORT_FULLSIZE;
@@ -49,12 +48,6 @@ pub(super) fn checked_length(reported: u32, capacity: usize) -> io::Result<usize
             "the attributes returned by the system are larger than expected",
         )),
     }
-}
-
-/// Checks the bytes of an entry, as [`check`] does, with an error callers can handle.
-// @spec READ-ERR-004
-pub(super) fn metadata_or_error<S: Selection>(bytes: &mut [u8]) -> io::Result<Metadata<'_, S>> {
-    Ok(check(bytes)?)
 }
 
 /// Issues the full request for `S` and returns the part of `memory` the system wrote.

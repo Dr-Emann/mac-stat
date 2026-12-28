@@ -1,7 +1,7 @@
 /// Passes every attribute, in the order the kernel packs them, to another macro.
 ///
-/// `catalogue!(callback! { tokens })` expands to `callback!` with `{ tokens }` followed by one
-/// group of rows per section, headed by the module name and the `Section` variant.
+/// `catalogue!(callback)` invokes `callback!` with one group of rows per section.
+/// Each group starts with the module name and the `Section` variant.
 /// Each row is `name: CONSTANT => {value type} [marks];`, where the marks are `settable`, `bulk`
 /// (allowed in bulk reads), and `volumes` (allowed for volumes), in any order.
 /// A row for an attribute stored by reference includes `data: BOUND` after its marks.
@@ -14,7 +14,7 @@
 // @spec CAT-TABLE-001, CAT-TABLE-002, CAT-TABLE-003, CAT-TABLE-004, CAT-TABLE-006, CAT-TABLE-009
 // @spec CAT-TABLE-010, CAT-TABLE-014, CAT-DEPR-002
 macro_rules! catalogue {
-    ($($callback:ident)::+ ! { $($tokens:tt)* }) => { $($callback)::+! { { $($tokens)* }
+    ($callback:ident) => { $callback! {
         common Common {
             /// The object's name, without its path.
             ///

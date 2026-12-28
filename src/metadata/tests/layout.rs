@@ -13,7 +13,7 @@ use crate::metadata::slots::{self, Holds};
 use crate::{Attribute, Selection, common, extended, file, selection, volume};
 
 macro_rules! define_attributes_with_slots {
-    ({} $($section:ident $variant:ident {
+    ($($section:ident $variant:ident {
         $(
             $(#[$meta:meta])*
             $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt $marks:tt $(data: $bound:ident)?;
@@ -32,7 +32,8 @@ macro_rules! define_attributes_with_slots {
     };
 }
 
-table::catalogue!(define_attributes_with_slots! {});
+// @spec CAT-TABLE-006
+table::catalogue!(define_attributes_with_slots);
 
 fn check_slots<S: Selection>() {
     let mut expected = selected::<S>();

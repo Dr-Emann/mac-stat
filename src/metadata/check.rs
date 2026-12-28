@@ -3,7 +3,7 @@ use std::{fmt, io};
 
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unalign};
 
-use super::layout::{can_request, common_bits_before, selected};
+use super::layout::{common_bits_before, require_valid_selection, selected};
 use super::selection::{Kind, Selection, SelectionKind};
 use super::slots::{directory, extended, file, volume};
 use super::{Entry, Metadata};
@@ -37,46 +37,12 @@ struct Header {
     returned: Unalign<AttributeSet>,
 }
 
-/// Holds constants that evaluate only if a selection can be used to read.
-///
-/// The blanket implementation cannot be overridden by another crate, so the check holds for a
-/// hand-written `Selection` as much as for the one `selection!` writes, and needs no `unsafe`.
-// @spec META-SOUND-004, META-SOUND-008, CAT-SAFE-001
-pub(super) trait SelectionChecked {
-    /// Evaluates only if the selection requests attributes its kind can have.
-    const OK: ();
-    /// Evaluates only if the selection has what every bulk read needs.
-    const OK_IN_BULK: ();
-}
-
-impl<S: Selection> SelectionChecked for S {
-    const OK: () = {
-        assert!(
-            can_request(selected::<S>(), S::Kind::KIND),
-            "the selection requests an attribute that this kind of selection cannot have",
-        );
-    };
-
-    const OK_IN_BULK: () = {
-        match S::Kind::KIND {
-            Kind::Objects => {}
-            Kind::Volumes => {
-                panic!("a selection that describes volumes cannot be used for bulk reads")
-            }
-        }
-        assert!(
-            selected::<S>().contains::<common::name>(),
-            "a selection for bulk reads must include `name`",
-        );
-    };
-}
-
 /// Checks the bytes of an entry returned for a request for `S`'s attributes.
 ///
 /// Replaces the kernel's report in the header with the present set after validating it.
 // @spec META-CHECK-001, META-CHECK-002, META-CHECK-005, META-CHECK-006, META-CHECK-010, META-SOUND-002
 pub(crate) fn check<S: Selection>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, Mismatch> {
-    let () = <S as SelectionChecked>::OK;
+    const { require_valid_selection::<S>() };
     let length = bytes.len();
     let Ok((header, _)) = Header::mut_from_prefix(bytes) else {
         return Err(Mismatch);

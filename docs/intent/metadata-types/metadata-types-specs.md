@@ -45,12 +45,12 @@ Its "bytes accessor" is the additional accessor that META-GET-011 requires, and 
 
 ## Soundness
 
-- [x] **META-SOUND-002**: Giving the attributes to request for a selection (META-LAYOUT-001, META-LAYOUT-002) and building a `Metadata` from an entry's bytes shall each evaluate the constant of META-SOUND-004 for the selection, so that a `Selection` implementation for which it does not evaluate fails to compile wherever code that reads with it is built.
+- [x] **META-SOUND-002**: Computing a request (META-LAYOUT-001, META-LAYOUT-002) and building a `Metadata` from an entry's bytes shall each enforce META-SOUND-004 at compile time, including for hand-written selections.
 - [x] **META-SOUND-003**: No code that `selection!` generates in the caller's crate shall be `unsafe`, so that the macro can be used in a crate that denies or forbids unsafe code.
-- [x] **META-SOUND-004**: The library shall define, for every type that implements `Selection` and by an implementation the declaring crate cannot override, a constant that evaluates without error only if every one of the selected attributes is one the selection may request: for a selection that describes volumes, one that volume selections may request (CAT-TABLE-013), and for a selection that describes objects, one in any section except the volume section.
+- [x] **META-SOUND-004**: When validating a selection, the library shall reject it at compile time if its sealed attribute list (META-SOUND-007) contains a volume attribute for an object selection or an attribute forbidden by CAT-TABLE-013 for a volume selection.
 - [x] **META-SOUND-006**: The library shall take from a `Selection` implementation only its name, its kind, and its list of attribute types, so that the attributes requested, the layout, the size of a `MetadataBuffer`, the `Debug` output, and whether the selection can be used for bulk reads all follow from the same list and kind.
 - [x] **META-SOUND-007**: The trait that `Selection` requires of its list shall be sealed and implemented only for lists of the catalogue's attribute marker types (CAT-MARK-001), so that no other crate can implement it for any type.
-- [x] **META-SOUND-008**: Giving the attributes to request for a bulk read shall evaluate a constant, defined by an implementation the declaring crate cannot override, that evaluates without error only if the selection describes objects and `common::name` is one of its attributes, so that a selection that breaks either condition fails to compile wherever code that reads with it in bulk is built.
+- [x] **META-SOUND-008**: Computing a bulk request shall fail at compile time unless the selection describes objects and its attribute list includes `common::name`, regardless of caller-provided trait implementations.
 - [x] **META-SOUND-009**: The trait that `Selection` requires of its kind shall be sealed and implemented for exactly two types, one for selections that describe objects and one for selections that describe volumes, so that no other crate can implement it for any type.
 
 ## Reading values

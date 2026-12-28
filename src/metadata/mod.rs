@@ -27,7 +27,7 @@ use crate::{Attribute, common};
 use layout::{ErrorField, selected};
 use selection::{DescribesObjects, DescribesVolumes, Selection, Selects};
 use slots::{Holds, Stored};
-use views::{Directory, Extended, File, SectionView, View, Volume};
+use views::{Directory, Extended, File, SectionView, Volume};
 
 /// One entry whose header holds the present set instead of the kernel's report.
 #[derive(FromBytes, KnownLayout, Immutable)]
@@ -154,34 +154,34 @@ impl<'a, S: Selection> Metadata<'a, S> {
 
     #[inline]
     fn find_extended(self) -> Extended<'a, S> {
-        let start = self
-            .slots_end
-            .saturating_sub(size_of::<slots::extended::Slots<S>>());
-        Extended(self.view(self.entry.present_attributes.get().extended, start))
+        Extended {
+            section: self.section_with_data(self.entry.present_attributes.get().extended),
+        }
     }
 
     #[inline]
     fn find_volume(self) -> Volume<'a, S> {
-        Volume(self.view(self.entry.present_attributes.get().volume, 0))
+        Volume {
+            section: self.section_with_data(self.entry.present_attributes.get().volume),
+        }
     }
 
-    /// Returns the last section of the entry, whose slots begin at `start`.
+    /// Only the final section is followed directly by the entry's variable-length data.
     #[inline]
-    fn view<T>(self, present: u32, start: usize) -> View<'a, T>
+    fn section_with_data<T>(self, present: u32) -> Option<(SectionView<'a, T>, &'a [u8])>
     where
         T: FromBytes + KnownLayout + Immutable + Unaligned,
     {
-        let bytes = self.entry.variable.get(start..).unwrap_or_default();
-        match T::ref_from_prefix(bytes) {
-            Ok((slots, data)) => View::new(Some(SectionView::new(present, slots)), data),
-            Err(_) => View::new(None, &[]),
-        }
+        let start = self.slots_end.checked_sub(size_of::<T>())?;
+        let bytes = self.entry.variable.get(start..)?;
+        let (slots, data) = T::ref_from_prefix(bytes).ok()?;
+        Some((SectionView::new(present, slots), data))
     }
 
     /// Decodes the slot of `A` as a `V`.
     // @spec META-GET-001, META-GET-002, META-GET-004, META-GET-007, META-GET-010, META-GET-012
     #[inline]
-    fn attribute<A, V>(self) -> Option<V::Output<'a>>
+    fn common_attribute<A, V>(self) -> Option<V::Output<'a>>
     where
         A: Attribute,
         slots::common::Slots<S>: Holds<A>,
@@ -290,7 +290,7 @@ macro_rules! bytes_accessor {
             $S: Selects<crate::$section::$name>,
         {
             const { require_selected::<$S, crate::$section::$name>() };
-            self.attribute::<crate::$section::$name, [u8]>()
+            define_accessors!(@read self, $section::$name, [u8])
         }
     };
     ({$($meta:tt)*} $a:lifetime $S:ident $section:ident $name:ident {::core::ffi::CStr}) => {
@@ -303,7 +303,21 @@ use self::Metadata as Common;
 
 // @spec META-GET-003, META-GET-005, META-DEBUG-003
 macro_rules! define_accessors {
-    ({} $($section:ident $view:ident {
+    (@read $this:ident, common::$name:ident, $value:ty) => {
+        $this.common_attribute::<crate::common::$name, $value>()
+    };
+    (@read $this:ident, directory::$name:ident, $value:ty) => {
+        $this.0.attribute::<crate::directory::$name, $value>(&[])
+    };
+    (@read $this:ident, file::$name:ident, $value:ty) => {
+        $this.0.attribute::<crate::file::$name, $value>(&[])
+    };
+    (@read $this:ident, $section:ident::$name:ident, $value:ty) => {
+        $this.section.and_then(|(section, data)| {
+            section.attribute::<crate::$section::$name, $value>(data)
+        })
+    };
+    ($($section:ident $view:ident {
         $(
             $(#[$meta:meta])*
             $name:ident $(/ $bytes:ident)?: $constant:ident => {$($value:tt)+} $marks:tt $(data: $bound:ident)?;
@@ -320,7 +334,7 @@ macro_rules! define_accessors {
                         S: Selects<crate::$section::$name>,
                     {
                         const { require_selected::<S, crate::$section::$name>() };
-                        self.attribute::<crate::$section::$name, $($value)+>()
+                        define_accessors!(@read self, $section::$name, $($value)+)
                     }
 
                     bytes_accessor!({$(#[$meta])*} 'a S $section $name $(/ $bytes)? {$($value)+});
@@ -331,7 +345,7 @@ macro_rules! define_accessors {
                         if const { selected::<S>().contains::<crate::$section::$name>() } {
                             output.field(
                                 stringify!($name),
-                                &self.attribute::<crate::$section::$name, $($value)+>(),
+                                &define_accessors!(@read self, $section::$name, $($value)+),
                             );
                         }
                     )*
@@ -341,4 +355,4 @@ macro_rules! define_accessors {
     };
 }
 
-table::catalogue!(define_accessors! {});
+table::catalogue!(define_accessors);
