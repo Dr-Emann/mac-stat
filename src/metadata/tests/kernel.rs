@@ -1,4 +1,4 @@
-//! Reads entries directly from the kernel, without the reading component.
+//! Reads records directly from the kernel, without the reading component.
 
 use std::ffi::{CString, c_void};
 use std::fs::{self, File};
@@ -16,12 +16,12 @@ const PACK_INVAL_ATTRS: u32 = 0x8;
 const ATTR_CMN_EXTENDED: u32 = 0x20;
 const OPTIONS: u32 = PACK_INVAL_ATTRS | ATTR_CMN_EXTENDED;
 
-/// The bytes of one entry, which tests can alter before checking them.
-pub(super) struct Entry {
+/// The bytes of one record, which tests can alter before checking them.
+pub(super) struct RecordBytes {
     pub(super) bytes: Vec<u8>,
 }
 
-impl Entry {
+impl RecordBytes {
     pub(super) fn check<S: Selection>(&mut self) -> Result<Metadata<'_, S>, Mismatch> {
         check(&mut self.bytes)
     }
@@ -54,7 +54,7 @@ fn request<S: Selection>() -> libc::attrlist {
     }
 }
 
-pub(super) fn single<S: Selection>(path: &Path) -> Entry {
+pub(super) fn single<S: Selection>(path: &Path) -> RecordBytes {
     let c_path = CString::new(path.as_os_str().as_bytes()).unwrap();
     let mut list = request::<S>();
     let mut bytes = vec![0; 8192];
@@ -70,13 +70,13 @@ pub(super) fn single<S: Selection>(path: &Path) -> Entry {
     assert_eq!(status, 0, "{path:?}: {}", io::Error::last_os_error());
     let length = u32::from_ne_bytes(bytes[..4].try_into().unwrap()) as usize;
     bytes.truncate(length);
-    Entry { bytes }
+    RecordBytes { bytes }
 }
 
-pub(super) fn bulk<S: BulkReadable>(directory: &Path) -> Vec<Entry> {
+pub(super) fn bulk<S: BulkReadable>(directory: &Path) -> Vec<RecordBytes> {
     let directory = File::open(directory).unwrap();
     let mut list = request::<S>();
-    let mut entries = Vec::new();
+    let mut records = Vec::new();
     loop {
         let mut bytes = vec![0_u8; 65536];
         let count = unsafe {
@@ -90,14 +90,14 @@ pub(super) fn bulk<S: BulkReadable>(directory: &Path) -> Vec<Entry> {
         };
         assert!(count >= 0, "{}", io::Error::last_os_error());
         if count == 0 {
-            return entries;
+            return records;
         }
         let mut rest = bytes.as_slice();
         for _ in 0..count {
             let length = u32::from_ne_bytes(rest[..4].try_into().unwrap()) as usize;
-            let (entry, after) = rest.split_at(length);
-            entries.push(Entry {
-                bytes: entry.to_vec(),
+            let (record, after) = rest.split_at(length);
+            records.push(RecordBytes {
+                bytes: record.to_vec(),
             });
             rest = after;
         }

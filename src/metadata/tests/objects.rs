@@ -39,8 +39,8 @@ fn values_match_stat() {
     for (path, object_type) in cases {
         let stat = fs::metadata(&path).unwrap();
         let c_path = CString::new(path.as_os_str().as_bytes()).unwrap();
-        let mut entry = single::<Entry>(&path);
-        let entry = entry.check::<Entry>().unwrap();
+        let mut record = single::<Entry>(&path);
+        let entry = record.check::<Entry>().unwrap();
 
         let name = CString::new(path.file_name().unwrap().as_bytes()).unwrap();
         assert_eq!(entry.name(), Some(name.as_c_str()));
@@ -158,10 +158,10 @@ selection! {
 #[test]
 fn bulk_and_single_reads_agree() {
     let root = directory("bulk");
-    let mut entries = bulk::<Listed>(&root);
-    assert_eq!(entries.len(), 2);
-    for entry in &mut entries {
-        let entry = entry.check::<Listed>().unwrap();
+    let mut records = bulk::<Listed>(&root);
+    assert_eq!(records.len(), 2);
+    for record in &mut records {
+        let entry = record.check::<Listed>().unwrap();
         let name = entry.name().unwrap().to_str().unwrap();
         let mut alone = single::<Listed>(&root.join(name));
         let alone = alone.check::<Listed>().unwrap();
@@ -181,8 +181,8 @@ selection! {
 #[test]
 fn debug_shows_what_is_selected() {
     let root = directory("debug");
-    let mut entry = single::<Shown>(&root.join("file.txt"));
-    let entry = entry.check::<Shown>().unwrap();
+    let mut record = single::<Shown>(&root.join("file.txt"));
+    let entry = record.check::<Shown>().unwrap();
     let id = entry.file_system_id();
     assert_eq!(
         format!("{entry:?}"),
@@ -204,9 +204,9 @@ fn length<S: DescribesObjects + Selects<file::data_length>>(entry: Metadata<'_, 
 #[test]
 fn metadata_and_views_are_copies_that_borrow_the_buffer() {
     let path = directory("borrow").join("file.txt");
-    let mut entry = single::<NameOnly>(&path);
+    let mut record = single::<NameOnly>(&path);
     let name: &CStr = {
-        let entry = entry.check::<NameOnly>().unwrap();
+        let entry = record.check::<NameOnly>().unwrap();
         assert!(entry.file().is_some() && entry.directory().is_none());
         entry.name().unwrap()
     };

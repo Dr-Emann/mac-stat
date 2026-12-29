@@ -14,7 +14,7 @@ Hand-written parsers either get these rules wrong or pay for a decoding pass tha
 
 The caller uses `selection!` to name the attributes to read and give the selection a name, such as `Entry`.
 The library computes the layout at compile time and returns a `Metadata<'_, Entry>` that borrows the buffer the kernel wrote.
-An accessor checks whether the attribute is present and decodes its value directly from the entry.
+An accessor checks whether the attribute is present and decodes its value directly from the record.
 
 To set attributes, the caller collects their new values in a `Changes` and applies them in one system call.
 
@@ -30,7 +30,7 @@ A **volume** is a mounted filesystem.
 
 An **attribute** is one property of an object or volume, such as a file's length.
 The **attribute catalogue** has one **row** per attribute, giving its name, section, bit, value type, and rules for reading and setting it.
-A **section** is a group of attributes that share a request mask and are packed together in an entry.
+A **section** is a group of attributes that share a request mask and are packed together in a record.
 An **attribute marker** is the Rust type that identifies one attribute by section and name, such as `file::data_length`.
 
 | Section | What its attributes describe |
@@ -60,36 +60,36 @@ Three sets describe a read.
 | **Present** | The attributes the library makes available to accessors after checking the kernel's report. |
 
 A **decoded value** is what an accessor obtains by reading a present attribute's slot and checking any reference it contains.
-A present name can still fail to decode if its reference extends past the end of the entry.
+A present name can still fail to decode if its reference extends past the end of the record.
 
 For example, if the caller selects only `file::data_length`, the library also requests `common::object_type` to tell files from directories.
 If the object is a directory, the kernel returns its object type and no file length, so `file()` returns `None`.
 The caller has no `object_type()` accessor because the selection omitted that attribute.
 
-### Entries and their layout
+### Records and their layout
 
 A **buffer** is reusable storage the caller lends to the kernel for a read.
-An **entry** is the record the kernel writes for one object or volume.
-A **single read** uses a `MetadataBuffer` for one entry.
-A **bulk read** uses a `BulkBuffer` to read a directory in **batches**, each containing the entries from one kernel call.
+A **record** is the sequence of bytes the kernel writes for one object or volume.
+A **single read** uses a `MetadataBuffer` for one record.
+A **bulk read** uses a `BulkBuffer` to read a directory in **batches**, each containing the records from one kernel call.
 
-An entry's **layout** gives the positions and sizes of its sections and slots.
-A **slot** is the fixed-size space for one attribute in an entry.
+A record's **layout** gives the positions and sizes of its sections and slots.
+A **slot** is the fixed-size space for one attribute in a record.
 A **field** is the corresponding member of the library's Rust struct for that section.
 The **attributes with slots** are the selected attributes plus the object type for object selections.
-Every request also asks the kernel to write its reported set in the entry's **header**, alongside the entry length.
+Every request also asks the kernel to write its reported set in the record's **header**, alongside the record length.
 Object requests add an error code to the header.
-Volume requests add a control bit that takes no space in the entry.
-Only applicable sections occupy space in an entry.
+Volume requests add a control bit that takes no space in the record.
+Only applicable sections occupy space in a record.
 Within a section, each attribute without a slot has a zero-sized field.
 A slot can occupy space even when the kernel supplies no value for it.
 
 The **value type** describes what the attribute holds.
 The **stored type** describes what occupies its slot.
 For `file::data_length` both are `i64`.
-For `common::name` the value type is `CStr` and the slot holds an **attribute reference**, an offset and length locating the name in the entry's **variable-length data** after the slots.
+For `common::name` the value type is `CStr` and the slot holds an **attribute reference**, an offset and length locating the name in the record's **variable-length data** after the slots.
 
-`Metadata` is a checked, borrowed **view** of one entry.
+`Metadata` is a checked, borrowed **view** of one record.
 A **section view** gives access to one section, such as `File` for the file section.
 An **accessor** is a method that reads one selected attribute from either view and returns `None` when its value is unavailable.
 
@@ -107,12 +107,12 @@ They need speed close to hand-written C without writing `unsafe` code or learnin
 ## Goals
 
 - Reading a selected attribute costs no more than equivalent hand-written C.
-- A successful bulk read borrows entries in place without allocating per entry.
+- A successful bulk read borrows records in place without allocating per record.
   Reporting an error can allocate owned error information.
-- Safe code cannot read uninitialized memory, read outside an entry, or get a value for an attribute the library did not mark present.
+- Safe code cannot read uninitialized memory, read outside a record, or get a value for an attribute the library did not mark present.
 - Safe code cannot cause undefined behaviour through any public item, including those hidden from the documentation.
 - A crate that denies or forbids unsafe code can use the whole library, including the `selection!` macro, because nothing the macro generates is `unsafe`.
-- An entry too short for the expected layout, or a reference that leads outside an entry's variable-length data, produces an error or `None`, never a wrong value.
+- A record too short for the expected layout, or a reference that leads outside a record's variable-length data, produces an error or `None`, never a wrong value.
 - Selecting an unsupported combination of attributes is a compile error where the combination can be known at compile time.
 
 ## Non-Goals
@@ -148,11 +148,11 @@ graph TD
 - **Attribute catalogue:** one definition per supported attribute, giving its request bit, value type, section, position in kernel order (which is not always bit order), whether it can be set, and where it can be requested.
   Everything else derives from it.
 - **Metadata types:** the macro for declaring a selection, the generated layout, the layout check, the accessors, and `Debug` output.
-  `Debug` on an entry or a section view shows every selected attribute, with `None` for unavailable values.
+  `Debug` on `Metadata` or a section view shows every selected attribute, with `None` for unavailable values.
 - **Reading:** the functions that read a file or volume by path, by descriptor, or relative to a directory, and the one that reads a directory's entries in bulk; and the reusable buffers they fill and lend results from.
 - **Writing:** the type that collects changes to attributes, and the calls that send them to the kernel.
 
-### Entry layout
+### Record layout
 
 ```text
 file:       [length | reported set | error | common] [file section]      [extended section] [names, paths]
@@ -164,8 +164,8 @@ The library describes each section as a struct with a field for every attribute 
 Fields for attributes that were not requested are zero-sized.
 The kernel packs the requested attributes in the same order, so the struct's field offsets, which are known at compile time, are also the offsets in the kernel's buffer.
 
-An entry has a fixed header and common section followed by an unsized tail of bytes.
-The remaining sections are found within the tail, so a reference to the entry covers exactly the bytes the kernel wrote for it.
+A record has a fixed header and common section followed by an unsized tail of bytes.
+The remaining sections are found within the tail, so a reference to the record covers exactly the bytes the kernel wrote for it.
 `Metadata` holds that reference.
 A section with no slots takes no space.
 
@@ -179,7 +179,7 @@ let clone = entry.extended().clone_id();               // extended view always a
 let free = volume.volume().space_available();          // volume view always available for volumes
 ```
 
-A section view can be available even if its section occupies no space in the entry.
+A section view can be available even if its section occupies no space in the record.
 `Metadata` and the section views are small `Copy` values that borrow the buffer.
 A view, or a string read from it, can outlive the `Metadata` it came from, but not the buffer.
 The views are ordinary library types with the same parameter as `Metadata`, such as `File<'_, Entry>`, so callers can name them in their own signatures.
@@ -190,8 +190,8 @@ Calling an accessor for an attribute the selection does not include is a compile
 ### Metadata is a view of the kernel buffer
 
 Accessors copy fixed-size values because the kernel aligns them to only 4 bytes.
-Strings and byte slices borrow the entry's variable-length data.
-Decoding into a naturally aligned struct would allow references to fields but costs a branch and a copy per attribute per entry.
+Strings and byte slices borrow the record's variable-length data.
+Decoding into a naturally aligned struct would allow references to fields but costs a branch and a copy per attribute per record.
 Computing every offset from the kernel's report on each access avoids both but makes every read slower.
 
 ### The macro is declarative and builds no new names
@@ -208,14 +208,14 @@ But then every selection would repeat the whole catalogue, and the macro holding
 A procedural macro could sort attributes, build names, and give more precise errors, but needs a second crate and slows every dependent's build.
 Joining identifiers in a declarative macro needs an unstable language feature or another dependency.
 
-### Entry fields are private to the library
+### Record fields are private to the library
 
-Callers reach entry data through accessors, which check the present set.
+Callers reach record data through accessors, which check the present set.
 Code that a declarative macro generates belongs to the module that called it, so private fields on a generated type would still be readable there, including values the library has not marked present.
 The types holding kernel data are therefore defined in the library, and the macro supplies only the selection they are parameterized by.
 
-`Metadata` holds a reference to a private entry type.
-The entry type must be convertible from bytes, and that conversion is public on any public type, so exposing it would let callers build metadata from bytes the kernel never wrote.
+`Metadata` holds a reference to a private record type.
+The record type must be convertible from bytes, and that conversion is public on any public type, so exposing it would let callers build metadata from bytes the kernel never wrote.
 
 A generated type wrapping the library's would let callers write `Entry<'_>` instead of `Metadata<'_, Entry>`, at the cost of a second copy of every accessor.
 
@@ -229,8 +229,8 @@ An accessor returns `None` if the attribute is not present, its slot cannot be l
 
 `file()` and `directory()` return `None` when the object is of the other kind, and an attribute accessor returns `None` when the filesystem did not supply that attribute.
 Keeping the two apart tells the caller which happened, and the section is located once however many of its attributes are read.
-Flat accessors on the entry would be shorter to call but would merge the two cases and repeat the object type check.
-Common attributes stay directly on the entry because they apply to every object.
+Flat accessors on `Metadata` would be shorter to call but would merge the two cases and repeat the object type check.
+Common attributes stay directly on `Metadata` because they apply to every object.
 
 ### Volumes have their own selections
 
@@ -250,18 +250,18 @@ The kernel's reported set cannot stand in for the object type: `/dev` reports no
 Every read except a volume read therefore requests the object type, whether or not the caller selected it.
 It determines whether each section is present and where the extended section starts, and without it a bulk read does not use the filesystem's native implementation.
 
-Every read except a volume read also requests the error code that a bulk read reports for each entry.
+Every read except a volume read also requests the error code that a bulk read reports in each record.
 Both values occupy space in the buffer, so requesting them always, rather than only where they are needed, gives a selection one layout for single and bulk reads.
-The cost is 8 bytes per entry.
+The cost is 8 bytes per record.
 
-In a bulk read, an entry the kernel could not read has no object type in its report.
+In a bulk read, the record for an unreadable directory entry has no object type in its report.
 The caller receives `Err(EntryError)` with the error and any available name in place of a `Metadata` view.
 
 ### The layout rests on documented rules
 
-The library computes where each attribute is from what `getattrlist(2)` promises: attributes are packed in a fixed order, each is aligned to 4 bytes, and with `FSOPT_PACK_INVAL_ATTRS` every requested attribute has a slot in the entry.
+The library computes where each attribute is from what `getattrlist(2)` promises: attributes are packed in a fixed order, each is aligned to 4 bytes, and with `FSOPT_PACK_INVAL_ATTRS` every requested attribute has a slot in the record.
 
-The library checks the kernel's report and the entry length before exposing a view, and checks the bounds of each reference when decoding it.
+The library checks the kernel's report and the record length before exposing a view, and checks the bounds of each reference when decoding it.
 It does not compare the layout with where the kernel happened to put variable-length data, because the position of that data is not documented and could change.
 An unexpected layout of sufficient length would therefore go unnoticed at runtime, so tests compare the layout with the running kernel.
 
@@ -307,7 +307,7 @@ A new user looking through the documentation finds the operations themselves, wi
 The single reads are named after `std::fs::metadata` and `std::fs::symlink_metadata`, because a function named `read` would suggest that it returns a file's contents.
 
 The buffer's type carries the selection, so the caller does not repeat it in each call.
-The maximum entry size is known at compile time.
+The maximum record size is known at compile time.
 A bulk buffer's capacity is chosen at runtime.
 Methods on the buffers would be as short to call, but would present storage as the way into the library.
 Offering both would give two ways to do everything.
@@ -337,7 +337,7 @@ Tests run only on the newest version.
 Each component's design says which of these its tests check.
 
 - Section presence, attribute order, and slot packing follow macOS's own rules (Apple, `getattrlist(2)` § Attribute Buffer, § Volume Attributes, § Directory Attributes, § File Attributes; implementation in XNU `bsd/vfs/vfs_attrlist.c`).
-- Bulk entry format and required attributes (Apple, `getattrlistbulk(2)` § Description).
+- Bulk record format and required attributes (Apple, `getattrlistbulk(2)` § Description).
 - Settable attributes and the set buffer format (Apple, `setattrlist(2)` § Description).
 - Conversion traits for packed types and types with an unsized tail (`zerocopy` crate, docs.rs).
 

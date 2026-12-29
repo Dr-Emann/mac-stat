@@ -14,8 +14,8 @@ use crate::metadata::layout::Largest;
 use crate::{BulkReadable, Metadata};
 
 const DEFAULT_CAPACITY: usize = 32 * 1024;
-/// The kernel pads each entry of a bulk read to a multiple of this.
-const ENTRY_ALIGNMENT: usize = 8;
+/// The kernel pads each record of a bulk read to a multiple of this.
+const RECORD_ALIGNMENT: usize = 8;
 
 /// Memory for reading the entries of directories, many at a time.
 ///
@@ -69,13 +69,13 @@ impl<S: BulkReadable> BulkBuffer<S> {
 
     /// Creates a buffer of a number of bytes, without clearing its memory.
     ///
-    /// If `capacity` is too small for the largest entry `S` can have, the buffer is made large
+    /// If `capacity` is too small for the largest record `S` can have, the buffer is made large
     /// enough for one.
     // @spec READ-BULK-007
     pub fn with_capacity(capacity: usize) -> Self {
-        let largest_entry = size_of::<Largest<S>>().next_multiple_of(ENTRY_ALIGNMENT);
+        let largest_record = size_of::<Largest<S>>().next_multiple_of(RECORD_ALIGNMENT);
         Self {
-            memory: Box::new_uninit_slice(capacity.max(largest_entry)),
+            memory: Box::new_uninit_slice(capacity.max(largest_record)),
             selection: PhantomData,
         }
     }
@@ -147,7 +147,7 @@ pub struct Batches<'a, S: BulkReadable> {
 }
 
 impl<S: BulkReadable> Batches<'_, S> {
-    /// Reads as many of the remaining entries as fit in the buffer.
+    /// Reads as many records for the remaining directory entries as fit in the buffer.
     ///
     /// Returns [`None`] when there are no more.
     ///
@@ -191,9 +191,9 @@ pub struct Batch<'a, S: BulkReadable> {
 impl<'a, S: BulkReadable> Batch<'a, S> {
     /// # Safety
     ///
-    /// `memory` must start with `remaining` consecutive entries, each beginning with its length in
+    /// `memory` must start with `remaining` consecutive records, each beginning with its length in
     /// 4 bytes and initialized for that length.
-    /// An entry whose length is less than 4 or extends past the end of `memory` must be initialized
+    /// A record whose length is less than 4 or extends past the end of `memory` must be initialized
     /// only for its first 4 bytes, and what follows it may be anything.
     unsafe fn new(memory: &'a mut [MaybeUninit<u8>], remaining: u32) -> Self {
         Self {
@@ -203,11 +203,11 @@ impl<'a, S: BulkReadable> Batch<'a, S> {
         }
     }
 
-    /// Returns the bytes of the next entry, or [`None`] if its length is impossible.
+    /// Returns the bytes of the next record, or [`None`] if its length is impossible.
     // @spec READ-MEM-002
     fn next_bytes(&mut self) -> Option<&'a mut [u8]> {
         let memory = mem::take(&mut self.memory);
-        // SAFETY: there is another entry, so its length is initialized.
+        // SAFETY: there is another record, so its length is initialized.
         let length = memory
             .first_chunk::<4>()?
             .map(|byte| unsafe { byte.assume_init() });
@@ -215,10 +215,10 @@ impl<'a, S: BulkReadable> Batch<'a, S> {
         if length < 4 {
             return None;
         }
-        let (entry, rest) = memory.split_at_mut_checked(length)?;
+        let (record, rest) = memory.split_at_mut_checked(length)?;
         self.memory = rest;
-        // SAFETY: an entry is initialized for its length, which lies within the memory.
-        Some(unsafe { entry.assume_init_mut() })
+        // SAFETY: a record is initialized for its length, which lies within the memory.
+        Some(unsafe { record.assume_init_mut() })
     }
 }
 
@@ -235,26 +235,26 @@ impl<'a, S: BulkReadable + 'a> Iterator for Batch<'a, S> {
                 error: io::ErrorKind::InvalidData.into(),
             }));
         };
-        Some(decode_entry(bytes))
+        Some(decode_record(bytes))
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        // A malformed entry ends the batch early.
+        // An impossible record length ends the batch early.
         (0, usize::try_from(self.remaining).ok())
     }
 }
 
 impl<'a, S: BulkReadable + 'a> FusedIterator for Batch<'a, S> {}
 
-fn decode_entry<S: BulkReadable>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, EntryError> {
-    let entry = check::<S>(bytes).map_err(|error| EntryError {
+fn decode_record<S: BulkReadable>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, EntryError> {
+    let metadata = check::<S>(bytes).map_err(|error| EntryError {
         name: None,
         error: error.into(),
     })?;
-    match error_code(entry) {
-        None | Some(0) => Ok(entry),
+    match error_code(metadata) {
+        None | Some(0) => Ok(metadata),
         Some(code) => Err(EntryError {
-            name: entry.name().map(CStr::to_owned),
+            name: metadata.name().map(CStr::to_owned),
             error: io::Error::from_raw_os_error(code.cast_signed()),
         }),
     }
@@ -268,7 +268,7 @@ impl<S: BulkReadable> Debug for Batch<'_, S> {
     }
 }
 
-/// Returns a batch of the entries in `bytes`.
+/// Returns a batch from the records in `bytes`.
 #[cfg(test)]
 pub(super) fn batch<S: BulkReadable>(bytes: &mut [u8], count: u32) -> Batch<'_, S> {
     // SAFETY: a `MaybeUninit<u8>` has the layout of a `u8`, and a batch writes only initialized

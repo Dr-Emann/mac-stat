@@ -56,7 +56,7 @@ fn directories_are_read_completely_with_one_buffer() {
     fs::create_dir(few.join("inner")).unwrap();
     let empty = empty_directory("empty");
 
-    // Too small for an entry, so it is raised to the smallest size that works.
+    // Too small for a record, so it is raised to the smallest size that works.
     let mut small = BulkBuffer::<Entry>::with_capacity(1);
     for path in [&many, &few, &empty] {
         assert_eq!(read(&mut small, path).0, expected(path));

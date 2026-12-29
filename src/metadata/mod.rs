@@ -1,4 +1,4 @@
-//! Typed access to entries the kernel writes.
+//! Typed access to records the kernel writes.
 
 // @spec META-CHECK-009
 #![deny(unsafe_code)]
@@ -29,10 +29,10 @@ use selection::{DescribesObjects, DescribesVolumes, Selection, Selects};
 use slots::{Holds, Stored};
 use views::{Directory, Extended, File, SectionView, Volume};
 
-/// One entry whose header holds the present set instead of the kernel's report.
+/// A kernel record whose header holds the present set after the report is checked.
 #[derive(FromBytes, KnownLayout, Immutable)]
 #[repr(C)]
-struct Entry<S: Selection> {
+struct Record<S: Selection> {
     length: Unalign<u32>,
     present_attributes: Unalign<AttributeSet>,
     error: ErrorField<S>,
@@ -41,7 +41,7 @@ struct Entry<S: Selection> {
     variable: [u8],
 }
 
-impl<S: Selection> Entry<S> {
+impl<S: Selection> Record<S> {
     #[inline]
     fn common_slot<A: Attribute>(&self) -> Option<Stored<A>>
     where
@@ -65,10 +65,10 @@ impl<S: Selection> Entry<S> {
 /// attribute it includes.
 /// An accessor returns [`None`] if the value is missing or cannot be decoded.
 ///
-/// This borrows one entry in the read buffer, and copying it is cheap.
+/// This borrows one record in the read buffer, and copying it is cheap.
 // @spec META-GET-006
 pub struct Metadata<'a, S: Selection> {
-    entry: &'a Entry<S>,
+    record: &'a Record<S>,
     /// Relative to the end of the common section.
     slots_end: usize,
 }
@@ -82,10 +82,9 @@ impl<S: Selection> Clone for Metadata<'_, S> {
 impl<S: Selection> Copy for Metadata<'_, S> {}
 
 impl<'a, S: Selection> Metadata<'a, S> {
-    /// Returns the entry's attributes that apply only to directories.
+    /// Returns the attributes that apply only to directories.
     ///
-    /// Returns [`None`] if the entry is not a directory, or if the system could not tell what it
-    /// is.
+    /// Returns [`None`] if the object is not a directory or its type is unavailable.
     // @spec META-VIEW-001, META-VIEW-004, META-VIEW-005
     #[inline]
     pub fn directory(self) -> Option<Directory<'a, S>>
@@ -95,9 +94,9 @@ impl<'a, S: Selection> Metadata<'a, S> {
         self.find_directory()
     }
 
-    /// Returns the entry's attributes that apply to everything except directories.
+    /// Returns the attributes that apply to objects other than directories.
     ///
-    /// Returns [`None`] if the entry is a directory, or if the system could not tell what it is.
+    /// Returns [`None`] if the object is a directory or its type is unavailable.
     // @spec META-VIEW-002, META-VIEW-004, META-VIEW-005
     #[inline]
     pub fn file(self) -> Option<File<'a, S>>
@@ -107,7 +106,7 @@ impl<'a, S: Selection> Metadata<'a, S> {
         self.find_file()
     }
 
-    /// Returns the entry's extended attributes.
+    /// Returns the object's extended attributes.
     // @spec META-VIEW-003, META-VIEW-004, META-VIEW-005
     #[inline]
     pub fn extended(self) -> Extended<'a, S>
@@ -129,25 +128,25 @@ impl<'a, S: Selection> Metadata<'a, S> {
 
     #[inline]
     fn find_directory(self) -> Option<Directory<'a, S>> {
-        if self.entry.object_type()? != ObjectType::VDIR {
+        if self.record.object_type()? != ObjectType::VDIR {
             return None;
         }
         let (slots, _) =
-            slots::directory::Slots::<S>::ref_from_prefix(&self.entry.variable).ok()?;
+            slots::directory::Slots::<S>::ref_from_prefix(&self.record.variable).ok()?;
         Some(Directory(SectionView::new(
-            self.entry.present_attributes.get().directory,
+            self.record.present_attributes.get().directory,
             slots,
         )))
     }
 
     #[inline]
     fn find_file(self) -> Option<File<'a, S>> {
-        if self.entry.object_type()? == ObjectType::VDIR {
+        if self.record.object_type()? == ObjectType::VDIR {
             return None;
         }
-        let (slots, _) = slots::file::Slots::<S>::ref_from_prefix(&self.entry.variable).ok()?;
+        let (slots, _) = slots::file::Slots::<S>::ref_from_prefix(&self.record.variable).ok()?;
         Some(File(SectionView::new(
-            self.entry.present_attributes.get().file,
+            self.record.present_attributes.get().file,
             slots,
         )))
     }
@@ -155,25 +154,25 @@ impl<'a, S: Selection> Metadata<'a, S> {
     #[inline]
     fn find_extended(self) -> Extended<'a, S> {
         Extended {
-            section: self.section_with_data(self.entry.present_attributes.get().extended),
+            section: self.section_with_data(self.record.present_attributes.get().extended),
         }
     }
 
     #[inline]
     fn find_volume(self) -> Volume<'a, S> {
         Volume {
-            section: self.section_with_data(self.entry.present_attributes.get().volume),
+            section: self.section_with_data(self.record.present_attributes.get().volume),
         }
     }
 
-    /// Only the final section is followed directly by the entry's variable-length data.
+    /// Only the final section is followed directly by the record's variable-length data.
     #[inline]
     fn section_with_data<T>(self, present: u32) -> Option<(SectionView<'a, T>, &'a [u8])>
     where
         T: FromBytes + KnownLayout + Immutable + Unaligned,
     {
         let start = self.slots_end.checked_sub(size_of::<T>())?;
-        let bytes = self.entry.variable.get(start..)?;
+        let bytes = self.record.variable.get(start..)?;
         let (slots, data) = T::ref_from_prefix(bytes).ok()?;
         Some((SectionView::new(present, slots), data))
     }
@@ -187,10 +186,10 @@ impl<'a, S: Selection> Metadata<'a, S> {
         slots::common::Slots<S>: Holds<A>,
         V: Value<Stored = Stored<A>> + ?Sized,
     {
-        let Self { entry, slots_end } = self;
-        let stored = entry.common_slot::<A>()?;
+        let Self { record, slots_end } = self;
+        let stored = record.common_slot::<A>()?;
         let slot = const { slot_from_end::<A, slots::common::Slots<S>>() };
-        let data = variable_data::<A>(&entry.variable, slots_end)?;
+        let data = variable_data::<A>(&record.variable, slots_end)?;
         V::decode(stored, slot - slots_end.cast_signed(), data)
     }
 }
@@ -210,13 +209,13 @@ fn variable_data<A: Attribute>(bytes: &[u8], slots_end: usize) -> Option<&[u8]> 
     }
 }
 
-/// Returns the error the system met in reading an entry in bulk.
+/// Returns the error code in the record for a directory entry.
 // @spec META-GET-008
 pub(crate) fn error_code<S: DescribesObjects>(metadata: Metadata<'_, S>) -> Option<u32> {
-    if metadata.entry.present_attributes.get().common & ATTR_CMN_ERROR == 0 {
+    if metadata.record.present_attributes.get().common & ATTR_CMN_ERROR == 0 {
         return None;
     }
-    metadata.entry.error.as_ref().first().map(Unalign::get)
+    metadata.record.error.as_ref().first().map(Unalign::get)
 }
 
 // @spec META-DEBUG-001, META-DEBUG-002, META-DEBUG-004

@@ -179,8 +179,8 @@ where
         + Selects<common::file_id>
         + Selects<file::data_length>,
 {
-    for mut entry in bulk::<S>(&volume.mount_point) {
-        let entry = entry.check::<S>().unwrap();
+    for mut record in bulk::<S>(&volume.mount_point) {
+        let entry = record.check::<S>().unwrap();
         if entry.name() == Some(name) {
             return (entry.finder_info(), later(entry));
         }
@@ -212,15 +212,15 @@ fn unreadable_finder_information_never_gives_wrong_values() {
         }
     };
 
-    let mut entry = single::<Plain>(&intact);
-    let entry = entry.check::<Plain>().unwrap();
+    let mut record = single::<Plain>(&intact);
+    let entry = record.check::<Plain>().unwrap();
     assert_eq!(entry.finder_info(), Some([0; 32]));
     assert_eq!(later(entry), correct(&intact));
     let read = read_in_bulk::<ReadSingly>(&volume, c"INTACT");
     assert_eq!(read, (Some([0; 32]), correct(&intact)));
 
-    let mut entry = single::<Plain>(&damaged);
-    let entry = entry.check::<Plain>().unwrap();
+    let mut record = single::<Plain>(&damaged);
+    let entry = record.check::<Plain>().unwrap();
     assert_eq!(entry.name(), Some(c"DAMAGED"));
     assert_eq!((entry.finder_info(), later(entry)), (None, MISSING));
     let read = read_in_bulk::<ReadSingly>(&volume, c"DAMAGED");

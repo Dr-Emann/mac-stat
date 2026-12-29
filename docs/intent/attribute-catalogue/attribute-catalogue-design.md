@@ -68,7 +68,7 @@ Unless the notes say otherwise, an attribute is read-only, available in bulk rea
 | `added_time` | `ATTR_CMN_ADDEDTIME` | `Timespec` | Settable; not for volumes |
 | `data_protection_class` | `ATTR_CMN_DATA_PROTECT_FLAGS` | `u32` | Settable; not for volumes |
 
-`ATTR_CMN_RETURNED_ATTRS` and `ATTR_CMN_ERROR` are part of the entry's header rather than attributes a caller can select, so they are not in the table.
+`ATTR_CMN_RETURNED_ATTRS` and `ATTR_CMN_ERROR` are record header fields and are excluded from the table of selectable attributes.
 
 ### Directory
 
@@ -143,7 +143,7 @@ This section's kernel order differs from its bit order: `space_used` follows `sp
 | `file_system_subtype` | `ATTR_VOL_FSSUBTYPE` | `u32` | |
 | `owner` | `ATTR_VOL_OWNER` | `u32` | |
 
-macOS requires the `ATTR_VOL_INFO` bit in every volume request, but the bit has no slot in the entry and no value to read.
+macOS requires the `ATTR_VOL_INFO` bit in every volume request, but the bit has no slot in the record and no value to read.
 The catalogue therefore defines it as an internal constant rather than a row in the table, so callers never see it.
 
 ## A kernel bug excludes `name` from volume selections
@@ -280,7 +280,7 @@ The value type decides, so an accessor needs no case for any particular attribut
 | `[u8]` | `AttributeReference` | `Option<&[u8]>`, borrowed from the buffer |
 
 Each value type names its stored type and the type inside `Some` when decoding succeeds.
-Its `Value` implementation decodes the stored value given the slot's position and the entry's variable-length data.
+Its `Value` implementation decodes the stored value given the slot's position and the record's variable-length data.
 It is the only code that follows an `AttributeReference`.
 
 One implementation of `Value` covers every sized type that meets the requirements for a stored value.
@@ -290,14 +290,14 @@ The slot of a string can also be decoded as a `[u8]`, because both value types h
 That gives every byte the reference describes, including the terminating NUL, without looking at any of them.
 It is what a string's bytes accessor returns, as `Option<&[u8]>`.
 
-A reference that starts or ends outside the entry's variable-length data, even one with no length, yields `None`.
+A reference that starts or ends outside the record's variable-length data, even one with no length, yields `None`.
 Decoding as a `CStr` also yields `None` if the string is not terminated by its only NUL, which takes a search of the whole string.
-The conversion makes these checks on every access, so a corrupt reference cannot cause a read outside the entry.
+The conversion makes these checks on every access, so a corrupt reference cannot cause a read outside the record.
 
 Strings are `CStr` rather than `str` because the kernel does not guarantee that every filesystem supplies valid UTF-8, and checking costs time the caller may not want to spend.
 `access_control_list` is the kernel's `kauth_filesec` structure as unparsed bytes.
 
-Selecting `finder_info` can cost a caller other values: if the system returns an entry without it, the attributes after it are `None` too.
+When `finder_info` is selected and the kernel returns a record without it, the attributes after it are `None` too.
 Its documentation says so and names them, because nothing else would tell a caller why an attribute such as `owner_id` is missing.
 
 ### Fields
@@ -314,7 +314,7 @@ supported.supports_natively::<extended::clone_id>();
 ```
 
 The answer is what the filesystem reports, which is not always what it does: `/dev` reports no extended attributes but returns `link_id`.
-The returned set records what the kernel reports for one entry.
+The returned set contains the attribute bits the kernel reports for one record.
 The metadata component checks which of those values it can locate and decode.
 
 ### Requirements on stored types
@@ -465,7 +465,7 @@ The compiler enforces that every string's row names a bytes accessor (CAT-TABLE-
 
 ### Deferred
 
-1. In a bulk read where the kernel has no vnode for an entry, the source records `real_device_id` and `real_file_system_id` under the wrong bits.
+1. In a bulk read where the kernel has no vnode for a directory entry, the source records `real_device_id` and `real_file_system_id` under the wrong bits.
    They would then read as `None`.
    Bulk reads on APFS and `/dev` return them correctly.
 
@@ -492,11 +492,11 @@ The compiler enforces that every string's row names a bytes accessor (CAT-TABLE-
   Pinned by `attributes_affect_each_other_as_documented` in `tests/writing/main.rs` and `the_kernel_still_ignores_changed_time` in `tests/catalogue/kernel.rs`.
 - The kernel's other effects of setting are as § Effects of setting describes (observed on APFS; Apple does not document them).
   Pinned by `attributes_affect_each_other_as_documented`, `every_attribute_is_set_whatever_the_order`, and `some_classes_need_data_protection` in `tests/writing/main.rs`, and `the_kernel_still_ignores_changed_time` in `tests/catalogue/kernel.rs`; that a value of `access_mask` with its file type can be set unchanged is pinned by `settable_values_read_from_a_file_can_be_set_as_bytes` there.
-- The documentation of `finder_info` describes which attributes are missing along with it (`metadata-types` § Checking an entry, META-CHECK-003).
+- The documentation of `finder_info` describes which attributes are missing along with it (`metadata-types` § Checking a record, META-CHECK-003).
   Unpinned: documentation is checked by review.
 - A volume request combining `ATTR_CMN_NAME` with an owner, group, permission, or flags common attribute faults the kernel against a non-root object (observed on macOS 27.0.1; Darwin 27.0.0, APFS).
   Unpinned: it cannot be tested without panicking the machine, and the reproducer is kept out of the repository.
 
 ## References
 
-- `high-level-design` § Concepts, § System Design, § Entry fields are private to the library, § The macro is declarative and builds no new names, § Volumes have their own selections, § Unsupported attributes keep their slot, § `libc` stays internal, § The top level lists what callers start from
+- `high-level-design` § Concepts, § System Design, § Record fields are private to the library, § The macro is declarative and builds no new names, § Volumes have their own selections, § Unsupported attributes keep their slot, § `libc` stays internal, § The top level lists what callers start from

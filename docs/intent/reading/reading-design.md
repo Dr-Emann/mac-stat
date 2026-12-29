@@ -45,7 +45,7 @@ The same functions read volumes: for a selection that describes volumes, the res
 ### Size of the buffer
 
 A `MetadataBuffer` is large enough for any result, so a read never has to be repeated with a larger one.
-Its size is that of the selection's largest possible entry, which the metadata types compute from the selection's slots and the longest value of each string or byte slice in it.
+Its size is that of the selection's largest possible record, which the metadata types compute from the selection's slots and the longest value of each string or byte slice in it.
 A selection with a name and a few times and sizes therefore needs a little over 1 KB, which suits the stack.
 An access control list adds about 3 KB.
 
@@ -73,15 +73,15 @@ for path in ["Documents", "Downloads"] {
 }
 ```
 
-`BulkBuffer` holds memory for many entries read with a selection, and accepts only selections that can be used for bulk reads.
+`BulkBuffer` holds memory for many records read with a selection, and accepts only selections that can be used for bulk reads.
 `read_directory` borrows an open directory and the buffer, and returns a `Batches`.
 When the `Batches` is no longer used, the caller can reuse the buffer for another directory.
 
-Each call to `next_batch` makes one system call and returns as many entries as fit in the buffer.
+Each call to `next_batch` makes one system call that writes as many records as fit in the buffer.
 It returns `None` when there are no more.
 Each directory entry except `.` and `..` yields one item in filesystem order.
 Hard links to the same object yield separate items with distinct names.
-The filesystem determines whether an entry added or removed during the read appears.
+The filesystem determines whether a directory entry added or removed during the read appears.
 
 Reading starts from the position of the open directory, which is the beginning for one that has just been opened.
 Two `Batches` that share an open directory also share its position.
@@ -91,18 +91,18 @@ After an error from `next_batch`, calling it again tries again from the same pos
 ### Batches
 
 A `Batch` is an ordinary iterator.
-The entries it yields can be kept, collected, and compared until the next batch is requested, which overwrites the buffer.
-The kernel has already moved past the entries of a batch, so dropping one early skips the rest of its entries.
+The items it yields can be kept, collected, and compared until the next batch is requested, which overwrites the buffer.
+The kernel has already advanced past the directory entries in the batch, so dropping the batch early skips its remaining items.
 
-The entry for a symbolic link describes the link itself.
+The metadata for a symbolic link describes the link itself.
 
 ### Entries that cannot be read
 
 The items of a batch are `Result`s.
-When the kernel reports an error for one entry, that item is an `EntryError` with the entry's name and the system's error, and the entries after it are unaffected.
+When a record reports an error, that item is an `EntryError` with the directory entry's name and the system's error, and the items after it are unaffected.
 
-An entry that fails the layout check is also an `EntryError`, without a name.
-If the entry's own length is impossible, there is no way to find the next one, so the batch ends after the error.
+A record that fails the layout check also yields an `EntryError`, without a name.
+If the record's own length is impossible, there is no way to find the next record, so the batch ends after the error.
 
 `EntryError` owns the name, so it can be returned from a function or kept after the batch, which matters for error types that cannot borrow.
 It converts to `std::io::Error`, which keeps the system's error code but not the name, so `?` works in functions that return one.
@@ -111,9 +111,9 @@ It converts to `std::io::Error`, which keeps the system's error code but not the
 
 A `BulkBuffer` is on the heap, because it is too large for the stack.
 `new` makes one of 32 KB, and `with_capacity` one of another size.
-With either, a size too small for the largest possible entry of the selection and its padding is raised to that size, so a read cannot fail because one entry does not fit.
-The kernel starts every entry of a bulk read at a multiple of 8 bytes, so an entry can be followed by up to 4 bytes of padding, which its length includes.
-Apple does not document what happens when an entry fits but its padding does not, so the smallest size leaves room for both.
+With either, a size too small for the largest possible record of the selection and its padding is raised to that size, so a read cannot fail because one record does not fit.
+The kernel starts every record of a bulk read at a multiple of 8 bytes, so a record can be followed by up to 4 bytes of padding, which its length includes.
+Apple does not document what happens when a record fits but its padding does not, so the smallest size leaves room for both.
 
 ### Mount points
 
@@ -192,21 +192,21 @@ Tests check only that impossible lengths are rejected.
 
 ## Relies on
 
-- The masks to request, the check of an entry, the error code, and the bounds on a selection come from the metadata types (`metadata-types` § How the reading component uses this one, META-LAYOUT-001, META-LAYOUT-002, META-CHECK-001 to META-CHECK-006, META-GET-008, META-DECL-007, META-DECL-008, META-DECL-011, META-SOUND-008).
+- The masks to request, the record check, the error code, and the bounds on a selection come from the metadata types (`metadata-types` § How the reading component uses this one, META-LAYOUT-001, META-LAYOUT-002, META-CHECK-001 to META-CHECK-006, META-GET-008, META-DECL-007, META-DECL-008, META-DECL-011, META-SOUND-008).
   Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`, `an_unreadable_entry_does_not_affect_the_others` in `src/reading/tests.rs`, and the compile-failure tests in `tests/ui/reading`.
 - The attributes to request arrive in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).
   Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`.
-- The name in an `EntryError` is read with the accessor for `name`, which works for an entry the kernel could not read (`metadata-types` § Accessors, § Checking an entry, META-GET-001, META-GET-007).
+- The name in an `EntryError` is read with the accessor for `name`, which works for an unreadable directory entry (`metadata-types` § Accessors, § Checking a record, META-GET-001, META-GET-007).
   Pinned by `an_unreadable_entry_does_not_affect_the_others` in `src/reading/tests.rs`.
 - The options and other constants passed to the system calls come from the catalogue (`attribute-catalogue` § Constants from `libc`).
   Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`.
-- The size of the largest possible entry determines the size of a single-read buffer and the minimum capacity of a bulk buffer before padding (`metadata-types` § Layout, META-LAYOUT-005).
+- The size of the largest possible record determines the size of a single-read buffer and the minimum capacity of a bulk buffer before padding (`metadata-types` § Layout, META-LAYOUT-005).
   Pinned by `a_path_of_the_greatest_length_fits` and `a_long_access_control_list_fits` in `tests/reading/single.rs`.
 - How the calls report size, errors, and the end of a directory (Apple, `getattrlist(2)` § Description, § Return Values, § Errors; `getattrlistbulk(2)` § Description, § Return Values).
   Pinned by `failures_are_reported` in `tests/reading/single.rs` and `directories_are_read_completely_with_one_buffer` in `tests/reading/bulk.rs`.
-- The entries of a bulk read follow one another, each starting with its length, and every request must include the returned-attributes set and the name (Apple, `getattrlistbulk(2)` § Description).
+- The records of a bulk read follow one another, each starting with its length, and every request must include the returned-attributes set and the name (Apple, `getattrlistbulk(2)` § Description).
   The format is pinned by `directories_are_read_completely_with_one_buffer` in `tests/reading/bulk.rs`; which attributes are required is unpinned.
-- Every entry of a bulk read starts at a multiple of 8 bytes, which decides the smallest size of a `BulkBuffer` (Apple, `getattrlistbulk(2)` § Description).
+- Every record of a bulk read starts at a multiple of 8 bytes, which decides the smallest size of a `BulkBuffer` (Apple, `getattrlistbulk(2)` § Description).
   Unpinned.
 - A bulk read that fails leaves the open directory's position where it was (Apple, XNU `bsd/vfs/vfs_attrlist.c`; the man page does not say so).
   Pinned by `a_failed_batch_can_be_tried_again` in `tests/reading/bulk.rs`.
