@@ -18,33 +18,11 @@ use zerocopy::IntoBytes;
 // @spec CAT-TYPE-003
 const fn require_bytes<A: Attribute<Value: IntoBytes>>() {}
 
-macro_rules! mark {
-    (settable $name:ident) => {
-        const _: () = $crate::catalogue::require_bytes::<$name>();
-    };
-    (bulk $name:ident) => {
-        impl $crate::AllowedInBulk for $name {}
-    };
-    (volumes $name:ident) => {
-        impl $crate::AllowedForVolumes for $name {}
-    };
+macro_rules! check_mark {
+    (settable) => {};
+    (bulk) => {};
+    (volumes) => {};
 }
-
-/// Expands to the first group of tokens if `settable` is among a row's marks, and to the second if
-/// it is not.
-// @spec CAT-TABLE-016
-macro_rules! if_settable {
-    ([settable $($mark:ident)*] { $($settable:tt)* } { $($read_only:tt)* }) => {
-        $($settable)*
-    };
-    ([$other:ident $($mark:ident)*] $settable:tt $read_only:tt) => {
-        $crate::catalogue::if_settable! { [$($mark)*] $settable $read_only }
-    };
-    ([] { $($settable:tt)* } { $($read_only:tt)* }) => {
-        $($read_only)*
-    };
-}
-pub(crate) use if_settable;
 
 // @spec CAT-TABLE-012, CAT-MARK-001, CAT-MARK-002, CAT-MARK-007, CAT-DEPR-001, CAT-DEPR-003
 macro_rules! define_markers {
@@ -58,6 +36,8 @@ macro_rules! define_markers {
             #[doc = concat!("Attributes in the ", stringify!($section), " section.")]
             #[allow(non_camel_case_types)]
             pub mod $section {
+                use $crate::catalogue::table::if_marked;
+
                 $(
                     $(#[$meta])*
                     pub enum $name {}
@@ -74,7 +54,16 @@ macro_rules! define_markers {
                             $(const LARGEST_DATA: usize = $crate::catalogue::constants::$bound;)?
                             type Value = $value;
                         }
-                        $(mark!($mark $name);)*
+                        $(check_mark!($mark);)*
+                        if_marked!(settable [$($mark)*] {
+                            $crate::catalogue::require_bytes::<$name>();
+                        } {});
+                        if_marked!(bulk [$($mark)*] {
+                            impl $crate::AllowedInBulk for $name {}
+                        } {});
+                        if_marked!(volumes [$($mark)*] {
+                            impl $crate::AllowedForVolumes for $name {}
+                        } {});
                     };
                 )*
             }

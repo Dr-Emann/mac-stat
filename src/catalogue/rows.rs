@@ -57,24 +57,11 @@ const fn row<A: Attribute>(access: Access, in_volumes: InVolumes) -> Row {
     }
 }
 
-// @spec CAT-TABLE-016
-macro_rules! in_volumes {
-    (volumes $($mark:ident)*) => {
-        InVolumes::Allowed
-    };
-    ($other:ident $($mark:ident)*) => {
-        in_volumes!($($mark)*)
-    };
-    () => {
-        InVolumes::Forbidden
-    };
-}
-
 macro_rules! define_rows {
     ($($section:ident $variant:ident {
         $(
             $(#[$meta:meta])*
-            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt [$($mark:ident)*] $(data: $bound:ident)?;
+            $name:ident $(/ $bytes:ident)?: $constant:ident => $value:tt $marks:tt $(data: $bound:ident)?;
         )*
     })*) => {
         /// Returns the attributes of a section in the order the kernel packs them.
@@ -84,8 +71,8 @@ macro_rules! define_rows {
             match section {
                 $(Section::$variant => const {
                     &[$(row::<crate::$section::$name>(
-                        super::if_settable!([$($mark)*] { Access::Settable } { Access::ReadOnly }),
-                        in_volumes!($($mark)*),
+                        table::if_marked!(settable $marks { Access::Settable } { Access::ReadOnly }),
+                        table::if_marked!(volumes $marks { InVolumes::Allowed } { InVolumes::Forbidden }),
                     )),*]
                 },)*
             }
