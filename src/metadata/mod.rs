@@ -29,12 +29,12 @@ use selection::{DescribesObjects, DescribesVolumes, Selection, Selects};
 use slots::{Holds, Stored};
 use views::{Directory, Extended, File, SectionView, Volume};
 
-/// A kernel record whose header holds the present set after the report is checked.
+/// A record borrowed from the kernel's output buffer.
 #[derive(FromBytes, KnownLayout, Immutable)]
 #[repr(C)]
 struct Record<S: Selection> {
     length: Unalign<u32>,
-    present_attributes: Unalign<AttributeSet>,
+    reported_attributes: Unalign<AttributeSet>,
     error: ErrorField<S>,
     common: slots::common::Slots<S>,
     /// The slots of the other sections, then variable-length data.
@@ -47,7 +47,7 @@ impl<S: Selection> Record<S> {
     where
         slots::common::Slots<S>: Holds<A>,
     {
-        if !self.present_attributes.get().contains::<A>() {
+        if !self.reported_attributes.get().contains::<A>() {
             return None;
         }
         self.common.stored()
@@ -134,7 +134,7 @@ impl<'a, S: Selection> Metadata<'a, S> {
         let (slots, _) =
             slots::directory::Slots::<S>::ref_from_prefix(&self.record.tail_after_common).ok()?;
         Some(Directory(SectionView::new(
-            self.record.present_attributes.get().directory,
+            self.record.reported_attributes.get().directory,
             slots,
         )))
     }
@@ -147,7 +147,7 @@ impl<'a, S: Selection> Metadata<'a, S> {
         let (slots, _) =
             slots::file::Slots::<S>::ref_from_prefix(&self.record.tail_after_common).ok()?;
         Some(File(SectionView::new(
-            self.record.present_attributes.get().file,
+            self.record.reported_attributes.get().file,
             slots,
         )))
     }
@@ -155,27 +155,27 @@ impl<'a, S: Selection> Metadata<'a, S> {
     #[inline]
     fn find_extended(self) -> Extended<'a, S> {
         Extended {
-            section: self.section_with_data(self.record.present_attributes.get().extended),
+            section: self.section_with_data(self.record.reported_attributes.get().extended),
         }
     }
 
     #[inline]
     fn find_volume(self) -> Volume<'a, S> {
         Volume {
-            section: self.section_with_data(self.record.present_attributes.get().volume),
+            section: self.section_with_data(self.record.reported_attributes.get().volume),
         }
     }
 
     /// Only the final section is followed directly by the record's variable-length data.
     #[inline]
-    fn section_with_data<T>(self, present: u32) -> Option<(SectionView<'a, T>, &'a [u8])>
+    fn section_with_data<T>(self, reported: u32) -> Option<(SectionView<'a, T>, &'a [u8])>
     where
         T: FromBytes + KnownLayout + Immutable + Unaligned,
     {
         let start = self.slots_end.checked_sub(size_of::<T>())?;
         let bytes = self.record.tail_after_common.get(start..)?;
         let (slots, data) = T::ref_from_prefix(bytes).ok()?;
-        Some((SectionView::new(present, slots), data))
+        Some((SectionView::new(reported, slots), data))
     }
 
     /// Decodes the slot of `A` as a `V`.
@@ -213,7 +213,7 @@ fn variable_data<A: Attribute>(bytes: &[u8], slots_end: usize) -> Option<&[u8]> 
 /// Returns the error code in the record for a directory entry.
 // @spec META-GET-008
 pub(crate) fn error_code<S: DescribesObjects>(metadata: Metadata<'_, S>) -> Option<u32> {
-    if metadata.record.present_attributes.get().common & ATTR_CMN_ERROR == 0 {
+    if metadata.record.reported_attributes.get().common & ATTR_CMN_ERROR == 0 {
         return None;
     }
     metadata.record.error.as_ref().first().map(Unalign::get)

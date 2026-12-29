@@ -89,11 +89,21 @@ macro_rules! catalogue {
             /// Corresponds to `ATTR_CMN_FNDRINFO`.
             /// Numbers within it are always big-endian.
             ///
-            /// If the system does not return it, for example because the disk is damaged, it is [`None`],
-            /// and so is every other attribute in the record except `name`, `device_id`,
-            /// `file_system_id`, `object_type`, `object_tag`, `created_time`, `modified_time`,
-            /// `changed_time`, `accessed_time`, and `backed_up_time`.
-            /// For an object that has none, the system normally returns zeros.
+            /// For an object with no Finder information, the system normally returns 32 zero bytes.
+            ///
+            /// # Kernel bug
+            ///
+            /// If the system fails to read Finder information, for example because of disk damage,
+            /// it can omit the 32-byte slot. This can happen in a single read or when the kernel
+            /// performs a bulk read by reading each entry separately.
+            ///
+            /// If you requested this attribute and it returns [`None`], attributes packed after it
+            /// can yield incorrect values, even when their accessors return [`Some`].
+            /// This affects all file, directory, and extended attributes and all common attributes
+            /// except `name`, `device_id`, `file_system_id`, `object_type`, `object_tag`, `created_time`,
+            /// `modified_time`, `changed_time`, `accessed_time`, `backed_up_time`, and `finder_info` itself.
+            /// To avoid the bug, request the affected attributes together in a separate read
+            /// without `finder_info`.
             ///
             /// Can be set.
             /// It includes whether the object is hidden, as [`flags`](crate::common::flags) does, so

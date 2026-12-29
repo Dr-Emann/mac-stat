@@ -26,9 +26,9 @@ const fn holds_only_values(rows: &[Row]) -> bool {
     true
 }
 
-/// A section's slots and present mask.
+/// A section's slots and reported mask.
 pub(super) struct SectionView<'a, T> {
-    present: u32,
+    reported: u32,
     slots: &'a T,
 }
 
@@ -42,8 +42,8 @@ impl<T> Copy for SectionView<'_, T> {}
 
 impl<'a, T> SectionView<'a, T> {
     #[inline]
-    pub(super) fn new(present: u32, slots: &'a T) -> Self {
-        Self { present, slots }
+    pub(super) fn new(reported: u32, slots: &'a T) -> Self {
+        Self { reported, slots }
     }
 
     // @spec META-GET-001, META-GET-002, META-GET-004, META-GET-010, META-GET-012
@@ -54,8 +54,8 @@ impl<'a, T> SectionView<'a, T> {
         T: Holds<A>,
         V: Value<Stored = Stored<A>> + ?Sized,
     {
-        let Self { present, slots } = self;
-        if present & A::BIT == 0 {
+        let Self { reported, slots } = self;
+        if reported & A::BIT == 0 {
             return None;
         }
         V::decode(slots.stored()?, const { slot_from_end::<A, T>() }, data)

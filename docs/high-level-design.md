@@ -51,18 +51,16 @@ Omitting it declares an **object selection**.
 ### From a selection to a result
 
 An **attribute set** has one **mask** per section, with one bit for each attribute in that section.
-Four sets describe a read.
+Three sets describe a read.
 
 | Set | What it records |
 |---|---|
 | **Selected** | The attributes the caller listed, which determine the available accessors. |
 | **Requested** | The full set of bits sent to the kernel, including implicit attributes and control bits. |
-| **Reported** | The set the kernel writes in the record header. |
-| **Present** | The attributes the library makes available to accessors after checking the kernel's report. |
+| **Reported** | The set the kernel writes in the record header, indicating which attributes are present. |
 
-When missing Finder information may have shifted the slots, the library replaces the reported set in the header with a smaller set and uses it as the present set.
-A **decoded value** is what an accessor obtains by reading a present attribute's slot and checking any reference it contains.
-A present name can still fail to decode if its reference extends past the end of the record.
+A **decoded value** is what an accessor obtains by reading a reported attribute's slot and checking any reference it contains.
+A reported name can still fail to decode if its reference extends past the end of the record.
 
 For example, if the caller selects only `file::data_length`, the library also requests `common::object_type` to tell files from directories.
 If the object is a directory, the kernel returns its object type and no file length, so `file()` returns `None`.
@@ -111,7 +109,7 @@ They need speed close to hand-written C without writing `unsafe` code or learnin
 - Reading a selected attribute costs no more than equivalent hand-written C.
 - A successful bulk read borrows records in place without allocating per record.
   Reporting an error can allocate owned error information.
-- Safe code cannot read uninitialized memory, read outside a record, or get a value for an attribute the library did not mark present.
+- Safe code cannot read uninitialized memory, read outside a record, or get a value for an attribute the kernel did not report.
 - Safe code cannot cause undefined behaviour through any public item, including those hidden from the documentation.
 - A crate that denies or forbids unsafe code can use the whole library, including the `selection!` macro, because nothing the macro generates is `unsafe`.
 - A record too short for the expected layout, or a reference that leads outside a record's variable-length data, produces an error or `None`, never a wrong value.
@@ -132,7 +130,7 @@ They need speed close to hand-written C without writing `unsafe` code or learnin
 
 When two conflict, the higher one wins.
 
-- **A provably correct layout over the last few cycles.** Spend a branch or a comparison to rule out a misread buffer, even on a hot path.
+- **A provably correct layout over the last few cycles.** Compute and validate the layout according to the documented kernel contract, even when doing so costs a branch or a comparison on a hot path.
 - **The kernel's representation over a friendlier one.** Expose the types and meanings the system calls use, and leave conversion to the caller.
 - **Compile-time rejection over runtime flexibility.** Prefer a narrower API that cannot express a mistake to a broader one that reports it.
 
@@ -213,8 +211,8 @@ Joining identifiers in a declarative macro needs an unstable language feature or
 
 ### Record fields are private to the library
 
-Callers reach record data through accessors, which check the present set.
-Code that a declarative macro generates belongs to the module that called it, so private fields on a generated type would still be readable there, including values the library has not marked present.
+Callers reach record data through accessors, which check the reported set.
+Code that a declarative macro generates belongs to the module that called it, so private fields on a generated type would still be readable there, including values the kernel did not report.
 The types holding kernel data are therefore defined in the library, and the macro supplies only the selection they are parameterized by.
 
 `Metadata` holds a reference to a private record type.
@@ -267,6 +265,10 @@ The library computes where each attribute is from what `getattrlist(2)` promises
 The library checks the kernel's report and the record length before exposing a view, and checks the bounds of each reference when decoding it.
 It does not compare the layout with where the kernel happened to put variable-length data, because the position of that data is not documented and could change.
 An unexpected layout of sufficient length would therefore go unnoticed at runtime, so tests compare the layout with the running kernel.
+
+The library preserves memory safety when the kernel packs attributes at unexpected positions within an initialized record.
+Such a record can nevertheless yield incorrect values.
+The library documents known kernel packing bugs that affect correctness and follows the documented layout when it cannot distinguish a malformed record from a correctly packed one.
 
 ### The buffer is uninitialized until the kernel fills it
 

@@ -148,8 +148,8 @@ fn listing_an_attribute_twice_makes_no_difference() {
         size_of::<MaxRecordStorage<Once>>()
     );
     let path = directory("repeated").join("file.txt");
-    let mut once = single::<Once>(&path);
-    let mut repeated = single::<Repeated>(&path);
+    let once = single::<Once>(&path);
+    let repeated = single::<Repeated>(&path);
     assert_eq!(repeated.bytes, once.bytes);
     assert_eq!(
         format!("{:?}", repeated.check::<Repeated>().unwrap()),

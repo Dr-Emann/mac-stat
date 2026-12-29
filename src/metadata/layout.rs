@@ -7,7 +7,7 @@ use super::slots::{FieldStorage, common, directory, extended, file, volume};
 use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS, ATTR_VOL_INFO};
 use crate::catalogue::rows::{InVolumes, rows};
 use crate::catalogue::types::AttributeSet;
-use crate::{Attribute, BulkReadable, Section};
+use crate::{BulkReadable, Section};
 
 /// The type of the field for a record's error code, which is empty for selections that describe
 /// volumes.
@@ -121,16 +121,4 @@ pub(super) const fn require_valid_selection<S: Selection>() {
             && extended & !allowed_bits(Section::Extended, kind) == 0,
         "the selection requests an attribute that this kind of selection cannot have",
     );
-}
-
-/// Returns the bits of the common attributes the kernel packs before `A`.
-pub(crate) const fn common_bits_before<A: Attribute>() -> u32 {
-    let rows = rows(Section::Common);
-    let mut bits = 0;
-    let mut index = 0;
-    while rows[index].bit != A::BIT {
-        bits |= rows[index].bit;
-        index += 1;
-    }
-    bits
 }

@@ -55,7 +55,7 @@ pub(super) fn checked_length(reported: u32, capacity: usize) -> io::Result<usize
 pub(super) fn read_one<'m, S: Selection>(
     target: Target<'_>,
     memory: &'m mut [MaybeUninit<u8>],
-) -> io::Result<&'m mut [u8]> {
+) -> io::Result<&'m [u8]> {
     let mut request = request(requested::<S>());
     let request = (&raw mut request).cast();
     let buffer = memory.as_mut_ptr();
@@ -104,7 +104,7 @@ pub(super) fn read_one<'m, S: Selection>(
     let length = u32::from_ne_bytes(length.map(|byte| unsafe { byte.assume_init() }));
     let length = checked_length(length, memory.len())?;
     // SAFETY: a successful call writes as many bytes as it reports, up to the size of the buffer.
-    Ok(unsafe { memory[..length].assume_init_mut() })
+    Ok(unsafe { memory[..length].assume_init_ref() })
 }
 
 /// Reads the next entries of a directory into `memory`, and returns how many there are.

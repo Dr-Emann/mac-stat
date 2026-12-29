@@ -45,9 +45,9 @@ fn record(name: &str, error: i32) -> Vec<u8> {
 type Item = Result<String, (ErrorKind, Option<String>)>;
 
 fn items(records: &[Vec<u8>]) -> Vec<Item> {
-    let mut bytes = records.concat();
+    let bytes = records.concat();
     let string = |name: &std::ffi::CStr| name.to_str().unwrap().to_owned();
-    batch::<Name>(&mut bytes, records.len() as u32)
+    batch::<Name>(&bytes, records.len() as u32)
         .map(|entry| match entry {
             Ok(entry) => Ok(string(entry.name().unwrap())),
             Err(error) => Err((error.error().kind(), error.name().map(string))),
@@ -87,8 +87,8 @@ fn a_malformed_record_ends_the_batch_only_if_its_length_is_impossible() {
 #[test]
 fn an_entry_error_outlives_its_batch_and_converts() {
     fn first() -> Result<(), Box<dyn Error>> {
-        let mut bytes = record("secret", libc::EACCES);
-        for entry in batch::<Name>(&mut bytes, 1) {
+        let bytes = record("secret", libc::EACCES);
+        for entry in batch::<Name>(&bytes, 1) {
             entry?;
         }
         Ok(())
@@ -109,8 +109,8 @@ fn a_single_result_that_does_not_fit_or_is_malformed_is_an_error() {
     );
 
     let mut bytes = record("a", 0);
-    assert!(check::<Name>(&mut bytes).is_ok());
+    assert!(check::<Name>(&bytes).is_ok());
     bytes.pop();
-    let error = io::Error::from(check::<Name>(&mut bytes).unwrap_err());
+    let error = io::Error::from(check::<Name>(&bytes).unwrap_err());
     assert_eq!(error.kind(), ErrorKind::InvalidData);
 }

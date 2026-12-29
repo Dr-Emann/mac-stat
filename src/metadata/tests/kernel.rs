@@ -22,8 +22,8 @@ pub(super) struct RecordBytes {
 }
 
 impl RecordBytes {
-    pub(super) fn check<S: Selection>(&mut self) -> Result<Metadata<'_, S>, LayoutMismatch> {
-        check(&mut self.bytes)
+    pub(super) fn check<S: Selection>(&self) -> Result<Metadata<'_, S>, LayoutMismatch> {
+        check(&self.bytes)
     }
 
     pub(super) fn word(&self, at: usize) -> u32 {

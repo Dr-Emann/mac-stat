@@ -42,7 +42,7 @@ fn statfs(path: &str) -> libc::statfs {
 fn values_match_statfs() {
     for path in ["/", "/dev", "/System/Volumes/Data"] {
         let stat = statfs(path);
-        let mut record = single::<Volume>(Path::new(path));
+        let record = single::<Volume>(Path::new(path));
         let entry = record.check::<Volume>().unwrap();
         let volume = entry.volume();
         let string = |chars: &[libc::c_char]| unsafe { CStr::from_ptr(chars.as_ptr()) }.to_owned();
@@ -90,7 +90,7 @@ fn values_match_statfs() {
 // @spec META-GET-001, META-GET-012
 #[test]
 fn a_volume_without_a_name_can_be_read() {
-    let mut record = single::<VolumeName>(Path::new("/dev"));
+    let record = single::<VolumeName>(Path::new("/dev"));
     let volume = record.check::<VolumeName>().unwrap().volume();
     assert_eq!((volume.name(), volume.name_bytes()), (None, None));
 }

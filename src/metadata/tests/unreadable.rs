@@ -24,6 +24,13 @@ selection! {
 }
 
 selection! {
+    struct WithoutFinder {
+        common { name, owner_id, group_id, file_id }
+        file { data_length }
+    }
+}
+
+selection! {
     /// The access control list keeps the kernel from using the filesystem's own bulk reads.
     struct ReadSingly {
         common { name, finder_info, owner_id, group_id, access_control_list, file_id }
@@ -92,8 +99,8 @@ struct Volume {
 }
 
 impl Volume {
-    fn mount() -> Self {
-        let directory = env::temp_dir().join("mac-stat-unreadable");
+    fn mount(name: &str) -> Self {
+        let directory = env::temp_dir().join("mac-stat-unreadable").join(name);
         let mount_point = directory.join("volume");
         fs::create_dir_all(&mount_point).unwrap();
         let mount_point = mount_point.canonicalize().unwrap();
@@ -147,13 +154,6 @@ struct Later {
     data_length: Option<i64>,
 }
 
-const MISSING: Later = Later {
-    owner_id: None,
-    group_id: None,
-    file_id: None,
-    data_length: None,
-};
-
 fn later<S>(entry: Metadata<'_, S>) -> Later
 where
     S: DescribesObjects
@@ -179,21 +179,23 @@ where
         + Selects<common::file_id>
         + Selects<file::data_length>,
 {
-    for mut record in bulk::<S>(&volume.mount_point) {
+    for record in bulk::<S>(&volume.mount_point) {
+        let bytes = record.bytes.clone();
         let entry = record.check::<S>().unwrap();
         if entry.name() == Some(name) {
-            return (entry.finder_info(), later(entry));
+            let result = (entry.finder_info(), later(entry));
+            assert_eq!(record.bytes, bytes);
+            return result;
         }
     }
     panic!("missing directory entry {name:?}")
 }
 
-// @spec META-CHECK-003, META-CHECK-004
+// @spec META-LAYOUT-003, META-LAYOUT-004
 #[test]
-fn unreadable_finder_information_never_gives_wrong_values() {
-    let volume = Volume::mount();
+fn kernel_skips_unreadable_finder_information() {
+    let volume = Volume::mount("kernel");
     let damaged = volume.mount_point.join("DAMAGED");
-    let intact = volume.mount_point.join("INTACT");
 
     // The kernel supplies zeros for these errors, so the rest of the test would prove nothing.
     let error = finder_info_error(&damaged).expect("the Finder information can be read");
@@ -202,6 +204,37 @@ fn unreadable_finder_information_never_gives_wrong_values() {
         "macOS no longer reports the damage as an unusual error: {error}",
     );
 
+    // Length, returned masks, error, name reference and object type precede Finder information.
+    const START: usize = 4 + 20 + 4 + 8 + 4;
+    let control = single::<WithoutFinder>(&damaged);
+    let expected = &control.bytes[START..START + 24];
+    let check = |kind: &str, bytes: &[u8], acl_size: usize| {
+        let matches = |at: usize| {
+            let id = at + 8 + acl_size;
+            bytes[at..at + 8] == expected[..8] && bytes[id..id + 16] == expected[8..]
+        };
+        assert!(
+            !matches(START + 32),
+            "{kind} now preserves the Finder information slot. Review the kernel bug warning on common::finder_info."
+        );
+        assert!(matches(START), "{kind} has an unexpected record layout");
+    };
+    check("single read", &single::<Plain>(&damaged).bytes, 0);
+    for record in bulk::<ReadSingly>(&volume.mount_point) {
+        if record.check::<ReadSingly>().unwrap().name() == Some(c"DAMAGED") {
+            check("fallback bulk read", &record.bytes, 8);
+            return;
+        }
+    }
+    panic!("missing directory entry DAMAGED");
+}
+
+// @spec META-CHECK-004, META-GET-001
+#[test]
+fn unreadable_finder_information_preserves_the_kernel_report() {
+    let volume = Volume::mount("library");
+    let damaged = volume.mount_point.join("DAMAGED");
+    let intact = volume.mount_point.join("INTACT");
     let correct = |path: &Path| {
         let metadata = fs::metadata(path).unwrap();
         Later {
@@ -212,21 +245,25 @@ fn unreadable_finder_information_never_gives_wrong_values() {
         }
     };
 
-    let mut record = single::<Plain>(&intact);
+    let record = single::<Plain>(&intact);
     let entry = record.check::<Plain>().unwrap();
     assert_eq!(entry.finder_info(), Some([0; 32]));
     assert_eq!(later(entry), correct(&intact));
     let read = read_in_bulk::<ReadSingly>(&volume, c"INTACT");
     assert_eq!(read, (Some([0; 32]), correct(&intact)));
 
-    let mut record = single::<Plain>(&damaged);
+    let control = single::<WithoutFinder>(&damaged);
+    let expected = correct(&damaged);
+    assert_eq!(later(control.check::<WithoutFinder>().unwrap()), expected);
+
+    let record = single::<Plain>(&damaged);
+    let bytes = record.bytes.clone();
     let entry = record.check::<Plain>().unwrap();
     assert_eq!(entry.name(), Some(c"DAMAGED"));
-    assert_eq!((entry.finder_info(), later(entry)), (None, MISSING));
-    let read = read_in_bulk::<ReadSingly>(&volume, c"DAMAGED");
-    assert_eq!(read, (None, MISSING));
-
-    // Whether the filesystem has its own bulk reads depends on the version of macOS.
-    let (_, later) = read_in_bulk::<Plain>(&volume, c"DAMAGED");
-    assert!([MISSING, correct(&damaged)].contains(&later), "{later:?}");
+    let single = (entry.finder_info(), later(entry));
+    assert_eq!(record.bytes, bytes);
+    let fallback = read_in_bulk::<ReadSingly>(&volume, c"DAMAGED");
+    let plain = read_in_bulk::<Plain>(&volume, c"DAMAGED");
+    eprintln!("Without Finder information: {expected:?}");
+    eprintln!("Single: {single:?}, fallback bulk: {fallback:?}, plain bulk: {plain:?}");
 }

@@ -95,7 +95,7 @@ fn an_unreadable_entry_has_only_its_name_and_error() {
     );
 }
 
-// @spec META-CHECK-002, META-CHECK-003
+// @spec META-CHECK-002
 #[test]
 fn missing_finder_information_cannot_hide_an_inconsistent_returned_set() {
     let mut record = file("inconsistent");
@@ -111,7 +111,7 @@ fn missing_finder_information_cannot_hide_an_inconsistent_returned_set() {
     assert!(record.check::<Listed>().is_err());
 }
 
-// @spec META-CHECK-003, META-CHECK-005, META-GET-002
+// @spec META-CHECK-005, META-GET-002
 #[test]
 fn missing_finder_information_does_not_shorten_the_requested_layout() {
     let mut record = file("finder_bounds");
@@ -126,17 +126,45 @@ fn missing_finder_information_does_not_shorten_the_requested_layout() {
     assert!(record.check::<Listed>().is_err());
 }
 
-// @spec META-CHECK-003
+// @spec META-CHECK-004, META-GET-001
 #[test]
-fn missing_finder_information_hides_later_values() {
+fn missing_finder_information_preserves_reported_values() {
     let mut record = file("finder");
+    let original = record.check::<Listed>().unwrap();
+    let owner = original.owner_id().unwrap();
+    let id = original.file_id().unwrap();
+    let clone_id = original.extended().clone_id();
     remove(&mut record, RETURNED_COMMON, common::finder_info::BIT);
+    let bytes = record.bytes.clone();
     let metadata = record.check::<Listed>().unwrap();
     assert_eq!(metadata.name(), Some(c"file.txt"));
     assert_eq!(metadata.finder_info(), None);
-    assert_eq!((metadata.owner_id(), metadata.file_id()), (None, None));
-    assert_eq!(metadata.file().unwrap().data_length(), None);
-    assert_eq!(metadata.extended().clone_id(), None);
+    assert_eq!(metadata.owner_id(), Some(owner));
+    assert_eq!(metadata.file_id(), Some(id));
+    assert_eq!(metadata.file().unwrap().data_length(), Some(5));
+    assert_eq!(metadata.extended().clone_id(), clone_id);
+    assert_eq!(record.bytes, bytes);
+}
+
+// @spec META-GET-001, META-GET-012
+#[test]
+fn missing_finder_information_preserves_a_later_path_reference() {
+    selection! {
+        struct WithPath {
+            common { finder_info, full_path }
+        }
+    }
+
+    let path = directory("finder_path").join("file.txt");
+    let mut record = single::<WithPath>(&path);
+    remove(&mut record, RETURNED_COMMON, common::finder_info::BIT);
+    let metadata = record.check::<WithPath>().unwrap();
+    let expected = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+    assert_eq!(
+        metadata.full_path_bytes(),
+        Some(expected.as_bytes_with_nul())
+    );
+    assert_eq!(metadata.full_path(), Some(expected.as_c_str()));
 }
 
 // @spec META-GET-002, META-GET-007, META-GET-012

@@ -4,7 +4,7 @@ use std::fmt::{self, Debug};
 use std::io;
 use std::iter::FusedIterator;
 use std::marker::PhantomData;
-use std::mem::{self, MaybeUninit};
+use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, BorrowedFd};
 
 use super::system::read_many;
@@ -183,7 +183,7 @@ impl<S: BulkReadable> Debug for Batches<'_, S> {
 /// The entries can be kept until the next batch is requested.
 // @spec READ-BULK-005
 pub struct Batch<'a, S: BulkReadable> {
-    memory: &'a mut [MaybeUninit<u8>],
+    memory: &'a [MaybeUninit<u8>],
     remaining: u32,
     selection: PhantomData<fn() -> S>,
 }
@@ -195,7 +195,7 @@ impl<'a, S: BulkReadable> Batch<'a, S> {
     /// 4 bytes and initialized for that length.
     /// A record whose length is less than 4 or extends past the end of `memory` must be initialized
     /// only for its first 4 bytes, and what follows it may be anything.
-    unsafe fn new(memory: &'a mut [MaybeUninit<u8>], remaining: u32) -> Self {
+    unsafe fn new(memory: &'a [MaybeUninit<u8>], remaining: u32) -> Self {
         Self {
             memory,
             remaining,
@@ -205,8 +205,8 @@ impl<'a, S: BulkReadable> Batch<'a, S> {
 
     /// Returns the bytes of the next record, or [`None`] if its length is impossible.
     // @spec READ-MEM-002
-    fn next_bytes(&mut self) -> Option<&'a mut [u8]> {
-        let memory = mem::take(&mut self.memory);
+    fn next_bytes(&mut self) -> Option<&'a [u8]> {
+        let memory = self.memory;
         // SAFETY: there is another record, so its length is initialized.
         let length = memory
             .first_chunk::<4>()?
@@ -215,10 +215,10 @@ impl<'a, S: BulkReadable> Batch<'a, S> {
         if length < 4 {
             return None;
         }
-        let (record, rest) = memory.split_at_mut_checked(length)?;
+        let (record, rest) = memory.split_at_checked(length)?;
         self.memory = rest;
         // SAFETY: a record is initialized for its length, which lies within the memory.
-        Some(unsafe { record.assume_init_mut() })
+        Some(unsafe { record.assume_init_ref() })
     }
 }
 
@@ -246,7 +246,7 @@ impl<'a, S: BulkReadable + 'a> Iterator for Batch<'a, S> {
 
 impl<'a, S: BulkReadable + 'a> FusedIterator for Batch<'a, S> {}
 
-fn decode_record<S: BulkReadable>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, EntryError> {
+fn decode_record<S: BulkReadable>(bytes: &[u8]) -> Result<Metadata<'_, S>, EntryError> {
     let metadata = check::<S>(bytes).map_err(|error| EntryError {
         name: None,
         error: error.into(),
@@ -270,11 +270,10 @@ impl<S: BulkReadable> Debug for Batch<'_, S> {
 
 /// Returns a batch from the records in `bytes`.
 #[cfg(test)]
-pub(super) fn batch<S: BulkReadable>(bytes: &mut [u8], count: u32) -> Batch<'_, S> {
-    // SAFETY: a `MaybeUninit<u8>` has the layout of a `u8`, and a batch writes only initialized
-    // bytes, so `bytes` stays initialized.
+pub(super) fn batch<S: BulkReadable>(bytes: &[u8], count: u32) -> Batch<'_, S> {
+    // SAFETY: MaybeUninit<u8> has the layout of u8 and accepts every byte value.
     let memory = unsafe {
-        std::slice::from_raw_parts_mut(bytes.as_mut_ptr().cast::<MaybeUninit<u8>>(), bytes.len())
+        std::slice::from_raw_parts(bytes.as_ptr().cast::<MaybeUninit<u8>>(), bytes.len())
     };
     // SAFETY: all of the memory is initialized.
     unsafe { Batch::new(memory, count) }

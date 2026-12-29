@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- preserve reported attributes when requested `finder_info` is missing. A rare macOS packing bug can cause later attributes to return incorrect values. See `common::finder_info` for details.
+
 ## [1.1.0](https://github.com/Dr-Emann/mac-stat/compare/v1.0.0...v1.1.0) - 2026-12-27
 
 ### Added

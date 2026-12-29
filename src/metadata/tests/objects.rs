@@ -39,7 +39,7 @@ fn values_match_stat() {
     for (path, object_type) in cases {
         let stat = fs::metadata(&path).unwrap();
         let c_path = CString::new(path.as_os_str().as_bytes()).unwrap();
-        let mut record = single::<Entry>(&path);
+        let record = single::<Entry>(&path);
         let entry = record.check::<Entry>().unwrap();
 
         let name = CString::new(path.file_name().unwrap().as_bytes()).unwrap();
@@ -73,7 +73,7 @@ fn values_match_stat() {
             assert_eq!(file.link_count(), Some(stat.nlink() as u32));
         }
     }
-    let mut inner = single::<Entry>(&root.join("inner"));
+    let inner = single::<Entry>(&root.join("inner"));
     let inner = inner.check::<Entry>().unwrap().directory().unwrap();
     assert_eq!(inner.entry_count(), Some(2));
 }
@@ -84,12 +84,12 @@ macro_rules! same_alone_and_together {
     ($($section:ident { $($name:ident)* })*) => {
         fn mismatches(path: &Path) -> Vec<&'static str> {
             selection! { struct Together { $($section { $($name),* })* } }
-            let mut together = single::<Together>(path);
+            let together = single::<Together>(path);
             let together = together.check::<Together>().unwrap();
             let mut mismatches = Vec::new();
             $($({
                 selection! { struct Alone { $section { $name } } }
-                let mut alone = single::<Alone>(path);
+                let alone = single::<Alone>(path);
                 let alone = alone.check::<Alone>().unwrap();
                 if value!(alone $section $name) != value!(together $section $name) {
                     mismatches.push(concat!(stringify!($section), "::", stringify!($name)));
@@ -158,12 +158,12 @@ selection! {
 #[test]
 fn bulk_and_single_reads_agree() {
     let root = directory("bulk");
-    let mut records = bulk::<Listed>(&root);
+    let records = bulk::<Listed>(&root);
     assert_eq!(records.len(), 2);
-    for record in &mut records {
+    for record in &records {
         let entry = record.check::<Listed>().unwrap();
         let name = entry.name().unwrap().to_str().unwrap();
-        let mut alone = single::<Listed>(&root.join(name));
+        let alone = single::<Listed>(&root.join(name));
         let alone = alone.check::<Listed>().unwrap();
         assert_eq!(format!("{entry:?}"), format!("{alone:?}"));
     }
@@ -181,7 +181,7 @@ selection! {
 #[test]
 fn debug_shows_what_is_selected() {
     let root = directory("debug");
-    let mut record = single::<Shown>(&root.join("file.txt"));
+    let record = single::<Shown>(&root.join("file.txt"));
     let entry = record.check::<Shown>().unwrap();
     let id = entry.file_system_id();
     assert_eq!(
@@ -204,7 +204,7 @@ fn length<S: DescribesObjects + Selects<file::data_length>>(entry: Metadata<'_, 
 #[test]
 fn metadata_and_views_are_copies_that_borrow_the_buffer() {
     let path = directory("borrow").join("file.txt");
-    let mut record = single::<NameOnly>(&path);
+    let record = single::<NameOnly>(&path);
     let name: &CStr = {
         let entry = record.check::<NameOnly>().unwrap();
         assert!(entry.file().is_some() && entry.directory().is_none());
