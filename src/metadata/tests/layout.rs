@@ -92,7 +92,7 @@ fn an_empty_volume_section_selects_volumes_in_either_order() {
 
 // @spec META-LAYOUT-005
 #[test]
-fn entry_size_uses_the_selected_attributes_variable_length_data_bounds() {
+fn record_size_uses_the_selected_attributes_variable_length_data_bounds() {
     selection! {
         struct ObjectData {
             common { name, access_control_list }

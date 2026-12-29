@@ -23,15 +23,15 @@ The selection of a buffer or a read is the type parameter of the buffer.
 - [x] **READ-BULK-002**: A bulk read of a directory opened for the purpose shall yield exactly one item for each directory entry present throughout the read, counting hard links separately, excluding `.` and `..`, and leaving the inclusion of entries added or removed during the read to the filesystem.
 - [x] **READ-BULK-003**: `Batches::next_batch` shall return `None` when the directory has no more entries, and a batch otherwise.
 - [x] **READ-BULK-004**: When a bulk read ends or is abandoned, the same `BulkBuffer` shall be usable to read the same or another directory.
-- [x] **READ-BULK-005**: The entries of a batch shall remain usable until the next batch is requested, including while other entries of the batch are in use.
+- [x] **READ-BULK-005**: The items yielded by a batch shall remain usable until the next batch is requested, including while other items of the batch are in use.
 - [x] **READ-BULK-006**: `BulkBuffer::new` shall make the buffer that `BulkBuffer::with_capacity` makes for 32 KB (READ-BULK-007).
-- [x] **READ-BULK-007**: `BulkBuffer::with_capacity` shall make a buffer of the requested size, or of the size of the largest entry its selection can have (META-LAYOUT-005) with the kernel's padding if that is larger.
-- [x] **READ-BULK-008**: When the kernel reports an error for one entry of a batch, the batch shall yield for it an `EntryError` with the entry's name and the kernel's error, and shall yield the entries after it.
-- [x] **READ-BULK-009**: If an entry of a batch fails the layout check (META-CHECK-001, META-CHECK-002, META-CHECK-005) but its length is at least 4 bytes and lies within the buffer, then the batch shall yield for it an `EntryError` without a name and of kind `InvalidData`, and shall yield the entries after it.
-- [x] **READ-BULK-010**: If the length of an entry of a batch is less than 4 bytes or extends beyond the buffer, then the batch shall yield an `EntryError` without a name and of kind `InvalidData`, and then end.
+- [x] **READ-BULK-007**: `BulkBuffer::with_capacity` shall make a buffer of the requested size, or of the size of the largest record its selection can have (META-LAYOUT-005) with the kernel's padding if that is larger.
+- [x] **READ-BULK-008**: When the kernel reports an error in a record of a batch, the batch shall yield for it an `EntryError` with the directory entry's name and the kernel's error, and shall yield the items after it.
+- [x] **READ-BULK-009**: If a record of a batch fails the layout check (META-CHECK-001, META-CHECK-002, META-CHECK-005) but its length is at least 4 bytes and lies within the buffer, then the batch shall yield for it an `EntryError` without a name and of kind `InvalidData`, and shall yield the items after it.
+- [x] **READ-BULK-010**: If the length of a record of a batch is less than 4 bytes or extends beyond the buffer, then the batch shall yield an `EntryError` without a name and of kind `InvalidData`, and then end.
 - [x] **READ-BULK-011**: `EntryError` shall implement `std::error::Error` and convert to a `std::io::Error` that has the same kind and, for an error from the kernel, the same system error code.
-- [x] **READ-BULK-012**: `EntryError` shall own the entry's name, so that it can outlive the batch it came from.
-- [x] **READ-BULK-013**: When a batch is dropped before its last entry, the next batch shall start after that last entry.
+- [x] **READ-BULK-012**: `EntryError` shall own the directory entry's name, so that it can outlive the batch it came from.
+- [x] **READ-BULK-013**: When a batch is dropped with items remaining, the next batch shall start after the dropped batch's last record.
 - [x] **READ-BULK-014**: When an object in a directory is a symbolic link, a bulk read shall yield the attributes of the link itself.
 - [x] **READ-BULK-015**: When `Batches::next_batch` is called after a call that returned an error, it shall read from the open directory's current position, which the failed call shall not have moved.
 
@@ -45,7 +45,7 @@ The selection of a buffer or a read is the type parameter of the buffer.
 ## Memory
 
 - [x] **READ-MEM-001**: `MetadataBuffer` and `BulkBuffer` shall hold their memory as `MaybeUninit`, and shall not clear it when they are created or reused.
-- [x] **READ-MEM-002**: The library shall treat memory in a `MetadataBuffer` or `BulkBuffer` as initialized only where it lies within the length the kernel reported for the result or entry it holds.
+- [x] **READ-MEM-002**: The library shall treat memory in a `MetadataBuffer` or `BulkBuffer` as initialized only where it lies within the length the kernel reported for a record held in the buffer.
 - [x] **READ-MEM-003**: Single reads and bulk reads shall not allocate memory, except to report an error.
 
 ## Requests

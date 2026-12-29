@@ -9,8 +9,8 @@ Shared terms follow the HLD's [Concepts](../../high-level-design.md#concepts).
 
 - [x] **CAT-TABLE-001**: The catalogue shall define exactly the attributes listed in the design's § The table, each in the section, under the name, and with the value type given there.
 - [x] **CAT-TABLE-002**: The catalogue shall give each attribute the bit that `<sys/attr.h>` defines for the constant listed beside it in the design's § The table.
-- [x] **CAT-TABLE-003**: The catalogue shall order the attributes of each section as the kernel orders their slots in an entry returned for a request that includes `ATTR_CMN_RETURNED_ATTRS` and `FSOPT_PACK_INVAL_ATTRS`.
-- [x] **CAT-TABLE-004**: The stored type of each attribute shall have the size of the slot the kernel gives that attribute in an entry returned for a request that includes `ATTR_CMN_RETURNED_ATTRS` and `FSOPT_PACK_INVAL_ATTRS`.
+- [x] **CAT-TABLE-003**: The catalogue shall order the attributes of each section as the kernel orders their slots in a record returned for a request that includes `ATTR_CMN_RETURNED_ATTRS` and `FSOPT_PACK_INVAL_ATTRS`.
+- [x] **CAT-TABLE-004**: The stored type of each attribute shall have the size of the slot the kernel gives that attribute in a record returned for a request that includes `ATTR_CMN_RETURNED_ATTRS` and `FSOPT_PACK_INVAL_ATTRS`.
 - [x] **CAT-TABLE-005**: The catalogue shall define a constant for `ATTR_VOL_INFO`, the bit macOS requires in every volume request, and shall not include it in the table, because it has no value to read.
 - [x] **CAT-TABLE-006**: When invoked with a single macro identifier, `catalogue!` shall invoke that macro once with the table's section and row tokens unchanged, in order, with no extra arguments.
 - [x] **CAT-TABLE-009**: Each row of the table shall carry documentation that states what the attribute's value means, its unit where it has one, the system constant it corresponds to, and every restriction the design's § The table notes for it.
@@ -49,9 +49,9 @@ Shared terms follow the HLD's [Concepts](../../high-level-design.md#concepts).
 - [x] **CAT-VALUE-002**: When a slot that holds a reference is decoded as a `CStr`, decoding shall yield a `&CStr` that borrows the bytes the slot's reference describes.
 - [x] **CAT-VALUE-003**: When a slot that holds a reference is decoded as a `[u8]`, whether the attribute's value type is `[u8]` or `CStr`, decoding shall yield a `&[u8]` that borrows exactly the bytes the slot's reference describes, whatever they contain and even if there are none.
 - [x] **CAT-VALUE-004**: The catalogue shall interpret the offset in a slot's reference as relative to the start of that reference.
-- [x] **CAT-VALUE-005**: If the start or end of the bytes a slot's reference describes lies outside the bytes supplied as the entry's variable-length data, even when the reference has no length, or computing either position overflows, then decoding the slot as a `CStr` or a `[u8]` shall yield `None`.
+- [x] **CAT-VALUE-005**: If the start or end of the bytes a slot's reference describes lies outside the bytes supplied as the record's variable-length data, even when the reference has no length, or computing either position overflows, then decoding the slot as a `CStr` or a `[u8]` shall yield `None`.
 - [x] **CAT-VALUE-006**: If the bytes a slot's reference describes do not end with a NUL, or contain an earlier NUL, then decoding the slot as a `CStr` shall yield `None`.
-- [x] **CAT-VALUE-007**: The public documentation of `common::finder_info` shall state that, when the system returns an entry without it, the attributes that META-CHECK-003 excludes are also `None`, and shall say which attributes those are.
+- [x] **CAT-VALUE-007**: The public documentation of `common::finder_info` shall state that, when the system returns a record without it, the attributes that META-CHECK-003 excludes are also `None`, and shall say which attributes those are.
 
 ## Value types
 

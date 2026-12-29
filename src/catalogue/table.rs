@@ -90,7 +90,7 @@ macro_rules! catalogue {
             /// Numbers within it are always big-endian.
             ///
             /// If the system does not return it, for example because the disk is damaged, it is [`None`],
-            /// and so is every other attribute of the entry except `name`, `device_id`,
+            /// and so is every other attribute in the record except `name`, `device_id`,
             /// `file_system_id`, `object_type`, `object_tag`, `created_time`, `modified_time`,
             /// `changed_time`, `accessed_time`, and `backed_up_time`.
             /// For an object that has none, the system normally returns zeros.

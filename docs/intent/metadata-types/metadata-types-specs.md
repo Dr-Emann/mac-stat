@@ -6,7 +6,7 @@ Shared terms follow the HLD's [Concepts](../../high-level-design.md#concepts).
 A selection's attribute list and kind are those given by its `Selection` implementation, whether written by the caller or by `selection!`.
 A "string attribute" is one whose value type in the catalogue is `CStr`.
 Its "bytes accessor" is the additional accessor that META-GET-011 requires, and "each accessor" includes bytes accessors unless a spec says otherwise.
-"The mismatch error" is the error that building a `Metadata` from an entry's bytes yields when the bytes do not have the expected layout.
+"The mismatch error" is the error that building a `Metadata` from a record's bytes yields when the bytes do not have the expected layout.
 
 ## Declaring a selection
 
@@ -26,26 +26,26 @@ Its "bytes accessor" is the additional accessor that META-GET-011 requires, and 
 
 - [x] **META-LAYOUT-001**: The request for an object selection shall contain exactly the selected bits, `ATTR_CMN_OBJTYPE`, `ATTR_CMN_RETURNED_ATTRS`, and `ATTR_CMN_ERROR`.
 - [x] **META-LAYOUT-002**: The request for a volume selection shall contain exactly the selected bits, `ATTR_CMN_RETURNED_ATTRS`, and `ATTR_VOL_INFO`.
-- [x] **META-LAYOUT-003**: Each accessor shall read its attribute from the position at which the kernel places it in an entry returned for its selection's requested attributes with `FSOPT_PACK_INVAL_ATTRS`.
-- [x] **META-LAYOUT-004**: The accessors of a selection shall read from the same positions whether the entry came from a single read or a bulk read.
-- [x] **META-LAYOUT-005**: The library shall give the largest size an entry of a selection can have, as a constant: its length field, reported set, error code if the selection describes objects, and common slots; the larger of its directory and file slots, or its volume slots; its extended slots; and the largest variable-length data of each selected attribute (CAT-TABLE-012), rounded up to a multiple of 4.
+- [x] **META-LAYOUT-003**: Each accessor shall read its attribute from the position at which the kernel places it in a record returned for its selection's requested attributes with `FSOPT_PACK_INVAL_ATTRS`.
+- [x] **META-LAYOUT-004**: The accessors of a selection shall read from the same positions whether the record came from a single read or a bulk read.
+- [x] **META-LAYOUT-005**: The library shall give the largest size a record of a selection can have, as a constant: its length field, reported set, error code if the selection describes objects, and common slots; the larger of its directory and file slots, or its volume slots; its extended slots; and the largest variable-length data of each selected attribute (CAT-TABLE-012), rounded up to a multiple of 4.
 - [x] **META-LAYOUT-007**: For each section of a selection, the attributes with slots shall be exactly the selected attributes in that section plus `common::object_type` in the common section of an object selection.
 - [x] **META-LAYOUT-008**: When an attribute occurs more than once in the list of attributes with slots, including an object selection's implicit `common::object_type`, its section shall contain exactly one slot for that attribute.
 
 ## Checking a buffer
 
-- [x] **META-CHECK-001**: If an entry's bytes differ in number from the entry's length field, or end before the last common slot, then building a `Metadata` from them shall yield the mismatch error.
+- [x] **META-CHECK-001**: If a record's bytes differ in number from the record's length field, or end before the last common slot, then building a `Metadata` from them shall yield the mismatch error.
 - [x] **META-CHECK-002**: If the kernel's reported set for an object selection lacks the object type but includes any directory, file, or extended bit, then building a `Metadata` shall yield the mismatch error even when `finder_info` is missing.
-- [x] **META-CHECK-003**: When a selection includes `finder_info` and an entry's reported set omits it, the present set shall contain exactly the reported bits preceding `finder_info` in kernel packing order, including any reported header bits, whether the entry came from a single read or a bulk read.
-- [x] **META-CHECK-004**: For every entry outside META-CHECK-003, the present set shall equal the reported set.
-- [x] **META-CHECK-005**: If an entry whose object type was returned, or an entry of a volume selection, ends before the last slot of the requested layout even after the exclusions in META-CHECK-003, then building a `Metadata` from it shall yield the mismatch error.
-- [x] **META-CHECK-006**: The library shall not reject an entry because of where its variable-length data lies.
+- [x] **META-CHECK-003**: When a selection includes `finder_info` and a record's reported set omits it, the present set shall contain exactly the reported bits preceding `finder_info` in kernel packing order, including any reported header bits, whether the record came from a single read or a bulk read.
+- [x] **META-CHECK-004**: For every record outside META-CHECK-003, the present set shall equal the reported set.
+- [x] **META-CHECK-005**: If a record whose object type was returned, or a record of a volume selection, ends before the last slot of the requested layout even after the exclusions in META-CHECK-003, then building a `Metadata` from it shall yield the mismatch error.
+- [x] **META-CHECK-006**: The library shall not reject a record because of where its variable-length data lies.
 - [x] **META-CHECK-009**: The metadata types component shall contain no `unsafe` code except in its tests.
 - [x] **META-CHECK-010**: No public item of the library, including one hidden from the documentation, shall build a `Metadata` or a section view from bytes that the caller supplies.
 
 ## Soundness
 
-- [x] **META-SOUND-002**: Computing a request (META-LAYOUT-001, META-LAYOUT-002) and building a `Metadata` from an entry's bytes shall each enforce META-SOUND-004 at compile time, including for hand-written selections.
+- [x] **META-SOUND-002**: Computing a request (META-LAYOUT-001, META-LAYOUT-002) and building a `Metadata` from a record's bytes shall each enforce META-SOUND-004 at compile time, including for hand-written selections.
 - [x] **META-SOUND-003**: No code that `selection!` generates in the caller's crate shall be `unsafe`, so that the macro can be used in a crate that denies or forbids unsafe code.
 - [x] **META-SOUND-004**: When validating a selection, the library shall reject it at compile time if its sealed attribute list (META-SOUND-007) contains a volume attribute for an object selection or an attribute forbidden by CAT-TABLE-013 for a volume selection.
 - [x] **META-SOUND-006**: The library shall take from a `Selection` implementation only its name, its kind, and its list of attribute types, so that the attributes requested, the layout, the size of a `MetadataBuffer`, the `Debug` output, and whether the selection can be used for bulk reads all follow from the same list and kind.
@@ -56,9 +56,9 @@ Its "bytes accessor" is the additional accessor that META-GET-011 requires, and 
 ## Reading values
 
 - [x] **META-GET-001**: Each accessor except a bytes accessor shall return `None` when its attribute is absent from the present set (META-CHECK-003, META-CHECK-004), and otherwise the value in the attribute's slot, decoded as the catalogue defines (CAT-VALUE-001 to CAT-VALUE-006).
-- [x] **META-GET-002**: If a reference describes bytes that are not wholly after the last slot of the entry's requested layout (subject to META-GET-007) and within the entry, then every accessor for its attribute shall return `None`.
-- [x] **META-GET-007**: Where META-GET-002 applies to an object selection's entry returned without its object type, the entry's last slot shall be its last common slot.
-- [x] **META-GET-008**: The library shall make available to its reading component the error code the kernel returned for an entry of an object selection.
+- [x] **META-GET-002**: If a reference describes bytes that are not wholly after the last slot of the record's requested layout (subject to META-GET-007) and within the record, then every accessor for its attribute shall return `None`.
+- [x] **META-GET-007**: Where META-GET-002 applies to an object selection's record returned without its object type, the record's last slot shall be its last common slot.
+- [x] **META-GET-008**: The library shall make available to its reading component the error code the kernel returned for a record of an object selection.
 - [x] **META-GET-009**: The public signature of each accessor shall name the type it returns without referring to a trait's associated type.
 - [x] **META-GET-003**: If code calls an accessor for an attribute absent from the selection's attribute list, then building that code shall fail with a diagnostic naming the selection and attribute even if the caller implemented `Selects` for it.
 - [x] **META-GET-004**: A string or byte slice returned by an accessor shall remain usable after the `Metadata` or view it was read through is dropped, for as long as the buffer is borrowed.
@@ -73,8 +73,8 @@ Its "bytes accessor" is the additional accessor that META-GET-011 requires, and 
 
 ## Section views
 
-- [x] **META-VIEW-001**: `directory()` shall return a view when the entry's object type was returned and is `VDIR`, and otherwise `None`.
-- [x] **META-VIEW-002**: `file()` shall return a view when the entry's object type was returned and is not `VDIR`, and otherwise `None`.
+- [x] **META-VIEW-001**: `directory()` shall return a view when the record's object type was returned and is `VDIR`, and otherwise `None`.
+- [x] **META-VIEW-002**: `file()` shall return a view when the record's object type was returned and is not `VDIR`, and otherwise `None`.
 - [x] **META-VIEW-003**: `extended()` on an object selection, and `volume()` on a volume selection, shall always return a view.
 - [x] **META-VIEW-004**: `directory()`, `file()`, and `extended()` shall be callable on every object selection, including one that has no attribute in that section.
 - [x] **META-VIEW-005**: If code calls `directory()`, `file()`, or `extended()` on a volume selection, or `volume()` on an object selection, then compilation shall fail with a message that names the selection and says what it does not describe.

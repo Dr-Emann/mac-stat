@@ -6,13 +6,13 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unalign};
 use super::layout::{common_bits_before, require_valid_selection, selected};
 use super::selection::{Kind, Selection, SelectionKind};
 use super::slots::{directory, extended, file, volume};
-use super::{Entry, Metadata};
+use super::{Metadata, Record};
 use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS};
 use crate::catalogue::types::AttributeSet;
 use crate::common;
 use crate::types::ObjectType;
 
-/// The error for an entry that does not have the layout its type expects.
+/// The error for a record that does not have the layout its type expects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Mismatch;
 
@@ -37,7 +37,7 @@ struct Header {
     returned: Unalign<AttributeSet>,
 }
 
-/// Checks the bytes of an entry returned for a request for `S`'s attributes.
+/// Checks the bytes of a record returned for a request for `S`'s attributes.
 ///
 /// Replaces the kernel's report in the header with the present set after validating it.
 // @spec META-CHECK-001, META-CHECK-002, META-CHECK-005, META-CHECK-006, META-CHECK-010, META-SOUND-002
@@ -59,19 +59,19 @@ pub(crate) fn check<S: Selection>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, M
     }
     header.returned.set(present::<S>(returned));
 
-    let Ok(entry) = Entry::<S>::ref_from_bytes(bytes) else {
+    let Ok(record) = Record::<S>::ref_from_bytes(bytes) else {
         return Err(Mismatch);
     };
-    let slots_end = entry.slots_end();
-    if entry.variable.len() < slots_end {
+    let slots_end = record.slots_end();
+    if record.variable.len() < slots_end {
         return Err(Mismatch);
     }
-    Ok(Metadata { entry, slots_end })
+    Ok(Metadata { record, slots_end })
 }
 
 /// Derives the present set from the kernel's report.
 ///
-/// An entry missing Finder information may also be missing its slot, so later attributes may not
+/// A record missing Finder information may also be missing its slot, so later attributes may not
 /// be at the positions the request specifies.
 // @spec META-CHECK-003, META-CHECK-004
 fn present<S: Selection>(returned: AttributeSet) -> AttributeSet {
@@ -89,7 +89,7 @@ fn present<S: Selection>(returned: AttributeSet) -> AttributeSet {
     }
 }
 
-impl<S: Selection> Entry<S> {
+impl<S: Selection> Record<S> {
     /// Returns the position of the end of the last slot, relative to the end of the common section.
     fn slots_end(&self) -> usize {
         match S::Kind::KIND {

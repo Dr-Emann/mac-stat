@@ -109,7 +109,7 @@ pub(super) fn read_one<'m, S: Selection>(
 
 /// Reads the next entries of a directory into `memory`, and returns how many there are.
 ///
-/// On success, `memory` starts with that many consecutive entries, each beginning with its length
+/// On success, `memory` starts with that many consecutive records, each beginning with its length
 /// and initialized for that length.
 // @spec READ-ERR-001
 pub(super) fn read_many<S: BulkReadable>(

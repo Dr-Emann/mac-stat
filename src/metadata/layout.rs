@@ -9,12 +9,12 @@ use crate::catalogue::rows::{InVolumes, rows};
 use crate::catalogue::types::AttributeSet;
 use crate::{Attribute, BulkReadable, Section};
 
-/// The type of the field for an entry's error code, which is empty for selections that describe
+/// The type of the field for a record's error code, which is empty for selections that describe
 /// volumes.
 pub(super) type ErrorField<S> =
     <<<S as Selection>::Kind as SelectionKind>::Error as Presence>::Field<u32>;
 
-/// The largest entry of a selection.
+/// The largest possible record for a selection.
 // @spec META-LAYOUT-005
 #[repr(C)]
 pub(crate) struct Largest<S: Selection> {

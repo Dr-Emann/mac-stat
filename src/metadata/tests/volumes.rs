@@ -21,13 +21,13 @@ selection! { struct VolumeName { volume { name } } }
 
 // @spec META-CHECK-005
 #[test]
-fn a_volume_entry_must_include_its_last_slot() {
+fn a_volume_record_must_include_its_last_slot() {
     selection! { struct Size { volume { size } } }
-    let mut entry = single::<Size>(Path::new("/"));
+    let mut record = single::<Size>(Path::new("/"));
     let length = size_of::<crate::metadata::layout::Largest<Size>>() - 1;
-    entry.bytes.truncate(length);
-    entry.set_word(0, length as u32);
-    assert!(entry.check::<Size>().is_err());
+    record.bytes.truncate(length);
+    record.set_word(0, length as u32);
+    assert!(record.check::<Size>().is_err());
 }
 
 fn statfs(path: &str) -> libc::statfs {
@@ -42,8 +42,8 @@ fn statfs(path: &str) -> libc::statfs {
 fn values_match_statfs() {
     for path in ["/", "/dev", "/System/Volumes/Data"] {
         let stat = statfs(path);
-        let mut entry = single::<Volume>(Path::new(path));
-        let entry = entry.check::<Volume>().unwrap();
+        let mut record = single::<Volume>(Path::new(path));
+        let entry = record.check::<Volume>().unwrap();
         let volume = entry.volume();
         let string = |chars: &[libc::c_char]| unsafe { CStr::from_ptr(chars.as_ptr()) }.to_owned();
         assert_eq!(volume.file_system_type(), Some(stat.f_type));
@@ -90,7 +90,7 @@ fn values_match_statfs() {
 // @spec META-GET-001, META-GET-012
 #[test]
 fn a_volume_without_a_name_can_be_read() {
-    let mut entry = single::<VolumeName>(Path::new("/dev"));
-    let volume = entry.check::<VolumeName>().unwrap().volume();
+    let mut record = single::<VolumeName>(Path::new("/dev"));
+    let volume = record.check::<VolumeName>().unwrap().volume();
     assert_eq!((volume.name(), volume.name_bytes()), (None, None));
 }

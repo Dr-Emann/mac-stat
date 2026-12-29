@@ -6,7 +6,7 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 use super::rows::SlotContents;
 
-/// What an attribute holds, which decides both its slot in the entry and what its
+/// What an attribute holds, which decides both its slot in the record and what its
 /// accessor returns.
 // @spec CAT-TYPE-001, CAT-TYPE-002
 pub trait Value {
@@ -20,7 +20,7 @@ pub trait Value {
     /// Converts the contents of a slot to the value it describes.
     ///
     /// `slot` is the position of the slot relative to the start of `variable`, which is the part
-    /// of the entry that holds variable-length data.
+    /// of the record that holds variable-length data.
     ///
     /// Returns [`None`] if the slot refers to bytes outside `variable`, or to a malformed string.
     fn decode<'a>(
