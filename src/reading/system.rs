@@ -84,9 +84,9 @@ pub(super) fn read_one<'m, S: Selection>(
             }
         }
         // SAFETY: as above.
-        Target::File(file) => unsafe {
+        Target::Fd(fd) => unsafe {
             fgetattrlist(
-                file.as_raw_fd(),
+                fd.as_raw_fd(),
                 request,
                 buffer.cast(),
                 memory.len(),

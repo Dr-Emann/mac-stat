@@ -12,7 +12,7 @@ use mac_stat::types::InterfaceCapabilities;
 use mac_stat::{MetadataBuffer, extended, selection};
 
 selection! {
-    struct Disk {
+    struct VolumeAttrs {
         volume {
             name, mount_point, file_system_type_name, size, space_available, capabilities,
             attributes,
@@ -22,7 +22,7 @@ selection! {
 
 fn main() -> io::Result<()> {
     let path = env::args_os().nth(1).unwrap_or_else(|| ".".into());
-    let mut buffer = MetadataBuffer::<Disk>::new();
+    let mut buffer = MetadataBuffer::<VolumeAttrs>::new();
     let disk = mac_stat::metadata(path, &mut buffer)?.volume();
 
     // Not every volume has every attribute: `/dev` has no name, for example.

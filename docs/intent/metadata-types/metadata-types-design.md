@@ -24,7 +24,7 @@ Nothing it generates in a caller's crate is `unsafe` either, so a crate that for
 ```rust
 mac_stat::selection! {
     /// What the indexer needs to know about each file.
-    pub struct Entry {
+    pub struct IndexAttrs {
         common { name, modified_time, file_id }
         file { data_length }
         extended { clone_id }
@@ -32,7 +32,7 @@ mac_stat::selection! {
 }
 
 mac_stat::selection! {
-    struct Disk {
+    struct VolumeAttrs {
         common { device_id, created_time }
         volume { name, space_available }
     }
@@ -47,7 +47,7 @@ Sections, and attributes within them, may be listed in any order.
 Attributes and documentation written on the declaration are kept on the generated type.
 
 The generated type, which the rest of this document also calls the selection, is an empty enum that is never constructed.
-It exists to be a type parameter, as in `Metadata<'_, Entry>`.
+It exists to be a type parameter, as in `Metadata<'_, IndexAttrs>`.
 
 ### Rejected selections
 
@@ -81,11 +81,11 @@ The library works out the layout from the list and the kind of selection.
 `Selects` is public, so a function can accept the metadata of any selection that has the attributes it needs:
 
 ```rust
-fn is_large<S>(entry: Metadata<'_, S>) -> bool
+fn is_large<S>(metadata: Metadata<'_, S>) -> bool
 where
     S: DescribesObjects + Selects<file::data_length>,
 {
-    entry.file().and_then(|file| file.data_length()).is_some_and(|length| length > 1 << 30)
+    metadata.file().and_then(|file| file.data_length()).is_some_and(|length| length > 1 << 30)
 }
 ```
 
@@ -138,6 +138,8 @@ Only `Attribute` adds a requirement on its contents, and the catalogue seals it 
 Each section has one generic struct, private to the library and generated from the catalogue.
 It has a field for every attribute the section can have, in the catalogue's order.
 Each field is an array of the attribute's stored type, with length 1 if requested and length 0 otherwise.
+The internal `FieldStorage` trait gives the field type through `WithStorage` for a one-element array and `NoStorage` for a zero-length array.
+The same distinction applies to the header's error field and to storage reserved for variable-length data.
 Values are wrapped to have an alignment of 1, so the struct has no padding.
 An attribute's offset in the section is the offset of its field, and the section's size is the size of the struct.
 For example, a selection of `file { data_length, link_count }` puts `link_count` first and `data_length` immediately after it, because the intervening fields take no space.
@@ -155,10 +157,10 @@ The private type `Record<S>` describes the bytes of one record for selection `S`
 | Field | Size | Content |
 |-------|------|---------|
 | length | 4 | The record's total length |
-| reported set | 20 | One mask each for common, volume, directory, file, and extended attributes |
+| `present_attributes` | 20 | The present set, with one mask each for common, volume, directory, file, and extended attributes |
 | error | 4, or 0 for volumes | The error code, for selections that describe objects |
 | common | Known at compile time | The slots of the common section |
-| tail | The rest | The remaining sections, then variable-length data |
+| `tail_after_common` | The rest | The remaining section slots, then variable-length data |
 
 Every field can be read at any address, so a record can start at any byte in the buffer.
 
@@ -167,11 +169,11 @@ Selections that describe objects always request the object type and error code, 
 The request sent to the kernel is built from the same structs: it has the bit of every field with length 1, so it always matches the layout.
 The library then adds the bits that have no field in a section: `ATTR_CMN_RETURNED_ATTRS`, the error code for selections that describe objects, and `ATTR_VOL_INFO` for selections that describe volumes.
 
-The first section in the tail is the volume section, or the directory or file section according to the object type.
+The first section in `tail_after_common` is the volume section, or the directory or file section according to the object type.
 For objects the extended section follows the directory or file section, so its position is one of two constants.
 
-A buffer for a single read is sized for the largest possible record.
-Its type has the header and the slots of every section, with the directory and file sections sharing the same space.
+`MaxRecordStorage<S>` provides enough space for the largest possible record for selection `S`.
+It includes the header and the slots of every section, with the directory and file sections sharing the same space.
 The common, extended, and volume sections each have a struct reserving room for variable-length data.
 Each struct rounds the bound on each selected attribute's marker up to a multiple of 4.
 Directory and file slots hold only fixed-size values (§ Section views).
@@ -186,7 +188,7 @@ Building it establishes everything the accessors rely on:
 1. The number of bytes equals the record's own length field, and the bytes reach at least the end of the common section.
 2. For an object selection, the kernel's report must include the object type if it reports any directory, file, or extended attribute.
    The library checks the unmodified report before deriving the present set.
-3. The library keeps the kernel's report in a local `returned` value, derives the present set from it, and stores the present set in place of the report in the record header.
+3. The library reads the reported set from `Header::returned` and writes the present set back to that field, treating the kernel as having returned that set.
    The present set equals the report unless the selection includes Finder information and the report omits it.
    In that case the kernel may have skipped the Finder information slot, so later attributes may not be at their positions in the requested layout.
    The present set therefore retains only reported bits before that slot, including reported header bits; later attributes are absent from it.
@@ -198,7 +200,7 @@ Building it establishes everything the accessors rely on:
 The requested layout also determines the earliest byte a reference may point to, even when Finder information is missing.
 For an object selection with no object type in the report, the slots end at the end of the common section.
 
-A record that fails a check is reported to the reading component as a mismatch.
+A record that fails a check is reported to the reading component as `LayoutMismatch`.
 
 The checks cannot tell that the kernel arranged the slots differently within a record of sufficient length.
 Tests compare the layout with the running kernel instead.
@@ -254,8 +256,8 @@ A reference that fails the check gives `None`, so a corrupt one can never return
 A string has two accessors, named in the catalogue:
 
 ```rust
-let name: Option<&CStr> = entry.name();
-let bytes: Option<&[u8]> = entry.name_bytes();   // b"notes.txt\0"
+let name: Option<&CStr> = metadata.name();
+let bytes: Option<&[u8]> = metadata.name_bytes();   // b"notes.txt\0"
 ```
 
 `name` searches the string for NULs, because a `CStr` promises that its only NUL is the last byte.
@@ -302,14 +304,14 @@ The four views are in a `views` module.
 
 `Metadata` and the views are `Copy`, whatever the type parameter implements.
 They are also `Send`, `Sync`, `UnwindSafe`, and `RefUnwindSafe` for every selection, so code generic over the selection can pass them between threads without adding bounds.
-The compiler cannot infer this from a generic selection, whose slots have types it does not yet know, so the trait that chooses the type of a field requires it of every field.
+The compiler cannot infer this from a generic selection, whose slots have types it does not yet know, so `FieldStorage` requires these traits of every field.
 
 ### Debug
 
 `Debug` shows the selection's name and every selected attribute, in the catalogue's order:
 
 ```text
-Entry {
+IndexAttrs {
     name: Some("notes.txt"),
     file_id: Some(296568467),
     directory: None,
@@ -329,7 +331,7 @@ The reading component makes the system calls, and this one knows the layout, so 
 
 1. The reading component asks which attributes to request for the caller's selection, in a single or a bulk read, and how large the result can be, and gets one mask per section and a size.
 2. It calls the kernel with those masks and receives the record bytes.
-3. It passes the bytes back and gets a checked `Metadata` or a mismatch.
+3. It passes the bytes back and gets a checked `Metadata` or `LayoutMismatch`.
 
 It also needs two things that are not part of that exchange:
 
@@ -349,16 +351,16 @@ These have no test, so a change that touches them needs a reviewer to check them
 - that a bytes accessor reads none of the bytes it returns, and that its documentation describes the NUL (META-GET-013, META-GET-014);
 - that `selection!` works in a crate without this library's dependencies, which would take a separate crate to test (META-DECL-010).
 
-To see the compiled code of an accessor, call it from a function in a library crate that depends on this one, such as these for a selection `Entry` that includes `file_id` and `data_length`:
+To see the compiled code of an accessor, call it from a function in a library crate that depends on this one, such as these for a selection `IndexAttrs` that includes `file_id` and `data_length`:
 
 ```rust
 #[unsafe(no_mangle)]
-pub fn file_id(entry: Metadata<'_, Entry>) -> Option<u64> {
-    entry.file_id()
+pub fn file_id(metadata: Metadata<'_, IndexAttrs>) -> Option<u64> {
+    metadata.file_id()
 }
 
 #[unsafe(no_mangle)]
-pub fn data_length(file: File<'_, Entry>) -> Option<i64> {
+pub fn data_length(file: File<'_, IndexAttrs>) -> Option<i64> {
     file.data_length()
 }
 ```

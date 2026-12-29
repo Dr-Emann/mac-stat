@@ -10,7 +10,7 @@ use std::os::fd::{AsFd, BorrowedFd};
 use super::system::read_many;
 use crate::metadata::check::check;
 use crate::metadata::error_code;
-use crate::metadata::layout::Largest;
+use crate::metadata::layout::MaxRecordStorage;
 use crate::{BulkReadable, Metadata};
 
 const DEFAULT_CAPACITY: usize = 32 * 1024;
@@ -34,13 +34,13 @@ const RECORD_ALIGNMENT: usize = 8;
 /// use mac_stat::{BulkBuffer, selection};
 ///
 /// selection! {
-///     struct Entry {
+///     struct ListingAttrs {
 ///         common { name }
 ///         file { data_length }
 ///     }
 /// }
 ///
-/// let mut buffer = BulkBuffer::<Entry>::new();
+/// let mut buffer = BulkBuffer::<ListingAttrs>::new();
 /// let mut total = 0;
 /// for path in ["src", "tests"] {
 ///     let directory = File::open(path)?;
@@ -73,7 +73,7 @@ impl<S: BulkReadable> BulkBuffer<S> {
     /// enough for one.
     // @spec READ-BULK-007
     pub fn with_capacity(capacity: usize) -> Self {
-        let largest_record = size_of::<Largest<S>>().next_multiple_of(RECORD_ALIGNMENT);
+        let largest_record = size_of::<MaxRecordStorage<S>>().next_multiple_of(RECORD_ALIGNMENT);
         Self {
             memory: Box::new_uninit_slice(capacity.max(largest_record)),
             selection: PhantomData,
@@ -112,10 +112,10 @@ impl<S: BulkReadable> Debug for BulkBuffer<S> {
 ///
 /// use mac_stat::{BulkBuffer, selection};
 ///
-/// selection! { struct Entry { common { name } } }
+/// selection! { struct ListingAttrs { common { name } } }
 ///
 /// let directory = File::open("src")?;
-/// let mut buffer = BulkBuffer::<Entry>::new();
+/// let mut buffer = BulkBuffer::<ListingAttrs>::new();
 /// let mut batches = mac_stat::read_directory(&directory, &mut buffer);
 /// while let Some(batch) = batches.next_batch()? {
 ///     for entry in batch {

@@ -7,7 +7,7 @@ use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS, ATTR_
 use crate::catalogue::table;
 use crate::catalogue::types::AttributeSet;
 use crate::catalogue::value::AttributeReference;
-use crate::metadata::layout::{Largest, requested, selected};
+use crate::metadata::layout::{MaxRecordStorage, requested, selected};
 use crate::metadata::selection::{Kind, Objects, SelectionKind};
 use crate::metadata::slots::{self, Holds};
 use crate::{Attribute, Selection, common, extended, file, selection, volume};
@@ -107,15 +107,15 @@ fn record_size_uses_the_selected_attributes_variable_length_data_bounds() {
         + common::access_control_list::LARGEST_DATA.next_multiple_of(4)
         + extended::relative_path::LARGEST_DATA.next_multiple_of(4);
     assert_eq!(
-        size_of::<Largest<ObjectData>>(),
-        size_of::<Largest<Nothing>>() + 3 * reference_size + object_data,
+        size_of::<MaxRecordStorage<ObjectData>>(),
+        size_of::<MaxRecordStorage<Nothing>>() + 3 * reference_size + object_data,
     );
 
     let volume_data = volume::name::LARGEST_DATA.next_multiple_of(4)
         + volume::file_system_type_name::LARGEST_DATA.next_multiple_of(4);
     assert_eq!(
-        size_of::<Largest<VolumeData>>(),
-        size_of::<Largest<EmptyVolume>>() + 2 * reference_size + volume_data,
+        size_of::<MaxRecordStorage<VolumeData>>(),
+        size_of::<MaxRecordStorage<EmptyVolume>>() + 2 * reference_size + volume_data,
     );
 }
 
@@ -143,7 +143,10 @@ impl Selection for Repeated {
 // @spec META-LAYOUT-005, META-LAYOUT-008
 #[test]
 fn listing_an_attribute_twice_makes_no_difference() {
-    assert_eq!(size_of::<Largest<Repeated>>(), size_of::<Largest<Once>>());
+    assert_eq!(
+        size_of::<MaxRecordStorage<Repeated>>(),
+        size_of::<MaxRecordStorage<Once>>()
+    );
     let path = directory("repeated").join("file.txt");
     let mut once = single::<Once>(&path);
     let mut repeated = single::<Repeated>(&path);

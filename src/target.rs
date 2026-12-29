@@ -24,7 +24,7 @@ pub(crate) enum Target<'a> {
         path: &'a CStr,
         links: Links,
     },
-    File(BorrowedFd<'a>),
+    Fd(BorrowedFd<'a>),
 }
 
 /// Calls `action` with the object at a path.

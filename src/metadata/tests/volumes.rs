@@ -24,7 +24,7 @@ selection! { struct VolumeName { volume { name } } }
 fn a_volume_record_must_include_its_last_slot() {
     selection! { struct Size { volume { size } } }
     let mut record = single::<Size>(Path::new("/"));
-    let length = size_of::<crate::metadata::layout::Largest<Size>>() - 1;
+    let length = size_of::<crate::metadata::layout::MaxRecordStorage<Size>>() - 1;
     record.bytes.truncate(length);
     record.set_word(0, length as u32);
     assert!(record.check::<Size>().is_err());

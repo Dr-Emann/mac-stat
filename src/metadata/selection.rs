@@ -1,5 +1,5 @@
 pub use super::slots::AttributeList;
-use super::slots::{Absent, Presence, Present};
+use super::slots::{FieldStorage, NoStorage, WithStorage};
 use crate::{AllowedForVolumes, AllowedInBulk, Attribute, common};
 
 /// What a selection describes.
@@ -34,7 +34,7 @@ pub trait SelectionKind: sealed::Sealed {
     /// The attributes with slots, including those implicit in this kind.
     type AttributesWithSlots<L: AttributeList>: AttributeList;
     /// Whether an error code comes before the common attributes.
-    type Error: Presence;
+    type Error: FieldStorage;
 }
 
 /// The kind of a selection that describes files, directories, and everything else with a path.
@@ -48,7 +48,7 @@ impl sealed::Sealed for Objects {}
 impl SelectionKind for Objects {
     const KIND: Kind = Kind::Objects;
     type AttributesWithSlots<L: AttributeList> = (common::object_type, L);
-    type Error = Present;
+    type Error = WithStorage;
 }
 
 impl sealed::Sealed for Volumes {}
@@ -56,7 +56,7 @@ impl sealed::Sealed for Volumes {}
 impl SelectionKind for Volumes {
     const KIND: Kind = Kind::Volumes;
     type AttributesWithSlots<L: AttributeList> = L;
-    type Error = Absent;
+    type Error = NoStorage;
 }
 
 pub(super) mod sealed {
@@ -153,14 +153,14 @@ pub const fn require_volumes<A: AllowedForVolumes>() {}
 /// ```
 /// mac_stat::selection! {
 ///     /// What the indexer needs to know about each file.
-///     pub struct Entry {
+///     pub struct IndexAttrs {
 ///         common { name, modified_time }
 ///         file { data_length }
 ///     }
 /// }
 ///
 /// mac_stat::selection! {
-///     struct Disk {
+///     struct VolumeAttrs {
 ///         common { device_id, created_time }
 ///         volume { name, space_available }
 ///     }

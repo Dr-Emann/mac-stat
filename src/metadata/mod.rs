@@ -38,7 +38,7 @@ struct Record<S: Selection> {
     error: ErrorField<S>,
     common: slots::common::Slots<S>,
     /// The slots of the other sections, then variable-length data.
-    variable: [u8],
+    tail_after_common: [u8],
 }
 
 impl<S: Selection> Record<S> {
@@ -132,7 +132,7 @@ impl<'a, S: Selection> Metadata<'a, S> {
             return None;
         }
         let (slots, _) =
-            slots::directory::Slots::<S>::ref_from_prefix(&self.record.variable).ok()?;
+            slots::directory::Slots::<S>::ref_from_prefix(&self.record.tail_after_common).ok()?;
         Some(Directory(SectionView::new(
             self.record.present_attributes.get().directory,
             slots,
@@ -144,7 +144,8 @@ impl<'a, S: Selection> Metadata<'a, S> {
         if self.record.object_type()? == ObjectType::VDIR {
             return None;
         }
-        let (slots, _) = slots::file::Slots::<S>::ref_from_prefix(&self.record.variable).ok()?;
+        let (slots, _) =
+            slots::file::Slots::<S>::ref_from_prefix(&self.record.tail_after_common).ok()?;
         Some(File(SectionView::new(
             self.record.present_attributes.get().file,
             slots,
@@ -172,7 +173,7 @@ impl<'a, S: Selection> Metadata<'a, S> {
         T: FromBytes + KnownLayout + Immutable + Unaligned,
     {
         let start = self.slots_end.checked_sub(size_of::<T>())?;
-        let bytes = self.record.variable.get(start..)?;
+        let bytes = self.record.tail_after_common.get(start..)?;
         let (slots, data) = T::ref_from_prefix(bytes).ok()?;
         Some((SectionView::new(present, slots), data))
     }
@@ -189,7 +190,7 @@ impl<'a, S: Selection> Metadata<'a, S> {
         let Self { record, slots_end } = self;
         let stored = record.common_slot::<A>()?;
         let slot = const { slot_from_end::<A, slots::common::Slots<S>>() };
-        let data = variable_data::<A>(&record.variable, slots_end)?;
+        let data = variable_data::<A>(&record.tail_after_common, slots_end)?;
         V::decode(stored, slot - slots_end.cast_signed(), data)
     }
 }

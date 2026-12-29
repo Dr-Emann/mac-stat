@@ -14,19 +14,19 @@ use crate::types::ObjectType;
 
 /// The error for a record that does not have the layout its type expects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Mismatch;
+pub(crate) struct LayoutMismatch;
 
-impl fmt::Display for Mismatch {
+impl fmt::Display for LayoutMismatch {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("the attributes returned by the system do not have the expected layout")
     }
 }
 
-impl Error for Mismatch {}
+impl Error for LayoutMismatch {}
 
-impl From<Mismatch> for io::Error {
-    fn from(mismatch: Mismatch) -> Self {
-        Self::new(io::ErrorKind::InvalidData, mismatch)
+impl From<LayoutMismatch> for io::Error {
+    fn from(error: LayoutMismatch) -> Self {
+        Self::new(io::ErrorKind::InvalidData, error)
     }
 }
 
@@ -41,30 +41,30 @@ struct Header {
 ///
 /// Replaces the kernel's report in the header with the present set after validating it.
 // @spec META-CHECK-001, META-CHECK-002, META-CHECK-005, META-CHECK-006, META-CHECK-010, META-SOUND-002
-pub(crate) fn check<S: Selection>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, Mismatch> {
+pub(crate) fn check<S: Selection>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, LayoutMismatch> {
     const { require_valid_selection::<S>() };
     let length = bytes.len();
     let Ok((header, _)) = Header::mut_from_prefix(bytes) else {
-        return Err(Mismatch);
+        return Err(LayoutMismatch);
     };
     if usize::try_from(header.length.get()) != Ok(length) {
-        return Err(Mismatch);
+        return Err(LayoutMismatch);
     }
     let returned = header.returned.get();
     if S::Kind::KIND == Kind::Objects
         && !returned.contains::<common::object_type>()
         && returned.directory | returned.file | returned.extended != 0
     {
-        return Err(Mismatch);
+        return Err(LayoutMismatch);
     }
     header.returned.set(present::<S>(returned));
 
     let Ok(record) = Record::<S>::ref_from_bytes(bytes) else {
-        return Err(Mismatch);
+        return Err(LayoutMismatch);
     };
     let slots_end = record.slots_end();
-    if record.variable.len() < slots_end {
-        return Err(Mismatch);
+    if record.tail_after_common.len() < slots_end {
+        return Err(LayoutMismatch);
     }
     Ok(Metadata { record, slots_end })
 }

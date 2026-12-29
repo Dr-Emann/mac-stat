@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::{env, io};
 
 use crate::catalogue::types::AttributeSet;
-use crate::metadata::check::{Mismatch, check};
+use crate::metadata::check::{LayoutMismatch, check};
 use crate::metadata::layout::requested;
 use crate::{BulkReadable, Metadata, Selection};
 
@@ -22,7 +22,7 @@ pub(super) struct RecordBytes {
 }
 
 impl RecordBytes {
-    pub(super) fn check<S: Selection>(&mut self) -> Result<Metadata<'_, S>, Mismatch> {
+    pub(super) fn check<S: Selection>(&mut self) -> Result<Metadata<'_, S>, LayoutMismatch> {
         check(&mut self.bytes)
     }
 

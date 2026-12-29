@@ -22,9 +22,9 @@ Reporting an error can allocate, for example to keep a copy of a directory entry
 ## Reading one file or volume
 
 ```rust
-let mut buffer = MetadataBuffer::<Entry>::new();
-let entry = mac_stat::metadata("notes.txt", &mut buffer)?;
-println!("{:?}", entry.name());
+let mut buffer = MetadataBuffer::<ObjectAttrs>::new();
+let metadata = mac_stat::metadata("notes.txt", &mut buffer)?;
+println!("{:?}", metadata.name());
 ```
 
 `MetadataBuffer` holds memory for one read with a selection, which is its type parameter.
@@ -38,14 +38,15 @@ A read borrows the buffer until its `Metadata` is no longer used, and the next r
 | `symlink_metadata_at(directory, path, buffer)` | The object at a path relative to an open directory | Is read itself |
 | `metadata_fd(file, buffer)` | An open file or directory | — |
 
-Paths are anything that converts to a `Path`, and open files are anything with a file descriptor.
+Paths are anything that converts to a `Path`, and an open file or directory is supplied through `AsFd`.
+`metadata_fd` passes the borrowed descriptor to the system call layer as `Target::Fd`.
 The compiler infers the selection from the buffer, so a call does not name it.
 The same functions read volumes: for a selection that describes volumes, the result is the volume that contains the object.
 
 ### Size of the buffer
 
 A `MetadataBuffer` is large enough for any result, so a read never has to be repeated with a larger one.
-Its size is that of the selection's largest possible record, which the metadata types compute from the selection's slots and the longest value of each string or byte slice in it.
+It reserves one `MaxRecordStorage<S>`, which the metadata types size from the selection's slots and the longest value of each string or byte slice in it.
 A selection with a name and a few times and sizes therefore needs a little over 1 KB, which suits the stack.
 An access control list adds about 3 KB.
 
@@ -60,7 +61,7 @@ A path longer than the system's limit is the error the system itself would give,
 ## Reading a directory
 
 ```rust
-let mut buffer = BulkBuffer::<Entry>::new();
+let mut buffer = BulkBuffer::<ListingAttrs>::new();
 for path in ["Documents", "Downloads"] {
     let directory = File::open(path)?;
     let mut batches = mac_stat::read_directory(&directory, &mut buffer);
@@ -101,7 +102,7 @@ The metadata for a symbolic link describes the link itself.
 The items of a batch are `Result`s.
 When a record reports an error, that item is an `EntryError` with the directory entry's name and the system's error, and the items after it are unaffected.
 
-A record that fails the layout check also yields an `EntryError`, without a name.
+A `LayoutMismatch` from the record check becomes an `EntryError` without a name.
 If the record's own length is impossible, there is no way to find the next record, so the batch ends after the error.
 
 `EntryError` owns the name, so it can be returned from a function or kept after the batch, which matters for error types that cannot borrow.
