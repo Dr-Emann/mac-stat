@@ -481,3 +481,17 @@ macro_rules! catalogue {
 }
 
 pub(crate) use catalogue;
+
+/// Expands the first group of tokens when the row contains the requested mark, or the second
+/// group when it is absent.
+// @spec CAT-TABLE-016
+macro_rules! if_marked {
+    (settable [settable $($rest:ident)*] { $($yes:tt)* } $no:tt) => { $($yes)* };
+    (bulk [bulk $($rest:ident)*] { $($yes:tt)* } $no:tt) => { $($yes)* };
+    (volumes [volumes $($rest:ident)*] { $($yes:tt)* } $no:tt) => { $($yes)* };
+    ($mark:ident [$other:ident $($rest:ident)*] $yes:tt $no:tt) => {
+        $crate::catalogue::table::if_marked! { $mark [$($rest)*] $yes $no }
+    };
+    ($mark:ident [] $yes:tt { $($no:tt)* }) => { $($no)* };
+}
+pub(crate) use if_marked;

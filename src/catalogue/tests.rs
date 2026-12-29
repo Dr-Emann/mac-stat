@@ -1,27 +1,24 @@
 use super::constants::LARGEST_ACCESS_CONTROL_LIST;
-use super::if_settable;
-use super::rows::Access;
+use super::table::if_marked;
 use crate::{Attribute, common, extended, volume};
-
-macro_rules! access {
-    ($($mark:ident)*) => {
-        if_settable!([$($mark)*] { Access::Settable } { Access::ReadOnly })
-    };
-}
 
 // @spec CAT-TABLE-016
 #[test]
-fn an_attribute_is_settable_wherever_the_mark_is() {
-    assert_eq!(access!(settable), Access::Settable);
-    assert_eq!(access!(settable bulk volumes), Access::Settable);
-    assert_eq!(access!(bulk settable volumes), Access::Settable);
-    assert_eq!(access!(bulk volumes settable), Access::Settable);
-}
+fn marks_are_independent_of_their_position() {
+    macro_rules! check {
+        ($mark:ident $other:ident $last:ident) => {
+            assert!(if_marked!($mark [$mark] { true } { false }));
+            assert!(if_marked!($mark [$mark $other $last] { true } { false }));
+            assert!(if_marked!($mark [$other $mark $last] { true } { false }));
+            assert!(if_marked!($mark [$other $last $mark] { true } { false }));
+            assert!(if_marked!($mark [$other $last] { false } { true }));
+            assert!(if_marked!($mark [] { false } { true }));
+        };
+    }
 
-#[test]
-fn an_attribute_without_the_mark_is_read_only() {
-    assert_eq!(access!(), Access::ReadOnly);
-    assert_eq!(access!(bulk volumes), Access::ReadOnly);
+    check!(settable bulk volumes);
+    check!(bulk volumes settable);
+    check!(volumes settable bulk);
 }
 
 // @spec CAT-TABLE-012
