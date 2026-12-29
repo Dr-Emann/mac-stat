@@ -62,7 +62,8 @@ The array is cleared when a `Changes` is created, which costs less than a hundre
 
 These mirror the functions that read one file, and treat paths in the same way.
 
-An open file can be changed even if it was opened only for reading, because the kernel checks the caller's rights to the object rather than how it was opened.
+`apply_fd` passes the borrowed descriptor to the system call layer as `Target::Fd`.
+An open file or directory can be changed even if it was opened only for reading, because the kernel checks the caller's rights to the object rather than how it was opened.
 
 Applying a `Changes` with nothing in it still makes the system call, so a path that does not exist is an error whatever the changes are.
 

@@ -11,13 +11,13 @@ use mac_stat::types::FileFlags;
 use mac_stat::{Changes, MetadataBuffer, selection};
 
 selection! {
-    struct Entry {
+    struct FlagAttrs {
         common { flags }
     }
 }
 
 fn main() -> io::Result<()> {
-    let mut buffer = MetadataBuffer::<Entry>::new();
+    let mut buffer = MetadataBuffer::<FlagAttrs>::new();
     for path in env::args_os().skip(1) {
         let Some(flags) = mac_stat::metadata(&path, &mut buffer)?.flags() else {
             eprintln!("{} does not support flags", path.display());

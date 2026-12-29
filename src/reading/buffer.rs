@@ -8,7 +8,7 @@ use std::slice;
 use super::system::read_one;
 use crate::Metadata;
 use crate::metadata::check::check;
-use crate::metadata::layout::Largest;
+use crate::metadata::layout::MaxRecordStorage;
 use crate::metadata::selection::Selection;
 use crate::target::{Links, Target, with_path};
 
@@ -27,13 +27,13 @@ use crate::target::{Links, Target, with_path};
 /// use mac_stat::{MetadataBuffer, selection};
 ///
 /// selection! {
-///     struct Entry {
+///     struct ObjectAttrs {
 ///         common { name }
 ///         file { data_length }
 ///     }
 /// }
 ///
-/// let mut buffer = MetadataBuffer::<Entry>::new();
+/// let mut buffer = MetadataBuffer::<ObjectAttrs>::new();
 /// let entry = mac_stat::metadata("Cargo.toml", &mut buffer)?;
 /// assert_eq!(entry.name(), Some(c"Cargo.toml"));
 /// assert!(entry.file().and_then(|file| file.data_length()) > Some(0));
@@ -41,7 +41,7 @@ use crate::target::{Links, Target, with_path};
 /// ```
 // @spec READ-SINGLE-007, READ-MEM-001
 pub struct MetadataBuffer<S: Selection> {
-    memory: MaybeUninit<Largest<S>>,
+    memory: MaybeUninit<MaxRecordStorage<S>>,
 }
 
 impl<S: Selection> MetadataBuffer<S> {
@@ -177,7 +177,7 @@ pub fn metadata_fd<S: Selection>(
     file: impl AsFd,
     buffer: &mut MetadataBuffer<S>,
 ) -> io::Result<Metadata<'_, S>> {
-    read_target(Target::File(file.as_fd()), buffer)
+    read_target(Target::Fd(file.as_fd()), buffer)
 }
 
 fn read_path<'b, S: Selection>(
@@ -199,7 +199,7 @@ fn read_target<'b, S: Selection>(
     let memory = unsafe {
         slice::from_raw_parts_mut(
             buffer.memory.as_mut_ptr().cast::<MaybeUninit<u8>>(),
-            size_of::<Largest<S>>(),
+            size_of::<MaxRecordStorage<S>>(),
         )
     };
     let bytes = read_one::<S>(target, memory)?;

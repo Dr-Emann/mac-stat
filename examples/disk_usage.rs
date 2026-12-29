@@ -18,7 +18,7 @@ use mac_stat::types::{MountStatus, ObjectType};
 use mac_stat::{BulkBuffer, selection};
 
 selection! {
-    struct Entry {
+    struct UsageAttrs {
         common { name, object_type, file_id }
         directory { mount_status }
         file { allocated_size, link_count }
@@ -50,7 +50,7 @@ fn main() {
 /// Adds the files in a directory to `usage`, and its subdirectories to `pending`.
 fn add_directory(
     path: &Path,
-    buffer: &mut BulkBuffer<Entry>,
+    buffer: &mut BulkBuffer<UsageAttrs>,
     usage: &mut Usage,
     pending: &mut Vec<PathBuf>,
 ) -> io::Result<()> {

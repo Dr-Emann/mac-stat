@@ -6,7 +6,6 @@ Shared terms follow the HLD's [Concepts](../../high-level-design.md#concepts).
 A selection's attribute list and kind are those given by its `Selection` implementation, whether written by the caller or by `selection!`.
 A "string attribute" is one whose value type in the catalogue is `CStr`.
 Its "bytes accessor" is the additional accessor that META-GET-011 requires, and "each accessor" includes bytes accessors unless a spec says otherwise.
-"The mismatch error" is the error that building a `Metadata` from a record's bytes yields when the bytes do not have the expected layout.
 
 ## Declaring a selection
 
@@ -28,17 +27,17 @@ Its "bytes accessor" is the additional accessor that META-GET-011 requires, and 
 - [x] **META-LAYOUT-002**: The request for a volume selection shall contain exactly the selected bits, `ATTR_CMN_RETURNED_ATTRS`, and `ATTR_VOL_INFO`.
 - [x] **META-LAYOUT-003**: Each accessor shall read its attribute from the position at which the kernel places it in a record returned for its selection's requested attributes with `FSOPT_PACK_INVAL_ATTRS`.
 - [x] **META-LAYOUT-004**: The accessors of a selection shall read from the same positions whether the record came from a single read or a bulk read.
-- [x] **META-LAYOUT-005**: The library shall give the largest size a record of a selection can have, as a constant: its length field, reported set, error code if the selection describes objects, and common slots; the larger of its directory and file slots, or its volume slots; its extended slots; and the largest variable-length data of each selected attribute (CAT-TABLE-012), rounded up to a multiple of 4.
+- [x] **META-LAYOUT-005**: The size of `MaxRecordStorage<S>` shall give the largest size a record of selection `S` can have as a constant, including the length field, reported set, error code for object selections, common slots, the larger of the directory and file slots or the volume slots, the extended slots, and each selected attribute's largest variable-length data (CAT-TABLE-012) rounded up to a multiple of 4.
 - [x] **META-LAYOUT-007**: For each section of a selection, the attributes with slots shall be exactly the selected attributes in that section plus `common::object_type` in the common section of an object selection.
 - [x] **META-LAYOUT-008**: When an attribute occurs more than once in the list of attributes with slots, including an object selection's implicit `common::object_type`, its section shall contain exactly one slot for that attribute.
 
 ## Checking a buffer
 
-- [x] **META-CHECK-001**: If a record's bytes differ in number from the record's length field, or end before the last common slot, then building a `Metadata` from them shall yield the mismatch error.
-- [x] **META-CHECK-002**: If the kernel's reported set for an object selection lacks the object type but includes any directory, file, or extended bit, then building a `Metadata` shall yield the mismatch error even when `finder_info` is missing.
+- [x] **META-CHECK-001**: If a record's bytes differ in number from the record's length field, or end before the last common slot, then building a `Metadata` from them shall yield `LayoutMismatch`.
+- [x] **META-CHECK-002**: If the kernel's reported set for an object selection lacks the object type but includes any directory, file, or extended bit, then building a `Metadata` shall yield `LayoutMismatch` even when `finder_info` is missing.
 - [x] **META-CHECK-003**: When a selection includes `finder_info` and a record's reported set omits it, the present set shall contain exactly the reported bits preceding `finder_info` in kernel packing order, including any reported header bits, whether the record came from a single read or a bulk read.
 - [x] **META-CHECK-004**: For every record outside META-CHECK-003, the present set shall equal the reported set.
-- [x] **META-CHECK-005**: If a record whose object type was returned, or a record of a volume selection, ends before the last slot of the requested layout even after the exclusions in META-CHECK-003, then building a `Metadata` from it shall yield the mismatch error.
+- [x] **META-CHECK-005**: If a record whose object type was returned, or a record of a volume selection, ends before the last slot of the requested layout even after the exclusions in META-CHECK-003, then building a `Metadata` from it shall yield `LayoutMismatch`.
 - [x] **META-CHECK-006**: The library shall not reject a record because of where its variable-length data lies.
 - [x] **META-CHECK-009**: The metadata types component shall contain no `unsafe` code except in its tests.
 - [x] **META-CHECK-010**: No public item of the library, including one hidden from the documentation, shall build a `Metadata` or a section view from bytes that the caller supplies.

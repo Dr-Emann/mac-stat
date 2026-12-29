@@ -46,9 +46,7 @@ pub(super) fn write(target: Target<'_>, attributes: u32, values: &[u8]) -> io::R
             }
         }
         // SAFETY: as above.
-        Target::File(file) => unsafe {
-            fsetattrlist(file.as_raw_fd(), request, buffer, values.len(), 0)
-        },
+        Target::Fd(fd) => unsafe { fsetattrlist(fd.as_raw_fd(), request, buffer, values.len(), 0) },
     };
     if status != 0 {
         return Err(io::Error::last_os_error());

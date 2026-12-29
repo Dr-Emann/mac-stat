@@ -14,7 +14,7 @@ Declare a selection, a type that names the attributes you want, and read them in
 use mac_stat::{MetadataBuffer, selection};
 
 selection! {
-    struct Entry {
+    struct ObjectAttrs {
         common { name, modified_time }
         file { data_length }
         directory { entry_count }
@@ -22,7 +22,7 @@ selection! {
 }
 
 fn main() -> std::io::Result<()> {
-    let mut buffer = MetadataBuffer::<Entry>::new();
+    let mut buffer = MetadataBuffer::<ObjectAttrs>::new();
     let entry = mac_stat::metadata("Cargo.toml", &mut buffer)?;
     println!("{:?} was modified at {:?}", entry.name(), entry.modified_time());
     if let Some(file) = entry.file() {
@@ -45,7 +45,7 @@ use std::fs::File;
 use mac_stat::{BulkBuffer, selection};
 
 selection! {
-    struct Entry {
+    struct ListingAttrs {
         common { name }
         file { data_length }
     }
@@ -53,7 +53,7 @@ selection! {
 
 fn main() -> std::io::Result<()> {
     let directory = File::open("src")?;
-    let mut buffer = BulkBuffer::<Entry>::new();
+    let mut buffer = BulkBuffer::<ListingAttrs>::new();
     let mut batches = mac_stat::read_directory(&directory, &mut buffer);
     while let Some(batch) = batches.next_batch()? {
         for entry in batch {
@@ -76,13 +76,13 @@ A selection with a `volume` section describes the volume that contains a path:
 use mac_stat::{MetadataBuffer, selection};
 
 selection! {
-    struct Disk {
+    struct UsageAttrs {
         volume { name, size, space_available }
     }
 }
 
 fn main() -> std::io::Result<()> {
-    let mut buffer = MetadataBuffer::<Disk>::new();
+    let mut buffer = MetadataBuffer::<UsageAttrs>::new();
     let disk = mac_stat::metadata("/", &mut buffer)?.volume();
     println!("{:?} has {:?} bytes available", disk.name(), disk.space_available());
     Ok(())

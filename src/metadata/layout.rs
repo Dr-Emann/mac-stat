@@ -3,7 +3,7 @@ use std::mem::ManuallyDrop;
 use zerocopy::Unalign;
 
 use super::selection::{AttributeList, Kind, Selection, SelectionKind};
-use super::slots::{Presence, common, directory, extended, file, volume};
+use super::slots::{FieldStorage, common, directory, extended, file, volume};
 use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS, ATTR_VOL_INFO};
 use crate::catalogue::rows::{InVolumes, rows};
 use crate::catalogue::types::AttributeSet;
@@ -12,12 +12,12 @@ use crate::{Attribute, BulkReadable, Section};
 /// The type of the field for a record's error code, which is empty for selections that describe
 /// volumes.
 pub(super) type ErrorField<S> =
-    <<<S as Selection>::Kind as SelectionKind>::Error as Presence>::Field<u32>;
+    <<<S as Selection>::Kind as SelectionKind>::Error as FieldStorage>::Field<u32>;
 
 /// The largest possible record for a selection.
 // @spec META-LAYOUT-005
 #[repr(C)]
-pub(crate) struct Largest<S: Selection> {
+pub(crate) struct MaxRecordStorage<S: Selection> {
     length: Unalign<u32>,
     returned: Unalign<AttributeSet>,
     error: ErrorField<S>,

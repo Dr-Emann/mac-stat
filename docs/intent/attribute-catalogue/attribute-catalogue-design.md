@@ -314,8 +314,8 @@ supported.supports_natively::<extended::clone_id>();
 ```
 
 The answer is what the filesystem reports, which is not always what it does: `/dev` reports no extended attributes but returns `link_id`.
-The returned set contains the attribute bits the kernel reports for one record.
-The metadata component checks which of those values it can locate and decode.
+The reported set in a record header describes which attributes the kernel says it returned.
+The metadata component derives the present set from that report, and accessors decode individual values from the record.
 
 ### Requirements on stored types
 

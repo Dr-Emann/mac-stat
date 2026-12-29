@@ -11,7 +11,7 @@ The selection of a buffer or a read is the type parameter of the buffer.
 - [x] **READ-SINGLE-001**: When `metadata` is given a path and a `MetadataBuffer`, it shall return the `Metadata` of the object at that path, following a symbolic link at the end of the path.
 - [x] **READ-SINGLE-002**: When `symlink_metadata` is given a path and a `MetadataBuffer`, it shall return the `Metadata` of the object at that path, and of the link itself if the object is a symbolic link.
 - [x] **READ-SINGLE-003**: When `metadata_at` or `symlink_metadata_at` is given an open directory, a relative path, and a `MetadataBuffer`, it shall behave as `metadata` or `symlink_metadata` respectively, with the path resolved from that directory.
-- [x] **READ-SINGLE-004**: When `metadata_fd` is given an open file or directory and a `MetadataBuffer`, it shall return the `Metadata` of that object.
+- [x] **READ-SINGLE-004**: When `metadata_fd` is given a descriptor for an open file or directory and a `MetadataBuffer`, it shall return the `Metadata` of that object.
 - [x] **READ-SINGLE-005**: When a single read is made with a selection that describes volumes, it shall return the `Metadata` of the volume that contains the object.
 - [x] **READ-SINGLE-006**: When a single read is made with a `MetadataBuffer` that has been used before, its result shall not depend on the earlier reads.
 - [x] **READ-SINGLE-007**: `MetadataBuffer` shall hold at least as many bytes as the largest result its selection can have (META-LAYOUT-005).

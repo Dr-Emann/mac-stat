@@ -12,8 +12,8 @@ Hand-written parsers either get these rules wrong or pay for a decoding pass tha
 
 ## Approach
 
-The caller uses `selection!` to name the attributes to read and give the selection a name, such as `Entry`.
-The library computes the layout at compile time and returns a `Metadata<'_, Entry>` that borrows the buffer the kernel wrote.
+The caller uses `selection!` to name the attributes to read and give the selection a name, such as `ObjectAttrs`.
+The library computes the layout at compile time and returns a `Metadata<'_, ObjectAttrs>` that borrows the buffer the kernel wrote.
 An accessor checks whether the attribute is present and decodes its value directly from the record.
 
 To set attributes, the caller collects their new values in a `Changes` and applies them in one system call.
@@ -51,14 +51,16 @@ Omitting it declares an **object selection**.
 ### From a selection to a result
 
 An **attribute set** has one **mask** per section, with one bit for each attribute in that section.
-Three sets describe a read.
+Four sets describe a read.
 
 | Set | What it records |
 |---|---|
 | **Selected** | The attributes the caller listed, which determine the available accessors. |
 | **Requested** | The full set of bits sent to the kernel, including implicit attributes and control bits. |
+| **Reported** | The set the kernel writes in the record header. |
 | **Present** | The attributes the library makes available to accessors after checking the kernel's report. |
 
+When missing Finder information may have shifted the slots, the library replaces the reported set in the header with a smaller set and uses it as the present set.
 A **decoded value** is what an accessor obtains by reading a present attribute's slot and checking any reference it contains.
 A present name can still fail to decode if its reference extends past the end of the record.
 
@@ -164,25 +166,26 @@ The library describes each section as a struct with a field for every attribute 
 Fields for attributes that were not requested are zero-sized.
 The kernel packs the requested attributes in the same order, so the struct's field offsets, which are known at compile time, are also the offsets in the kernel's buffer.
 
-A record has a fixed header and common section followed by an unsized tail of bytes.
-The remaining sections are found within the tail, so a reference to the record covers exactly the bytes the kernel wrote for it.
+A record has a fixed header and common section.
+The unsized tail after the common section contains the remaining section slots followed by variable-length data.
+A reference to the record therefore covers exactly the bytes the kernel wrote for it.
 `Metadata` holds that reference.
 A section with no slots takes no space.
 
 ### Access by section
 
 ```rust
-let modified = entry.modified_time();                  // common: Option<T>
-let length = entry.file()?.data_length()?;             // file: Option<section>, then Option<T>
-let children = entry.directory()?.entry_count()?;      // directory: the same
-let clone = entry.extended().clone_id();               // extended view always available
-let free = volume.volume().space_available();          // volume view always available for volumes
+let modified = metadata.modified_time();                  // common: Option<T>
+let length = metadata.file()?.data_length()?;             // file: Option<section>, then Option<T>
+let children = metadata.directory()?.entry_count()?;      // directory: the same
+let clone = metadata.extended().clone_id();               // extended view always available
+let free = volume.volume().space_available();             // volume view always available for volumes
 ```
 
 A section view can be available even if its section occupies no space in the record.
 `Metadata` and the section views are small `Copy` values that borrow the buffer.
 A view, or a string read from it, can outlive the `Metadata` it came from, but not the buffer.
-The views are ordinary library types with the same parameter as `Metadata`, such as `File<'_, Entry>`, so callers can name them in their own signatures.
+The views are ordinary library types with the same parameter as `Metadata`, such as `File<'_, ObjectAttrs>`, so callers can name them in their own signatures.
 Calling an accessor for an attribute the selection does not include is a compile error that names the attribute.
 
 ## Key Design Decisions
@@ -217,7 +220,7 @@ The types holding kernel data are therefore defined in the library, and the macr
 `Metadata` holds a reference to a private record type.
 The record type must be convertible from bytes, and that conversion is public on any public type, so exposing it would let callers build metadata from bytes the kernel never wrote.
 
-A generated type wrapping the library's would let callers write `Entry<'_>` instead of `Metadata<'_, Entry>`, at the cost of a second copy of every accessor.
+A generated wrapper could give each selection its own metadata type, such as `ObjectMetadata<'_>`, at the cost of a second copy of every accessor.
 
 ### Unsupported attributes keep their slot
 
