@@ -50,7 +50,7 @@ The selection of a buffer or a read is the type parameter of the buffer.
 
 ## Requests
 
-- [x] **READ-REQ-001**: Single reads and bulk reads shall use the full request for the selection (META-LAYOUT-001, META-LAYOUT-002, and for bulk reads META-SOUND-008) with `FSOPT_PACK_INVAL_ATTRS` and `FSOPT_ATTR_CMN_EXTENDED`, and single reads also with `FSOPT_REPORT_FULLSIZE`.
+- [x] **READ-REQ-001**: Single reads and bulk reads shall use the full request including implicit attributes (META-LAYOUT-001, META-LAYOUT-002, META-LAYOUT-007, and for bulk reads META-SOUND-008) with `FSOPT_PACK_INVAL_ATTRS` and `FSOPT_ATTR_CMN_EXTENDED`, and single reads also with `FSOPT_REPORT_FULLSIZE`.
 
 ## Public items
 

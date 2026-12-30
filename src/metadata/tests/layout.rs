@@ -77,6 +77,53 @@ fn the_request_matches_the_slots_and_control_bits() {
     check_slots::<Repeated>();
 }
 
+// @spec META-LAYOUT-001, META-LAYOUT-005, META-LAYOUT-007, META-LAYOUT-008, META-SOUND-006
+#[test]
+fn finder_information_always_reserves_one_access_mask() {
+    selection! { struct Only { common { finder_info } } }
+    selection! { struct Earlier { common { finder_info, name, backed_up_time } } }
+    selection! { struct Owner { common { owner_id, finder_info } } }
+    selection! { struct Group { common { finder_info, group_id } } }
+    selection! { struct Both { common { group_id, finder_info, owner_id } } }
+    selection! { struct Explicit { common { access_mask, finder_info, owner_id } } }
+    selection! { struct Directory { common { finder_info } directory { entry_count } } }
+    selection! { struct Extended { extended { clone_id } common { finder_info } } }
+    enum File {}
+    impl Selection for File {
+        const NAME: &'static str = "File";
+        type Kind = Objects;
+        type Attributes = (file::data_length, (common::finder_info, ()));
+    }
+
+    check::<Only>(0);
+    check::<Earlier>(0);
+    check_slots::<Explicit>();
+    assert_eq!(requested::<Owner>(), requested::<Explicit>());
+    assert_eq!(
+        size_of::<MaxRecordStorage<Owner>>(),
+        size_of::<MaxRecordStorage<Explicit>>()
+    );
+    assert_eq!(
+        size_of::<MaxRecordStorage<Owner>>(),
+        size_of::<MaxRecordStorage<Only>>() + 4
+    );
+
+    fn check<S: Selection>(intervening: usize) {
+        type Slots<S> = slots::common::Slots<S>;
+        assert!(!selected::<S>().contains::<common::access_mask>());
+        assert!(requested::<S>().contains::<common::access_mask>());
+        let finder = <Slots<S> as Holds<common::finder_info>>::OFFSET;
+        let mask = <Slots<S> as Holds<common::access_mask>>::OFFSET;
+        assert_eq!(mask - finder, 32 + intervening);
+    }
+    check::<Directory>(0);
+    check::<File>(0);
+    check::<Extended>(0);
+    check::<Owner>(4);
+    check::<Group>(4);
+    check::<Both>(8);
+}
+
 // @spec META-DECL-002, META-DECL-011, META-LAYOUT-002
 #[test]
 fn an_empty_volume_section_selects_volumes_in_either_order() {

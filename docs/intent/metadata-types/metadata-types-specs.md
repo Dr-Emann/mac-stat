@@ -23,20 +23,20 @@ Its "bytes accessor" is the additional accessor that META-GET-011 requires, and 
 
 ## Layout
 
-- [x] **META-LAYOUT-001**: The request for an object selection shall contain exactly the selected bits, `ATTR_CMN_OBJTYPE`, `ATTR_CMN_RETURNED_ATTRS`, and `ATTR_CMN_ERROR`.
+- [x] **META-LAYOUT-001**: The request for an object selection shall contain exactly the bits of the attributes with slots (META-LAYOUT-007), `ATTR_CMN_RETURNED_ATTRS`, and `ATTR_CMN_ERROR`.
 - [x] **META-LAYOUT-002**: The request for a volume selection shall contain exactly the selected bits, `ATTR_CMN_RETURNED_ATTRS`, and `ATTR_VOL_INFO`.
 - [x] **META-LAYOUT-003**: Each accessor shall read its attribute from the position at which the kernel places it in a record returned for its selection's requested attributes with `FSOPT_PACK_INVAL_ATTRS`.
 - [x] **META-LAYOUT-004**: The accessors of a selection shall read from the same positions whether the record came from a single read or a bulk read.
 - [x] **META-LAYOUT-005**: The size of `MaxRecordStorage<S>` shall give the largest size a record of selection `S` can have as a constant, including the length field, reported set, error code for object selections, common slots, the larger of the directory and file slots or the volume slots, the extended slots, and each selected attribute's largest variable-length data (CAT-TABLE-012) rounded up to a multiple of 4.
-- [x] **META-LAYOUT-007**: For each section of a selection, the attributes with slots shall be exactly the selected attributes in that section plus `common::object_type` in the common section of an object selection.
-- [x] **META-LAYOUT-008**: When an attribute occurs more than once in the list of attributes with slots, including an object selection's implicit `common::object_type`, its section shall contain exactly one slot for that attribute.
+- [x] **META-LAYOUT-007**: The attributes with slots shall be exactly the selected attributes plus, for object selections, `common::object_type` and, if the caller selected `common::finder_info`, `common::access_mask`.
+- [x] **META-LAYOUT-008**: When an attribute occurs more than once in the list of attributes with slots, including when it is both selected and implicit, its section shall contain exactly one slot for that attribute.
 
 ## Checking a buffer
 
 - [x] **META-CHECK-001**: If a record's bytes differ in number from the record's length field, or end before the last common slot, then building a `Metadata` from them shall yield `LayoutMismatch`.
 - [x] **META-CHECK-002**: If the kernel's reported set for an object selection lacks the object type but includes any directory, file, or extended bit, then building a `Metadata` shall yield `LayoutMismatch` even when `finder_info` is missing.
-- [x] **META-CHECK-003**: When a selection includes `finder_info` and a record's reported set omits it, the present set shall contain exactly the reported bits preceding `finder_info` in kernel packing order, including any reported header bits, whether the record came from a single read or a bulk read.
-- [x] **META-CHECK-004**: For every record outside META-CHECK-003, the present set shall equal the reported set.
+- [x] **META-CHECK-003**: If the caller selected `common::finder_info`, a single or bulk record omits it from its report, and any of the 32 bytes at its requested offset is nonzero, then the present set shall contain exactly the reported header bits and the reported common attributes packed before `common::finder_info`.
+- [x] **META-CHECK-004**: For every single or bulk record outside META-CHECK-003, including an unreported `common::finder_info` with an all-zero slot, the present set shall equal the reported set.
 - [x] **META-CHECK-005**: If a record whose object type was returned, or a record of a volume selection, ends before the last slot of the requested layout even after the exclusions in META-CHECK-003, then building a `Metadata` from it shall yield `LayoutMismatch`.
 - [x] **META-CHECK-006**: The library shall not reject a record because of where its variable-length data lies.
 - [x] **META-CHECK-009**: The metadata types component shall contain no `unsafe` code except in its tests.
@@ -85,4 +85,4 @@ Its "bytes accessor" is the additional accessor that META-GET-011 requires, and 
 - [x] **META-DEBUG-001**: The `Debug` output of a `Metadata` shall show the selection's name, then each selected common attribute as the name and result of the accessor named after it, in the catalogue's order.
 - [x] **META-DEBUG-002**: The `Debug` output of a `Metadata` shall show, after the common attributes, the result of the view method of each section in which the selection has an attribute, and no other section.
 - [x] **META-DEBUG-003**: The `Debug` output of a view shall show the view's name and each attribute the selection has in that section as the name and result of the accessor named after it, in the catalogue's order.
-- [x] **META-DEBUG-004**: The `Debug` output of a `Metadata` shall show the object type only when the selection includes `common::object_type`.
+- [x] **META-DEBUG-004**: The `Debug` output of a `Metadata` shall omit every implicit attribute that the caller did not select.

@@ -144,11 +144,13 @@ Values are wrapped to have an alignment of 1, so the struct has no padding.
 An attribute's offset in the section is the offset of its field, and the section's size is the size of the struct.
 For example, a selection of `file { data_length, link_count }` puts `link_count` first and `data_length` immediately after it, because the intervening fields take no space.
 
-For objects, the library prepends `common::object_type` to the selected list to get the list of attributes with slots.
+For objects, the library prepends `common::object_type` to the selected list.
 For volumes, it uses the selected list as given.
 Each list supplies the attributes of each section as a list of the same form.
 For example, adding `file::data_length` to the front adds it to the file list and leaves the other four lists alone.
-Membership in a section's list decides whether its field has length 1, so neither order nor repetition affects the layout.
+Membership in a section's list gives the corresponding field length 1, so neither order nor repetition affects the layout.
+The access mask field has length 1 if either `common::access_mask` or `common::finder_info` is present in the common list (§ Detecting a skipped Finder information slot).
+The field and its request bit use the same storage choice.
 
 ### Record layout
 
@@ -164,7 +166,8 @@ The private type `Record<S>` describes the bytes of one record for selection `S`
 
 Every field can be read at any address, so a record can start at any byte in the buffer.
 
-Selections that describe objects always request the object type and error code, but callers can read the object type only if they selected it.
+Object selections always request the object type and error code.
+An implicit object type or access mask occupies one slot in both single and bulk reads, but only selected attributes have accessors and appear in `Debug` output.
 
 The request sent to the kernel is built from the same structs: it has the bit of every field with length 1, so it always matches the layout.
 The library then adds the bits that have no field in a section: `ATTR_CMN_RETURNED_ATTRS`, the error code for selections that describe objects, and `ATTR_VOL_INFO` for selections that describe volumes.
@@ -189,10 +192,8 @@ Building it establishes everything the accessors rely on:
 2. For an object selection, the kernel's report must include the object type if it reports any directory, file, or extended attribute.
    The library checks the unmodified report before deriving the present set.
 3. The library reads the reported set from `Header::returned` and writes the present set back to that field, treating the kernel as having returned that set.
-   The present set equals the report unless the selection includes Finder information and the report omits it.
-   In that case the kernel may have skipped the Finder information slot, so later attributes may not be at their positions in the requested layout.
-   The present set therefore retains only reported bits before that slot, including reported header bits; later attributes are absent from it.
-   This applies to single and bulk reads alike (§ A bulk read can skip the Finder information slot).
+   The present set equals the report unless the library detects a skipped Finder information slot (§ Detecting a skipped Finder information slot).
+   In that case it retains only the reported header bits and the reported common attributes packed before Finder information.
 4. For volumes and objects with an object type in the report, the record must reach the end of the slots in the requested layout, even when the present set excludes attributes after Finder information.
    When the object type is in the report, only `VDIR` selects the directory layout, and every other value selects the file layout.
 
@@ -205,13 +206,26 @@ A record that fails a check is reported to the reading component as `LayoutMisma
 The checks cannot tell that the kernel arranged the slots differently within a record of sufficient length.
 Tests compare the layout with the running kernel instead.
 
-### A bulk read can skip the Finder information slot
+### Detecting a skipped Finder information slot
 
 A single read skips the slot when the kernel fails to read the Finder information for a reason other than the object having none or being unable to have any.
 A bulk read that uses the filesystem's native implementation keeps the slot.
 The kernel otherwise carries out a bulk read by reading each directory entry separately, which can skip the slot.
 It does so when the selection includes `access_control_list`, `owner_uuid`, or `group_uuid`, and on filesystems with no native implementation.
-Nothing in a record shows how it was read, so the library assumes the slot was skipped whenever the report omits Finder information.
+The record does not identify the read path.
+
+If the caller selected Finder information and the report omits it, validation inspects the 32 bytes at its requested offset in the checked common section.
+It reads the slot directly because the accessor returns `None` whenever the bit is clear.
+An all-zero slot preserves the report.
+Any nonzero byte indicates a skipped slot.
+The same check applies to single and bulk reads and adds no work to accessors.
+
+When a native bulk read omits Finder information from the report, XNU fills the slot with zeros.
+On the path that can skip the slot, XNU includes nonzero file-type bits in the access mask even when all permission bits are clear.
+Only the four-byte owner and group IDs can intervene, so a skipped slot places the four-byte access mask at byte 0, 4, or 8 of the space reserved for Finder information.
+The check uses the raw bytes regardless of whether the kernel reports the access mask.
+It uses the result only to decide which attributes are present.
+All offsets, size checks, and reference bounds follow the requested layout.
 
 ## Reading values
 
@@ -387,7 +401,7 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
 | Thread and unwind safety of a field | Required by the trait that chooses the field's type | Leaving it to the compiler to infer; requiring it of every stored type in the catalogue | Inference works only once the selection is known, so generic code would need bounds that name private types. The catalogue's stored types are plain values that already qualify, so a requirement there would add a rule for the catalogue without protecting anything more. |
 | Source of the request | The fields with length 1 plus header and control bits | The selected attributes' bits, with those always requested added separately | The request and the layout cannot disagree. |
 | Attributes after a skipped slot | Excluded from the present set once | A flag checked by each accessor; an error for the whole record | Accessors already check the present set, so there is no further cost, and the attributes before the slot stay readable. |
-| Bulk records whose report omits Finder information | Later attributes excluded, as in a single read | Trusting the report; excluding them only for selections that rule out the native implementation | The slot may be missing, and trusting the report would then return wrong values, such as an `owner_id` of 0. The selection does not show whether the filesystem has a native implementation. The cost is that a record that kept its slot also loses its later attributes. |
+| Detecting a skipped Finder information slot | Request the access mask with Finder information and check for a zero-filled slot | Always suppress later attributes, always trust the report, or request the mask only when later attributes are selected | Blanket suppression loses valid values on native bulk reads. A skipped slot can yield plausible wrong values, and the shifted data can start with zeros. Always including the mask keeps the storage decision local to one field. Classifying later attributes across sections would save four bytes only when Finder information is last. |
 | Pairing a section's slots and presence mask | A private `SectionView` | Separate fields in each section view | Accessors need both the slots and the section's present mask; pairing them keeps that data together without making slot location another attribute state. |
 | Checking where the slots end | Only that the record is long enough | Comparing with the first reference, which points there on current macOS | The placement of variable-length data is not documented, so a macOS release could change it and make valid records fail. |
 | Where a reference may point | Only after the last slot | Anywhere in the record after the common slots | The wider range would let a corrupt reference return the contents of a slot. Keeping the position costs one word in `Metadata` and a comparison per string access. |
@@ -426,11 +440,15 @@ The compiler enforces that the component has no `unsafe` code (META-CHECK-009).
   Pinned by the compile-failure tests in `tests/ui/metadata`.
 - Attributes are packed in order, aligned to 4 bytes, and present even when unsupported, and a reference's offset is relative to itself (Apple, `getattrlist(2)` § Attribute Buffer, and `FSOPT_PACK_INVAL_ATTRS` under its options).
   Pinned by `values_match_stat` in `src/metadata/tests/objects.rs` and `values_match_statfs` in `src/metadata/tests/volumes.rs`.
-- The slot of missing Finder information may be absent in a single read, or in a bulk read that does not use the filesystem's native implementation (Apple, XNU `bsd/vfs/vfs_attrlist.c`).
-  Pinned by `unreadable_finder_information_never_gives_wrong_values` in `src/metadata/tests/unreadable.rs`, which mounts a damaged FAT volume that it generates.
+- The four-byte access mask follows Finder information closely enough to fit within its 32 bytes if the kernel skips that slot (`attribute-catalogue` § The table, CAT-TABLE-003, CAT-TABLE-004).
+  Pinned by `finder_information_always_reserves_one_access_mask` in `src/metadata/tests/layout.rs` for every combination of owner and group IDs.
+- XNU zero-fills an unreported Finder information slot in native bulk reads and writes nonzero file-type bits into the access mask on the single-read path that can skip the slot (Apple, XNU [Finder information packing](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/vfs/vfs_attrlist.c#L1924-L1980) and [file-type bits](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/vfs/vfs_attrlist.c#L3010-L3040)).
+  Pinned by `kernel_skips_unreadable_finder_information` in `src/metadata/tests/unreadable.rs`, which checks the displaced file-type bits in single and fallback bulk reads against an independent read without Finder information on a damaged FAT volume.
+  If the kernel starts preserving the slot, the test fails so the workaround can be reviewed.
+  The native zero-fill behavior is unpinned on a live filesystem.
 - Byte conversions for a type with an unsized tail (`zerocopy` crate, docs.rs).
   Unpinned.
 
 ## References
 
-- `high-level-design` § Concepts, § System Design, § Metadata is a view of the kernel buffer, § The macro is declarative and builds no new names, § Record fields are private to the library, § Accessors follow the sections, § Volumes have their own selections, § Object type decides which section is present, § The layout rests on documented rules, § `libc` stays internal, § The top level lists what callers start from
+- `high-level-design` § Concepts, § System Design, § Metadata is a view of the kernel buffer, § The macro is declarative and builds no new names, § Record fields are private to the library, § Accessors follow the sections, § Volumes have their own selections, § Object type decides which section is present, § The layout rests on documented rules, § Detecting a skipped Finder information slot, § `libc` stays internal, § The top level lists what callers start from

@@ -20,8 +20,9 @@ const RETURNED_EXTENDED: usize = 20;
 const ERROR: usize = 24;
 const NAME: usize = 28;
 const OBJECT_TYPE: usize = NAME + 8;
-/// Object type, Finder information, owner, and file ID.
-const COMMON_END: usize = OBJECT_TYPE + 4 + 32 + 4 + 8;
+const FINDER: usize = OBJECT_TYPE + 4;
+/// Finder information, owner, implicit access mask, and file ID.
+const COMMON_END: usize = FINDER + 32 + 4 + 4 + 8;
 /// File length and clone ID.
 const SLOTS_END: usize = COMMON_END + 8 + 8;
 const ATTR_CMN_ERROR: u32 = 0x2000_0000;
@@ -99,6 +100,7 @@ fn an_unreadable_entry_has_only_its_name_and_error() {
 #[test]
 fn missing_finder_information_cannot_hide_an_inconsistent_returned_set() {
     let mut record = file("inconsistent");
+    record.set_word(FINDER, 1);
     remove(
         &mut record,
         RETURNED_COMMON,
@@ -116,6 +118,7 @@ fn missing_finder_information_cannot_hide_an_inconsistent_returned_set() {
 fn missing_finder_information_does_not_shorten_the_requested_layout() {
     let mut record = file("finder_bounds");
     remove(&mut record, RETURNED_COMMON, common::finder_info::BIT);
+    record.set_word(FINDER, 1);
     record.set_word(NAME, (SLOTS_END - 1 - NAME) as u32);
     record.set_word(NAME + 4, 1);
     record.bytes[SLOTS_END - 1] = 0;
@@ -126,17 +129,55 @@ fn missing_finder_information_does_not_shorten_the_requested_layout() {
     assert!(record.check::<Listed>().is_err());
 }
 
-// @spec META-CHECK-003
+// @spec META-CHECK-004, META-GET-001, META-DEBUG-004
 #[test]
-fn missing_finder_information_hides_later_values() {
+fn an_unreported_zero_filled_finder_slot_preserves_later_values() {
     let mut record = file("finder");
+    record.bytes[FINDER..FINDER + 32].fill(0);
+    let original = record.check::<Listed>().unwrap();
+    let owner = original.owner_id().unwrap();
+    let id = original.file_id().unwrap();
+    let clone_id = original.extended().clone_id();
     remove(&mut record, RETURNED_COMMON, common::finder_info::BIT);
+    let bytes = record.bytes.clone();
     let metadata = record.check::<Listed>().unwrap();
     assert_eq!(metadata.name(), Some(c"file.txt"));
     assert_eq!(metadata.finder_info(), None);
-    assert_eq!((metadata.owner_id(), metadata.file_id()), (None, None));
-    assert_eq!(metadata.file().unwrap().data_length(), None);
-    assert_eq!(metadata.extended().clone_id(), None);
+    assert_eq!(metadata.owner_id(), Some(owner));
+    assert_eq!(metadata.file_id(), Some(id));
+    assert_eq!(metadata.file().unwrap().data_length(), Some(5));
+    assert_eq!(metadata.extended().clone_id(), clone_id);
+    assert!(!format!("{metadata:?}").contains("access_mask"));
+    assert_eq!(record.bytes, bytes);
+}
+
+// @spec META-CHECK-003, META-CHECK-004
+#[test]
+fn only_unreported_nonzero_finder_slots_hide_later_values() {
+    let mut record = file("shifted");
+    record.bytes[FINDER..FINDER + 32].fill(0);
+    record.set_word(FINDER + 4, u32::from(libc::S_IFREG));
+    let entry = record.check::<Listed>().unwrap();
+    assert!(entry.finder_info().is_some());
+    assert_eq!(entry.file().unwrap().data_length(), Some(5));
+
+    remove(
+        &mut record,
+        RETURNED_COMMON,
+        common::finder_info::BIT | common::access_mask::BIT,
+    );
+    let original = record.bytes.clone();
+    for index in 0..32 {
+        record.bytes.copy_from_slice(&original);
+        record.bytes[FINDER..FINDER + 32].fill(0);
+        record.bytes[FINDER + index] = 1;
+        let metadata = record.check::<Listed>().unwrap();
+        assert_eq!(metadata.name(), Some(c"file.txt"));
+        assert_eq!(metadata.finder_info(), None);
+        assert_eq!((metadata.owner_id(), metadata.file_id()), (None, None));
+        assert_eq!(metadata.file().unwrap().data_length(), None);
+        assert_eq!(metadata.extended().clone_id(), None);
+    }
 }
 
 // @spec META-GET-002, META-GET-007, META-GET-012

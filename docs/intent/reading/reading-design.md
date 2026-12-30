@@ -138,7 +138,9 @@ A bit that the running version of macOS does not know makes the kernel reject th
 
 ## Requests
 
-Every request takes its masks from the selection and passes these options:
+Single and bulk reads use the full request masks from the metadata component, including any implicit access mask needed to detect a skipped Finder information slot.
+Both buffers use the same selection layout to size their storage.
+The system calls take the following options.
 
 | Option | Single | Bulk | Purpose |
 |--------|--------|------|---------|
@@ -193,8 +195,8 @@ Tests check only that impossible lengths are rejected.
 
 ## Relies on
 
-- The masks to request, the record check, the error code, and the bounds on a selection come from the metadata types (`metadata-types` § How the reading component uses this one, META-LAYOUT-001, META-LAYOUT-002, META-CHECK-001 to META-CHECK-006, META-GET-008, META-DECL-007, META-DECL-008, META-DECL-011, META-SOUND-008).
-  Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`, `an_unreadable_entry_does_not_affect_the_others` in `src/reading/tests.rs`, and the compile-failure tests in `tests/ui/reading`.
+- The masks to request, the record check, the error code, and the bounds on a selection come from the metadata types (`metadata-types` § How the reading component uses this one, § Slots of a section, META-LAYOUT-001, META-LAYOUT-002, META-LAYOUT-007, META-CHECK-001 to META-CHECK-006, META-GET-008, META-DECL-007, META-DECL-008, META-DECL-011, META-SOUND-008).
+  Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`, `single_and_bulk_reads_include_the_implicit_access_mask` in `tests/reading/bulk.rs`, `an_unreadable_entry_does_not_affect_the_others` in `src/reading/tests.rs`, and the compile-failure tests in `tests/ui/reading`.
 - The attributes to request arrive in the catalogue's type for the kernel's `attribute_set_t` (`attribute-catalogue` § Structures).
   Pinned by `every_function_reads_the_right_object` in `tests/reading/single.rs`.
 - The name in an `EntryError` is read with the accessor for `name`, which works for an unreadable directory entry (`metadata-types` § Accessors, § Checking a record, META-GET-001, META-GET-007).

@@ -3,9 +3,9 @@ use std::{fmt, io};
 
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unalign};
 
-use super::layout::{common_bits_before, require_valid_selection, selected};
+use super::layout::{ErrorField, common_bits_before, require_valid_selection};
 use super::selection::{Kind, Selection, SelectionKind};
-use super::slots::{directory, extended, file, volume};
+use super::slots::{Holds, common::Slots as CommonSlots, directory, extended, file, volume};
 use super::{Metadata, Record};
 use crate::catalogue::constants::{ATTR_CMN_ERROR, ATTR_CMN_RETURNED_ATTRS};
 use crate::catalogue::types::AttributeSet;
@@ -44,7 +44,7 @@ struct Header {
 pub(crate) fn check<S: Selection>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, LayoutMismatch> {
     const { require_valid_selection::<S>() };
     let length = bytes.len();
-    let Ok((header, _)) = Header::mut_from_prefix(bytes) else {
+    let Ok((header, rest)) = Header::mut_from_prefix(bytes) else {
         return Err(LayoutMismatch);
     };
     if usize::try_from(header.length.get()) != Ok(length) {
@@ -57,7 +57,11 @@ pub(crate) fn check<S: Selection>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, L
     {
         return Err(LayoutMismatch);
     }
-    header.returned.set(present::<S>(returned));
+    let common = rest
+        .get(size_of::<ErrorField<S>>()..)
+        .ok_or(LayoutMismatch)?;
+    let (slots, _) = CommonSlots::<S>::ref_from_prefix(common).map_err(|_| LayoutMismatch)?;
+    header.returned.set(present::<S>(returned, slots));
 
     let Ok(record) = Record::<S>::ref_from_bytes(bytes) else {
         return Err(LayoutMismatch);
@@ -71,12 +75,12 @@ pub(crate) fn check<S: Selection>(bytes: &mut [u8]) -> Result<Metadata<'_, S>, L
 
 /// Derives the present set from the kernel's report.
 ///
-/// A record missing Finder information may also be missing its slot, so later attributes may not
-/// be at the positions the request specifies.
+/// XNU zeroes an unreported Finder slot in native bulk reads. When it skips the slot,
+/// the access mask lands inside those 32 bytes with nonzero file-type bits.
 // @spec META-CHECK-003, META-CHECK-004
-fn present<S: Selection>(returned: AttributeSet) -> AttributeSet {
-    if !selected::<S>().contains::<common::finder_info>()
-        || returned.contains::<common::finder_info>()
+fn present<S: Selection>(returned: AttributeSet, slots: &CommonSlots<S>) -> AttributeSet {
+    if returned.contains::<common::finder_info>()
+        || Holds::<common::finder_info>::stored(slots).is_none_or(|bytes| bytes == [0; 32])
     {
         return returned;
     }

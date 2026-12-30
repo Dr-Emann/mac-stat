@@ -13,8 +13,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::{env, io, iter, ptr};
 
-use super::kernel::{bulk, single};
-use crate::{BulkReadable, DescribesObjects, Metadata, Selects, common, file, selection};
+use super::kernel::{RecordBytes, bulk, single};
+use crate::{
+    Attribute, BulkReadable, DescribesObjects, Metadata, Selects, common, file, selection,
+};
 
 selection! {
     struct Plain {
@@ -92,8 +94,8 @@ struct Volume {
 }
 
 impl Volume {
-    fn mount() -> Self {
-        let directory = env::temp_dir().join("mac-stat-unreadable");
+    fn mount(name: &str) -> Self {
+        let directory = env::temp_dir().join("mac-stat-unreadable").join(name);
         let mount_point = directory.join("volume");
         fs::create_dir_all(&mount_point).unwrap();
         let mount_point = mount_point.canonicalize().unwrap();
@@ -188,12 +190,12 @@ where
     panic!("missing directory entry {name:?}")
 }
 
-// @spec META-CHECK-003, META-CHECK-004
+// @spec META-CHECK-003, META-LAYOUT-001, META-LAYOUT-007
 #[test]
-fn unreadable_finder_information_never_gives_wrong_values() {
-    let volume = Volume::mount();
+fn kernel_skips_unreadable_finder_information() {
+    selection! { struct Control { common { access_mask } } }
+    let volume = Volume::mount("kernel");
     let damaged = volume.mount_point.join("DAMAGED");
-    let intact = volume.mount_point.join("INTACT");
 
     // The kernel supplies zeros for these errors, so the rest of the test would prove nothing.
     let error = finder_info_error(&damaged).expect("the Finder information can be read");
@@ -202,6 +204,46 @@ fn unreadable_finder_information_never_gives_wrong_values() {
         "macOS no longer reports the damage as an unusual error: {error}",
     );
 
+    let mut control = single::<Control>(&damaged);
+    let mode = control
+        .check::<Control>()
+        .unwrap()
+        .access_mask()
+        .unwrap()
+        .bits();
+    assert_eq!(mode & u32::from(libc::S_IFMT), u32::from(libc::S_IFREG));
+
+    // Header, name reference, object type, owner and group precede the displaced mode.
+    const SHIFTED: usize = 28 + 8 + 4 + 4 + 4;
+    let check = |kind: &str, record: &RecordBytes| {
+        assert_ne!(record.word(4) & common::access_mask::BIT, 0);
+        assert_ne!(
+            record.word(SHIFTED + 32),
+            mode,
+            "{kind} preserved the Finder information slot. Review the kernel workaround."
+        );
+        assert_eq!(record.word(4) & common::finder_info::BIT, 0);
+        assert_eq!(record.word(SHIFTED), mode, "{kind}");
+    };
+    check("single read", &single::<Plain>(&damaged));
+    for record in bulk::<ReadSingly>(&volume.mount_point) {
+        let mut copy = RecordBytes {
+            bytes: record.bytes.clone(),
+        };
+        if copy.check::<ReadSingly>().unwrap().name() == Some(c"DAMAGED") {
+            check("fallback bulk read", &record);
+            return;
+        }
+    }
+    panic!("missing directory entry DAMAGED");
+}
+
+// @spec META-CHECK-003, META-CHECK-004
+#[test]
+fn unreadable_finder_information_never_gives_wrong_values() {
+    let volume = Volume::mount("library");
+    let damaged = volume.mount_point.join("DAMAGED");
+    let intact = volume.mount_point.join("INTACT");
     let correct = |path: &Path| {
         let metadata = fs::metadata(path).unwrap();
         Later {
