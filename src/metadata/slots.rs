@@ -30,6 +30,9 @@ impl<T: Send + Sync + UnwindSafe + RefUnwindSafe> Shareable for T {}
     reason = "Rust 1.93 overlooks the bound on SelectionKind::Error"
 )]
 pub trait FieldStorage {
+    /// Reserves a slot if either field needs storage.
+    type Or<Other: FieldStorage>: FieldStorage;
+
     /// The type of the attribute's field: one element for a slot, zero otherwise.
     type Field<T: FromBytes + KnownLayout + Immutable + Shareable>: AsRef<[Unalign<T>]>
         + FromBytes
@@ -43,10 +46,12 @@ pub enum WithStorage {}
 pub enum NoStorage {}
 
 impl FieldStorage for WithStorage {
+    type Or<Other: FieldStorage> = WithStorage;
     type Field<T: FromBytes + KnownLayout + Immutable + Shareable> = [Unalign<T>; 1];
 }
 
 impl FieldStorage for NoStorage {
+    type Or<Other: FieldStorage> = Other;
     type Field<T: FromBytes + KnownLayout + Immutable + Shareable> = [Unalign<T>; 0];
 }
 
@@ -118,6 +123,12 @@ macro_rules! implement_has {
 
 // @spec META-DECL-002, META-LAYOUT-003, META-LAYOUT-004, META-LAYOUT-007, META-LAYOUT-008
 macro_rules! define_slots {
+    (@storage common access_mask $list:ty) => {
+        <<$list as Has>::access_mask as FieldStorage>::Or<<$list as Has>::finder_info>
+    };
+    (@storage $section:ident $name:ident $list:ty) => {
+        <$list as Has>::$name
+    };
     (@data directory $names:tt) => {};
     (@data file $names:tt) => {};
     (@data $section:ident { $($name:ident)* }) => {
@@ -179,13 +190,13 @@ macro_rules! define_slots {
                 #[derive(FromBytes, KnownLayout, Immutable, Unaligned)]
                 #[repr(C)]
                 pub(crate) struct Slots<S: Selection> {
-                    $($name: Field<<SectionList<S> as Has>::$name, Stored<attributes::$name>>,)*
+                    $($name: Field<define_slots!(@storage $section $name SectionList<S>), Stored<attributes::$name>>,)*
                 }
 
                 impl<S: Selection> Slots<S> {
                     /// The bits of the attributes that have a slot.
                     pub(crate) const SLOT_MASK: u32 = 0 $(
-                        | slot_bit::<attributes::$name, <SectionList<S> as Has>::$name>()
+                        | slot_bit::<attributes::$name, define_slots!(@storage $section $name SectionList<S>)>()
                     )*;
                 }
 

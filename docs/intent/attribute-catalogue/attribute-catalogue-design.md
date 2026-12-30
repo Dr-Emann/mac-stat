@@ -297,8 +297,9 @@ The conversion makes these checks on every access, so a corrupt reference cannot
 Strings are `CStr` rather than `str` because the kernel does not guarantee that every filesystem supplies valid UTF-8, and checking costs time the caller may not want to spend.
 `access_control_list` is the kernel's `kauth_filesec` structure as unparsed bytes.
 
-When `finder_info` is selected and the kernel returns a record without it, the attributes after it are `None` too.
-Its documentation says so and names them, because nothing else would tell a caller why an attribute such as `owner_id` is missing.
+The documentation of `finder_info` distinguishes a returned value of 32 zeros from an unreported attribute.
+It explains that later attributes remain available when the kernel reserves the slot and identifies which attributes return `None` when the library detects a skipped slot.
+It describes the implicit access mask and how to request the affected attributes separately without `finder_info`.
 
 ### Fields
 
@@ -492,7 +493,7 @@ The compiler enforces that every string's row names a bytes accessor (CAT-TABLE-
   Pinned by `attributes_affect_each_other_as_documented` in `tests/writing/main.rs` and `the_kernel_still_ignores_changed_time` in `tests/catalogue/kernel.rs`.
 - The kernel's other effects of setting are as § Effects of setting describes (observed on APFS; Apple does not document them).
   Pinned by `attributes_affect_each_other_as_documented`, `every_attribute_is_set_whatever_the_order`, and `some_classes_need_data_protection` in `tests/writing/main.rs`, and `the_kernel_still_ignores_changed_time` in `tests/catalogue/kernel.rs`; that a value of `access_mask` with its file type can be set unchanged is pinned by `settable_values_read_from_a_file_can_be_set_as_bytes` there.
-- The documentation of `finder_info` describes which attributes are missing along with it (`metadata-types` § Checking a record, META-CHECK-003).
+- The documentation of `finder_info` describes when the library requests the access mask and suppresses later values (`metadata-types` § Slots of a section, § Detecting a skipped Finder information slot, META-LAYOUT-001, META-LAYOUT-007, META-CHECK-003, META-CHECK-004).
   Unpinned: documentation is checked by review.
 - A volume request combining `ATTR_CMN_NAME` with an owner, group, permission, or flags common attribute faults the kernel against a non-root object (observed on macOS 27.0.1; Darwin 27.0.0, APFS).
   Unpinned: it cannot be tested without panicking the machine, and the reproducer is kept out of the repository.

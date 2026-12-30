@@ -89,11 +89,21 @@ macro_rules! catalogue {
             /// Corresponds to `ATTR_CMN_FNDRINFO`.
             /// Numbers within it are always big-endian.
             ///
-            /// If the system does not return it, for example because the disk is damaged, it is [`None`],
-            /// and so is every other attribute in the record except `name`, `device_id`,
-            /// `file_system_id`, `object_type`, `object_tag`, `created_time`, `modified_time`,
-            /// `changed_time`, `accessed_time`, and `backed_up_time`.
-            /// For an object that has none, the system normally returns zeros.
+            /// For an object with no Finder information, the system normally returns 32 zero bytes.
+            /// If the system leaves this attribute out of its report, the accessor returns [`None`].
+            /// Other reported attributes remain available when the system leaves the slot zero-filled.
+            ///
+            /// A macOS bug can cause the system to skip the slot when reading Finder information
+            /// fails, shifting later values. Whenever you select `finder_info`,
+            /// the library also requests [`access_mask`](crate::common::access_mask)
+            /// so it can detect the shift.
+            ///
+            /// When the library detects a skipped slot, all attributes packed after it return
+            /// [`None`]. These are all directory, file, and extended attributes and all common
+            /// attributes except `name`, `device_id`, `file_system_id`, `object_type`, `object_tag`,
+            /// `created_time`, `modified_time`, `changed_time`, `accessed_time`, `backed_up_time`,
+            /// and `finder_info` itself. You can request the affected attributes together in a
+            /// separate read without `finder_info`.
             ///
             /// Can be set.
             /// It includes whether the object is hidden, as [`flags`](crate::common::flags) does, so

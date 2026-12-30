@@ -60,7 +60,8 @@ Four sets describe a read.
 | **Reported** | The set the kernel writes in the record header. |
 | **Present** | The attributes the library makes available to accessors after checking the kernel's report. |
 
-When missing Finder information may have shifted the slots, the library replaces the reported set in the header with a smaller set and uses it as the present set.
+The present set normally equals the reported set.
+When the library detects that the kernel skipped the Finder information slot, it removes the later attributes from the reported set in the header and uses the result as the present set.
 A **decoded value** is what an accessor obtains by reading a present attribute's slot and checking any reference it contains.
 A present name can still fail to decode if its reference extends past the end of the record.
 
@@ -78,7 +79,8 @@ A **bulk read** uses a `BulkBuffer` to read a directory in **batches**, each con
 A record's **layout** gives the positions and sizes of its sections and slots.
 A **slot** is the fixed-size space for one attribute in a record.
 A **field** is the corresponding member of the library's Rust struct for that section.
-The **attributes with slots** are the selected attributes plus the object type for object selections.
+The **attributes with slots** are the selected attributes and any implicit attributes needed to interpret the record.
+Object selections always include a slot for the object type and can also need one for the access mask.
 Every request also asks the kernel to write its reported set in the record's **header**, alongside the record length.
 Object requests add an error code to the header.
 Volume requests add a control bit that takes no space in the record.
@@ -266,7 +268,18 @@ The library computes where each attribute is from what `getattrlist(2)` promises
 
 The library checks the kernel's report and the record length before exposing a view, and checks the bounds of each reference when decoding it.
 It does not compare the layout with where the kernel happened to put variable-length data, because the position of that data is not documented and could change.
-An unexpected layout of sufficient length would therefore go unnoticed at runtime, so tests compare the layout with the running kernel.
+Length checks alone cannot detect misplaced slots in a record of sufficient length, so tests compare the layout with the running kernel.
+
+### Detecting a skipped Finder information slot
+
+When a selection includes `common::finder_info`, the library also requests `common::access_mask` in both single and bulk reads.
+This costs one four-byte slot if the caller did not already select the access mask.
+Only explicitly selected attributes have accessors.
+
+When the kernel omits Finder information from its report, it can leave a zero-filled slot or skip the slot entirely.
+On the path that skips the slot, XNU writes the access mask with nonzero file-type bits inside the 32 bytes reserved for Finder information.
+The library keeps later attributes when those bytes are all zero and suppresses them otherwise.
+This distinction relies on XNU implementation details that the library tests against the running kernel.
 
 ### The buffer is uninitialized until the kernel fills it
 

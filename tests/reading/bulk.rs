@@ -10,6 +10,30 @@ use mac_stat::{BulkBuffer, Metadata, selection};
 
 use crate::empty_directory;
 
+// @spec READ-REQ-001
+#[test]
+fn single_and_bulk_reads_include_the_implicit_access_mask() {
+    selection! {
+        struct WithFinder {
+            common { name, finder_info }
+            file { data_length }
+        }
+    }
+    let root = empty_directory("implicit-mask");
+    let path = root.join("file");
+    fs::write(&path, b"hello").unwrap();
+    let mut single = mac_stat::MetadataBuffer::<WithFinder>::new();
+    let entry = mac_stat::metadata(&path, &mut single).unwrap();
+    assert_eq!(entry.file().unwrap().data_length(), Some(5));
+    let directory = File::open(root).unwrap();
+    let mut buffer = BulkBuffer::<WithFinder>::with_capacity(1);
+    let mut batches = mac_stat::read_directory(&directory, &mut buffer);
+    let mut batch = batches.next_batch().unwrap().unwrap();
+    let entry = batch.next().unwrap().unwrap();
+    assert_eq!(entry.name(), Some(c"file"));
+    assert_eq!(entry.file().unwrap().data_length(), Some(5));
+}
+
 selection! {
     struct Entry {
         common { name, object_type, file_id, modified_time }

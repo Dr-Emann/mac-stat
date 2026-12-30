@@ -51,7 +51,7 @@ Shared terms follow the HLD's [Concepts](../../high-level-design.md#concepts).
 - [x] **CAT-VALUE-004**: The catalogue shall interpret the offset in a slot's reference as relative to the start of that reference.
 - [x] **CAT-VALUE-005**: If the start or end of the bytes a slot's reference describes lies outside the bytes supplied as the record's variable-length data, even when the reference has no length, or computing either position overflows, then decoding the slot as a `CStr` or a `[u8]` shall yield `None`.
 - [x] **CAT-VALUE-006**: If the bytes a slot's reference describes do not end with a NUL, or contain an earlier NUL, then decoding the slot as a `CStr` shall yield `None`.
-- [x] **CAT-VALUE-007**: The public documentation of `common::finder_info` shall state that, when the system returns a record without it, the attributes that META-CHECK-003 excludes are also `None`, and shall say which attributes those are.
+- [x] **CAT-VALUE-007**: The public documentation of `common::finder_info` shall distinguish a returned zero value from an unreported attribute, describe the implicit access mask (META-LAYOUT-007), explain when later values remain available (META-CHECK-004), identify the attributes suppressed for a skipped slot (META-CHECK-003), and describe how to request them separately without `common::finder_info`.
 
 ## Value types
 

@@ -77,3 +77,32 @@ note: the above error was encountered while instantiating `fn mac_stat::Metadata
    |
 14 |     let _ = entry.name_bytes();
    |             ^^^^^^^^^^^^^^^^^^
+
+error[E0080]: evaluation panicked: the selection does not include this attribute
+ --> src/metadata/mod.rs
+  |
+  |                         const { require_selected::<S, crate::$section::$name>() };
+  |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `mac_stat::Metadata::<'_, main::WithFinder>::access_mask::{constant#0}` failed inside this call
+...
+  | table::catalogue!(define_accessors);
+  | ----------------------------------- in this macro invocation
+  |
+note: inside `mac_stat::metadata::require_selected::<WithFinder, access_mask>`
+ --> $RUST/core/src/panic.rs
+  |
+  |           $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the failure occurred here
+  |
+ ::: src/metadata/mod.rs
+  |
+  | /     assert!(
+  | |         selected::<S>().contains::<A>(),
+  | |         "the selection does not include this attribute",
+  | |     );
+  | |_____- in this macro invocation
+
+note: the above error was encountered while instantiating `fn mac_stat::Metadata::<'_, WithFinder>::access_mask`
+  --> tests/ui/metadata/hand_written_selects.rs:20:13
+   |
+20 |     let _ = entry.access_mask();
+   |             ^^^^^^^^^^^^^^^^^^^
