@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1](https://github.com/Dr-Emann/mac-stat/compare/v1.1.0...v1.1.1) - 2026-12-28
+
+### Other
+
+- simplify catalogue macros, section views, and selection checks
+- simplify section mapping, metadata validation, and bulk iteration
+- simplify catalogue and selection macros and replace test helpers
+
 ## [1.1.0](https://github.com/Dr-Emann/mac-stat/compare/v1.0.0...v1.1.0) - 2026-12-27
 
 ### Added
